@@ -2,6 +2,12 @@
 
 Working name: **TBD**. A floating desktop companion (a white Japanese cat to start) that reacts to what your AI coding agents are doing. Built with Tauri 2 (Rust + React). Windows first.
 
+## Decision log
+
+| # | Date | Decision | Why |
+|---|---|---|---|
+| D1 | 2026-12-07 | The pet window is character-sized (256×256 px), not full screen. The pet moves by moving this window. | A full-screen overlay needs whole-window click-through switching and blocks input. A small window is simpler and cheaper. Clicks on the transparent margin are a known gap, to be fixed later with a Windows region clip. |
+
 ## 0. v1 scope (locked)
 
 v1 supports **Claude only**, on three surfaces:
