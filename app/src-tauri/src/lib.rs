@@ -4,11 +4,24 @@ fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
 
+mod bridge;
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![greet])
+        .setup(|app| {
+            use tauri::Manager;
+            // Fail open: if the bridge can't start, the pet still runs.
+            match bridge::start_default() {
+                Ok(pet) => {
+                    app.manage(pet);
+                }
+                Err(e) => eprintln!("pet bridge did not start: {e}"),
+            }
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

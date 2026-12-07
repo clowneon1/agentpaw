@@ -1,49 +1,57 @@
-import { useState } from "react";
-import reactLogo from "./assets/react.svg";
-import { invoke } from "@tauri-apps/api/core";
+import { useEffect, useState } from "react";
 import "./App.css";
 
-function App() {
-  const [greetMsg, setGreetMsg] = useState("");
-  const [name, setName] = useState("");
+// Dev pet: Code Frenzy Cat (agentpets.dev). Files live in public/pets/code-frenzy-cat/.
+// Sheet is 8 columns x 9 rows of 192x208 frames. Shown at SCALE so it fits the 256x256 window.
+const SHEET = {
+  src: "/pets/code-frenzy-cat/spritesheet.webp",
+  cols: 8,
+  rows: 9,
+  frameW: 192,
+  frameH: 208,
+  scale: 0.75,
+};
 
-  async function greet() {
-    // Learn more about Tauri commands at https://tauri.app/develop/calling-rust/
-    setGreetMsg(await invoke("greet", { name }));
-  }
+// Row meanings are a guess from the art, not from pet.json (which has no state map).
+// Row 0 = typing on laptop, 6 frames.
+const ANIM = { row: 0, frames: 6, fps: 6 };
+
+function SpritePet() {
+  const [frame, setFrame] = useState(0);
+
+  useEffect(() => {
+    const id = window.setInterval(
+      () => setFrame((f) => (f + 1) % ANIM.frames),
+      1000 / ANIM.fps,
+    );
+    return () => window.clearInterval(id);
+  }, []);
+
+  const w = SHEET.frameW * SHEET.scale;
+  const h = SHEET.frameH * SHEET.scale;
 
   return (
-    <main className="container">
-      <h1>Welcome to Tauri + React</h1>
+    <div
+      role="img"
+      aria-label="Code Frenzy Cat"
+      style={{
+        width: w,
+        height: h,
+        backgroundImage: `url(${SHEET.src})`,
+        backgroundSize: `${SHEET.cols * w}px ${SHEET.rows * h}px`,
+        backgroundPosition: `${-frame * w}px ${-ANIM.row * h}px`,
+        backgroundRepeat: "no-repeat",
+        imageRendering: "auto",
+        pointerEvents: "none",
+      }}
+    />
+  );
+}
 
-      <div className="row">
-        <a href="https://vite.dev" target="_blank">
-          <img src="/vite.svg" className="logo vite" alt="Vite logo" />
-        </a>
-        <a href="https://tauri.app" target="_blank">
-          <img src="/tauri.svg" className="logo tauri" alt="Tauri logo" />
-        </a>
-        <a href="https://react.dev" target="_blank">
-          <img src={reactLogo} className="logo react" alt="React logo" />
-        </a>
-      </div>
-      <p>Click on the Tauri, Vite, and React logos to learn more.</p>
-
-      <form
-        className="row"
-        onSubmit={(e) => {
-          e.preventDefault();
-          greet();
-        }}
-      >
-        <input
-          id="greet-input"
-          onChange={(e) => setName(e.currentTarget.value)}
-          placeholder="Enter a name..."
-        />
-        <button type="submit">Greet</button>
-      </form>
-      <p>{greetMsg}</p>
+function App() {
+  return (
+    <main className="pet-window" data-tauri-drag-region>
+      <SpritePet />
     </main>
   );
 }
