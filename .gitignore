@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Rust / Tauri build output
+app/src-tauri/target/
+app/src-tauri/gen/
+
+# Frontend build output
+app/dist/
+app/build/
+
+# Local runtime files (tokens, discovery files, logs)
+*.token
+bridge.json
+*.log
+
+# Local dev assets that must never be shipped
+# (placeholder art; replace before any public release)
+dev-assets/**/*.local.*
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini

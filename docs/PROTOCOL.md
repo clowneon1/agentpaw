@@ -1,0 +1,140 @@
+# Pet Bridge Protocol (PBP) — draft v0.1
+
+A small, local protocol that lets any tool tell the desktop pet what is happening. The pet is a dumb renderer. Adapters translate their own events into PBP events.
+
+## 1. Transport
+
+- **HTTP/1.1 JSON** to `http://127.0.0.1:<port>/v1/...`. Default port `47821`, configurable. If the port is busy, the app tries the next few and writes the one it used to the discovery file.
+- **Discovery file:** `%APPDATA%\<app>\bridge.json` containing `{ "port": 47821, "pid": 1234, "version": "0.1" }`. Adapters read this to find the port.
+- **Auth:** `Authorization: Bearer <token>`. The token is random (32 bytes, hex), created on first run, stored in `%APPDATA%\<app>\token`, readable only by the current Windows user (ACL restricted to that user).
+- **Bind:** 127.0.0.1 only.
+- Requests without a valid token get `401`. Unknown paths get `404`.
+
+## 2. Endpoints
+
+| Method | Path | Purpose |
+|---|---|---|
+| `GET` | `/v1/health` | Returns `{ "ok": true, "version": "0.1" }`. No token needed. |
+| `POST` | `/v1/event` | Send one event. Requires token. |
+| `POST` | `/v1/events` | Send a batch (array of events). Requires token. |
+| `GET` | `/v1/state` | Current pet state per session (for debugging). Requires token. |
+
+## 3. Event schema
+
+```json
+{
+  "v": "0.1",
+  "source": "claude-code",
+  "session": "b3f1c2…",
+  "event": "tool.start",
+  "ts": "2026-12-07T10:15:02Z",
+  "tool": "Edit",
+  "status": "ok"
+}
+```
+
+| Field | Required | Notes |
+|---|---|---|
+| `v` | yes | Protocol version. The app rejects major versions it doesn't know. |
+| `source` | yes | Adapter name, lowercase slug: `claude-code`, `codex`, `cursor`, `cli`, … |
+| `session` | yes | Opaque ID for one agent session. Used to keep separate sessions apart. |
+| `event` | yes | One of the event types below. |
+| `ts` | no | ISO 8601 UTC. If missing, the app uses its own clock. |
+| `tool` | no | Tool name only (for example `Edit`, `Bash`). Never arguments. |
+| `status` | no | `ok` or `error`. Used with `tool.end` and `task.end`. |
+| `message` | no | Short label, max 80 chars. Shown only if the user enables bubbles. Never code, prompts, or file contents. |
+
+### Event types → pet states
+
+| Event | Meaning | Pet state |
+|---|---|---|
+| `session.start` | Agent session began | `idle` (wave once) |
+| `prompt.submit` | User sent a prompt | `think` |
+| `tool.start` | Agent started a tool | `work` |
+| `tool.end` | Tool finished | `work` or `error` if `status: error` |
+| `wait.input` | Agent needs user input or permission | `wait` |
+| `task.end` | Task finished | `success` (then `idle`) |
+| `error` | Something failed | `error` |
+| `session.end` | Session closed | `sleep` after a delay, or remove the session |
+
+### State priority
+
+When several sessions are active, the pet shows the highest-priority state:
+
+`error` > `wait` > `work` > `think` > `success` > `idle` > `sleep`
+
+Timeouts: `success` and `error` return to the previous state after 4 seconds. `work` and `think` return to `idle` after 30 seconds without a new event, to avoid a stuck pet when an event is lost.
+
+## 4. Adapters
+
+An adapter is anything that emits PBP events. Each is small and separate from the pet app.
+
+### 4.1 `petbridge` CLI (the generic adapter)
+
+```
+petbridge emit --source my-tool --session abc --event task.end --status ok
+```
+
+Any script, build tool, or agent that can run a command can use this. The CLI reads the discovery file and token, sends the event, and exits. It must finish in under 100 ms and must never block the caller if the pet isn't running (exit 0 silently).
+
+### 4.2 Claude Code adapter (M3)
+
+Claude Code runs hook commands at lifecycle points and passes event data as JSON on stdin. The adapter maps hook events to PBP events:
+
+| Claude Code hook | PBP event |
+|---|---|
+| `SessionStart` | `session.start` |
+| `UserPromptSubmit` | `prompt.submit` |
+| `PreToolUse` | `tool.start` (tool name only) |
+| `PostToolUse` | `tool.end` |
+| `Notification` | `wait.input` |
+| `Stop` | `task.end` |
+| `SessionEnd` | `session.end` |
+
+- The installer adds these hooks to `~/.claude/settings.json`, with a backup of the original file and an explicit consent step.
+- The hook command is `petbridge emit --source claude-code …`, with the session ID taken from the hook's input.
+- The adapter reads only the event name and tool name from the hook input. It doesn't forward the tool input, output, or prompt text.
+- It works for the CLI and, I expect, the VS Code extension, since both run Claude Code with the same settings. **To verify before M3:** that the VS Code extension reads `~/.claude/settings.json` hooks, and the exact hook input fields.
+
+### 4.2a v1 surfaces
+
+The Claude Code adapter covers three v1 surfaces. All three should use one installed hook set in `~/.claude/settings.json`:
+
+| Surface | Expected hook path | Status |
+|---|---|---|
+| Claude Code CLI | `~/.claude/settings.json` hooks | to test |
+| Claude Code in VS Code | same settings file | to test |
+| Claude Code in Antigravity IDE | same settings file, via the Claude Code extension | to test |
+
+Antigravity's own `hooks.json` is not used in v1. If the Claude extension doesn't fire hooks inside Antigravity, the fallback is a second emitter for that surface, which we decide after the test.
+
+### 4.3 Claude chat desktop app (out of v1)
+
+The chat app may not run hooks at all. Options to check before promising support:
+- An MCP server the chat app can call, which reports state. This depends on how the chat app uses tools, so it needs checking.
+- Accept that this surface is out of scope for v1 if neither works.
+
+### 4.4 Other agents (M5)
+
+Codex, Cursor, Copilot, and Antigravity each need their own check: do they have hooks or an extension API, and what events they expose. Anything without hooks can still use `petbridge emit` from a wrapper script or a file watcher.
+
+## 5. Behavior rules for the app
+
+- **Never trust event content.** Only the fields above are used. Unknown fields are dropped.
+- **Rate limit:** about 30 events per second with a burst of 60 per client. Beyond that, return `429`.
+- **Body limit:** 16 KB per request, 64 KB per batch.
+- **Idempotency:** events are applied in arrival order per session. Duplicates are harmless because states are idempotent.
+- **Fail open for adapters:** if the pet isn't running, adapters exit silently. Agents must never wait on the pet.
+
+## 6. Versioning
+
+- `v` in each event and `version` in `/v1/health` use semver.
+- Minor versions add optional fields and new event types. Adapters must ignore unknown event types.
+- Major versions change the path (`/v2/...`) and can run side by side during migration.
+
+## 7. Test plan
+
+- Unit tests for the state machine (priority, timeouts, multi-session).
+- Contract tests: a fixture file of PBP events, replayed against the bridge.
+- Adapter test: a recorded Claude Code hook session replayed into the bridge, asserting the expected pet state sequence.
+- Security tests: request without token → 401; request from non-loopback address → refused; oversized body → 413.
