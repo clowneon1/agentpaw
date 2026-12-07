@@ -102,9 +102,11 @@ The Claude Code adapter covers three v1 surfaces. All three should use one insta
 
 | Surface | Expected hook path | Status |
 |---|---|---|
-| Claude Code CLI | `~/.claude/settings.json` hooks | to test |
-| Claude Code in VS Code | same settings file | to test |
-| Claude Code in Antigravity IDE | same settings file, via the Claude Code extension | to test |
+| Claude Code CLI | `~/.claude/settings.json` hooks | **passed** (project-level hooks, 2026-12-07). `SessionStart`, `PreToolUse`, `PostToolUse`, `Stop` fire. `CLAUDE_CODE_ENTRYPOINT=cli` |
+| Claude Code in VS Code | same settings file | **passed** (sessions `c20e96a8` and `488f99b2`, 2026-12-07). Ancestor check shows `Code.exe`. Same four events. `CLAUDE_CODE_ENTRYPOINT=claude-vscode`. Earlier sessions labelled "VS Code" ran under `Antigravity IDE.exe`, so ignore those. |
+| Claude Code in Antigravity IDE | same settings file, via the Claude Code extension | **hooks fire** (session 12e664d2, 2026-12-07). Same four events. `CLAUDE_CODE_ENTRYPOINT=claude-vscode`, same env var names as VS Code, so host identity comes from the ancestor process check on SessionStart |
+
+Confirmed hook input fields (names only, from the probe): `hook_event_name`, `session_id`, `cwd`, `transcript_path`, `permission_mode`. Tool events add `tool_name`, `tool_use_id`, `tool_input`. `PostToolUse` adds `tool_response` and `duration_ms`. `Stop` adds `last_assistant_message`. The adapter must not forward `tool_input`, `tool_response`, or `last_assistant_message`.
 
 Antigravity's own `hooks.json` is not used in v1. If the Claude extension doesn't fire hooks inside Antigravity, the fallback is a second emitter for that surface, which we decide after the test.
 
