@@ -14,6 +14,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::config;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tiny_http::{Header, Method, Request, Response, Server};
@@ -28,6 +29,7 @@ const RATE_PER_SEC: f64 = 30.0;
 const RATE_BURST: f64 = 60.0;
 const SHORT_STATE: Duration = Duration::from_secs(4);
 const STUCK_STATE: Duration = Duration::from_secs(30);
+const IDLE_SLEEP: Duration = Duration::from_secs(config::IDLE_SLEEP_SECS);
 
 type Reply = Response<Cursor<Vec<u8>>>;
 
@@ -83,10 +85,16 @@ pub fn effect_for(event: &str, status: Option<&str>) -> Effect {
 /// (Simplification: success and error fall back to idle, not to the previous state.)
 pub fn effective(state: PetState, since: Instant, now: Instant) -> PetState {
     let age = now.saturating_duration_since(since);
-    match state {
+    let base = match state {
         PetState::Success | PetState::Error if age > SHORT_STATE => PetState::Idle,
         PetState::Work | PetState::Think if age > STUCK_STATE => PetState::Idle,
         s => s,
+    };
+    // Idle with no events for 10 minutes means the user isn't working: sleep.
+    if base == PetState::Idle && age > IDLE_SLEEP {
+        PetState::Sleep
+    } else {
+        base
     }
 }
 
@@ -306,9 +314,16 @@ fn bind(first_port: u16) -> Result<(Server, u16), String> {
     Err(format!("could not bind a port: {last}"))
 }
 
+const TICK: Duration = Duration::from_millis(200);
+
 /// Starts the bridge in `dir` (the app data folder) on `first_port` (0 = any free port).
-/// Runs a background thread.
-pub fn start(dir: &Path, first_port: u16) -> Result<Arc<Pet>, String> {
+/// `on_change` is called from the bridge thread whenever the overall pet state changes,
+/// including timeouts. Runs a background thread.
+pub fn start(
+    dir: &Path,
+    first_port: u16,
+    on_change: impl Fn(PetState) + Send + 'static,
+) -> Result<Arc<Pet>, String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let token = load_or_create_token(&dir.join("token"))?;
 
@@ -321,23 +336,79 @@ pub fn start(dir: &Path, first_port: u16) -> Result<Arc<Pet>, String> {
     let worker_pet = Arc::clone(&pet);
     thread::spawn(move || {
         let mut bucket = Bucket::new(Instant::now());
-        for mut req in server.incoming_requests() {
-            let reply = route(&worker_pet, &token, &mut bucket, &mut req);
-            let _ = req.respond(reply);
+        let mut last: Option<PetState> = None;
+        loop {
+            match server.recv_timeout(TICK) {
+                Ok(Some(mut req)) => {
+                    let reply = route(&worker_pet, &token, &mut bucket, &mut req);
+                    let _ = req.respond(reply);
+                }
+                Ok(None) => {}
+                Err(_) => break,
+            }
+            // Checked every tick, so timeouts (success, error, stuck work) reach the UI too.
+            let (overall, _) = worker_pet.snapshot(Instant::now());
+            if last != Some(overall) {
+                last = Some(overall);
+                on_change(overall);
+            }
         }
     });
     Ok(pet)
 }
 
 /// Starts the bridge in %APPDATA%\agentpaw.
-pub fn start_default() -> Result<Arc<Pet>, String> {
+pub fn start_default(on_change: impl Fn(PetState) + Send + 'static) -> Result<Arc<Pet>, String> {
     let base = std::env::var_os("APPDATA").ok_or("APPDATA is not set")?;
-    start(&PathBuf::from(base).join("agentpaw"), DEFAULT_PORT)
+    start(&PathBuf::from(base).join("agentpaw"), DEFAULT_PORT, on_change)
+}
+
+/// Session name used by the dev test buttons, so they never touch a real Claude session.
+pub const DEV_SESSION: &str = "ui-test";
+
+/// Maps a dev button's state name to the bridge event that produces it.
+/// Returns (event, status). Unknown names return None.
+pub fn dev_event_for(state: &str) -> Option<(&'static str, Option<&'static str>)> {
+    match state {
+        "idle" => Some(("session.start", None)),
+        "think" => Some(("prompt.submit", None)),
+        "work" => Some(("tool.start", None)),
+        "wait" => Some(("wait.input", None)),
+        "success" => Some(("task.end", Some("ok"))),
+        "error" => Some(("error", None)),
+        "sleep" | "clear" => Some(("session.end", None)),
+        _ => None,
+    }
+}
+
+/// Applies a dev button press to the test session through the normal event path.
+pub fn dev_apply(pet: &Pet, state: &str) -> Result<(), String> {
+    let (event, status) = dev_event_for(state).ok_or_else(|| format!("unknown state: {state}"))?;
+    pet.apply(DEV_SESSION, event, status, Instant::now());
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn dev_buttons_map_to_bridge_events() {
+        assert_eq!(dev_event_for("wait"), Some(("wait.input", None)));
+        assert_eq!(dev_event_for("success"), Some(("task.end", Some("ok"))));
+        assert_eq!(dev_event_for("clear"), Some(("session.end", None)));
+        assert_eq!(dev_event_for("nonsense"), None);
+    }
+
+    #[test]
+    fn dev_apply_sets_state_and_clear_removes_it() {
+        let pet = Pet::default();
+        dev_apply(&pet, "wait").unwrap();
+        assert_eq!(pet.snapshot(Instant::now()).0, PetState::Wait);
+        dev_apply(&pet, "clear").unwrap();
+        assert_eq!(pet.snapshot(Instant::now()).0, PetState::Sleep);
+        assert!(dev_apply(&pet, "nonsense").is_err());
+    }
 
     #[test]
     fn event_mapping() {
@@ -385,8 +456,24 @@ mod tests {
         let t0 = Instant::now();
         assert_eq!(effective(PetState::Success, t0, t0 + Duration::from_secs(5)), PetState::Idle);
         assert_eq!(effective(PetState::Work, t0, t0 + Duration::from_secs(10)), PetState::Work);
-        assert_eq!(effective(PetState::Work, t0, t0 + Duration::from_secs(31)), PetState::Idle);
+        // Stuck work falls to idle at 30 s; if the configured idle time is shorter, it sleeps first.
+        let after_stuck = if IDLE_SLEEP < Duration::from_secs(31) { PetState::Sleep } else { PetState::Idle };
+        assert_eq!(effective(PetState::Work, t0, t0 + Duration::from_secs(31)), after_stuck);
         assert_eq!(effective(PetState::Wait, t0, t0 + Duration::from_secs(600)), PetState::Wait);
+    }
+
+    #[test]
+    fn idle_sleeps_after_configured_time_without_events() {
+        let t0 = Instant::now();
+        let just_before = IDLE_SLEEP - Duration::from_secs(1);
+        let just_after = IDLE_SLEEP + Duration::from_secs(1);
+        assert_eq!(effective(PetState::Idle, t0, t0 + just_before), PetState::Idle);
+        assert_eq!(effective(PetState::Idle, t0, t0 + just_after), PetState::Sleep);
+        // Success falls back to idle after 4 s, then sleeps once the idle time has passed since the last event.
+        assert_eq!(effective(PetState::Success, t0, t0 + Duration::from_secs(5)), PetState::Idle);
+        assert_eq!(effective(PetState::Success, t0, t0 + just_after), PetState::Sleep);
+        // Waiting for the user never sleeps.
+        assert_eq!(effective(PetState::Wait, t0, t0 + Duration::from_secs(60 * 60)), PetState::Wait);
     }
 
     #[test]
@@ -437,9 +524,16 @@ mod tests {
 
     /// Starts a bridge in a fresh temp folder on an OS-chosen port.
     fn start_test(name: &str) -> (u16, String, PathBuf) {
+        start_test_with(name, |_| {})
+    }
+
+    fn start_test_with(
+        name: &str,
+        on_change: impl Fn(PetState) + Send + 'static,
+    ) -> (u16, String, PathBuf) {
         let dir = std::env::temp_dir().join(format!("agentpaw-test-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
-        start(&dir, 0).unwrap();
+        start(&dir, 0, on_change).unwrap();
         let info: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(dir.join("bridge.json")).unwrap()).unwrap();
         let port = info["port"].as_u64().unwrap() as u16;
@@ -527,6 +621,27 @@ mod tests {
         let (status, body) = request(port, "POST", "/v1/events", Some(&token), &batch);
         assert_eq!(status, 429, "{body}");
         assert!(body.contains("\"accepted\":60"), "{body}");
+    }
+
+    #[test]
+    fn state_changes_are_reported_to_the_callback() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (port, token, _) = start_test_with("callback", move |s| {
+            let _ = tx.send(s);
+        });
+        assert_eq!(request(port, "POST", "/v1/event", Some(&token), EVENT_TOOL_START).0, 202);
+
+        let deadline = Instant::now() + Duration::from_secs(3);
+        let mut seen = Vec::new();
+        while Instant::now() < deadline {
+            if let Ok(state) = rx.recv_timeout(Duration::from_millis(100)) {
+                seen.push(state);
+                if state == PetState::Work {
+                    break;
+                }
+            }
+        }
+        assert!(seen.contains(&PetState::Work), "seen: {seen:?}");
     }
 
     #[test]

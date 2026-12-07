@@ -1,51 +1,84 @@
 # Handoff: desktop pet (agentpaw)
 
-Read this first when starting a new session in this folder. It summarizes the work so far.
+Read this first when starting a new session in this folder.
 
 ## Where things are
 
 - Repo: https://github.com/clowneon1/agentpaw (private). Local folder: `D:\xwork\projects\desktop-pet`
-- Branch `main`. Commits: `35e056d` (skeleton), `a23b71d` (Tauri scaffold).
-- Plan: `docs/PLAN.md` (scope, decision log, milestones, art plan)
-- Protocol draft: `docs/PROTOCOL.md` (Pet Bridge Protocol v0.1, draft)
-- App: `app/` (Tauri 2 + React + TypeScript, package name `agentpaw`)
+- **Working branch: `develop`.** Use only this branch until the project is stable. No feature branches for now (see `CLAUDE.md`).
+- `main` has PR #1 merged (bridge server, dev pet, hook test results). `develop` is ahead of it.
+- Plan: `docs/PLAN.md` (scope, decision log, milestones)
+- Protocol: `docs/PROTOCOL.md` (Pet Bridge Protocol v0.1, with hook test results)
+- Attention and wellbeing design: `docs/ATTENTION.md` (design only, not built)
+- Settings design: `docs/SETTINGS-UI.md` (proposal, not built)
+- Working rules: `CLAUDE.md`
 
 ## Locked decisions
 
-- **D1:** the pet window is character-sized (256×256), not full screen. The pet moves by moving the window. Clicks on the transparent margin are a known gap; fix later with a Windows region clip.
-- **v1 scope:** Claude only. Claude Code CLI, the Claude Code extension in VS Code, and the Claude Code extension in Antigravity IDE. Everything else (chat desktop app, Codex, Cursor, Copilot, Gemini CLI, Antigravity's own hooks) is out of v1.
-- **Art:** placeholder only, in `dev-assets/`. Repo sprites are not used (they belong to submitters). The final white Japanese cat comes later.
+- **D1:** the pet window is 256×256. It grows to the right only while the right-click menu is open.
+- **v1 scope:** Claude Code only, in the CLI, VS Code and Antigravity. The hook test passed for all three. Everything else is out of v1.
+- **Approvals:** the native Claude Code prompt stays. The pet shows a summary bubble and an action-required alert. No yes/no from the pet for now.
+- **Art:** the placeholder is the Code Frenzy Cat from agentpets.dev, in `dev-assets/code-frenzy-cat/`. Licence is not stated, so clear it before any public release.
 - **Platform:** Windows first.
 
 ## Current state
 
-- Window: transparent, borderless, always on top, no taskbar entry, drag-anywhere. Config in `app/src-tauri/tauri.conf.json`; drag permission in `app/src-tauri/capabilities/default.json`.
-- Dev pet: **Code Frenzy Cat** (agentpets.dev) is wired in as the placeholder. `app/src/App.tsx` has a `SpritePet` component that animates the sheet with CSS background-position, scaled 0.75 (144×156 per frame). Sheet and `pet.json` are in `app/public/pets/code-frenzy-cat/`. Source and licence notes are in `dev-assets/code-frenzy-cat/SOURCE.md`. Files are committed to the private repo for now. Licence is not stated on the page, so clear it before any public release.
-- Row-to-state mapping is a guess. `pet.json` has no state map. The app plays row 0 (typing on laptop, 6 frames). Check the rest of the 9 rows before adding states.
-- Builds: `npm run build` and `cargo check` pass. `npm run tauri dev` runs. Screenshot confirmed the cat is visible on a transparent background. Drag was not tested.
-- Uncommitted: the window changes, the sprite renderer, the dev assets, the decision log in `docs/PLAN.md`, and this file.
+- **Hook test:** done. CLI, VS Code and Antigravity all fire `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop`. Details in `docs/PROTOCOL.md`.
+- **Bridge** (`app/src-tauri/src/bridge.rs`): localhost HTTP on 127.0.0.1 with token auth, the four endpoints, state priority, timeouts, size and rate limits. Writes `%APPDATA%\agentpaw\bridge.json` and `token`. Pushes state changes to the UI as the `pet-state` event. Idle sessions sleep after `IDLE_SLEEP_SECS`.
+- **Helper** (`adapters/claude-code/petbridge.js`): turns a hook's JSON into a PBP event and posts it to the bridge. Exits silently if the pet isn't running. Not yet installed as a hook. The probe (`tools/hook-probe/`) is still installed only in this repo's local `.claude/settings.json`.
+- **Pet UI** (`app/src/App.tsx`):
+  - Sprite animation for each state, using rows chosen by looking at the faces on the sheet (`app/src/petStates.ts`).
+  - Attention cue (`app/src/attention.ts`): hops and a random message from a list of 16 when action is required. Repeats every 60 s until clicked. A click shows the summary and the neutral pose.
+  - Idle nudge: one hop after 60 s untouched while idle. Cooldown 5 min.
+  - Cloud-shaped bubble, and a "zzz" bubble in sleep.
+  - Right-click menu with test actions (dev builds only). Each test sends a real event through the bridge. Show/hide is saved in localStorage.
+- **Verified live:** the cat renders on a transparent background. Drag works. The bridge answers health and auth checks. An idle session went to sleep after 15 s. Test events move the cat between states.
+- **Not verified on screen:** the menu's window resize, the cloud bubble, the nudge hop, the 2-minute sleep, and the click-to-acknowledge after the latest fix.
+
+## Config values (test values active)
+
+- `app/src-tauri/src/config.rs`: `IDLE_SLEEP_SECS = 120`. Production is 600.
+- `app/src/config.ts`: nudge after 60 s idle, cooldown 300 s. Production is 15 min idle and 30 min cooldown.
 
 ## Commands
 
 ```powershell
 cd D:\xwork\projects\desktop-pet\app
 npm install
-npm run tauri dev
+npm run tauri dev          # first Rust build takes several minutes
 ```
 
-The first Rust build takes several minutes.
+Tests:
+
+```powershell
+cd D:\xwork\projects\desktop-pet
+node --test app/tests/attention.test.mjs app/tests/petStates.test.mjs app/tests/menu.test.mjs adapters/claude-code/petbridge.test.js
+cd app\src-tauri ; cargo test
+cd ..\.. ; cd app ; npm run build
+```
+
+Sending a test event by hand (app must be running):
+
+```powershell
+echo '{"hook_event_name":"Notification","session_id":"demo"}' | node adapters/claude-code/petbridge.js emit --source claude-code
+```
+
+Stop the dev app if the port is busy: `Get-NetTCPConnection -LocalPort 1420`.
 
 ## Open items
 
-1. Confirm drag works on the window (cat visible and margins transparent are confirmed).
-2. Commit and push the current changes. Commit the dev assets too (private repo, user approved).
-3. Hook test: confirm the Claude Code CLI, VS Code extension, and Antigravity extension all fire Claude Code hooks (the test in PLAN.md). Nothing has been tested yet.
-4. Map the Code Frenzy Cat sheet's 9 rows to states (idle, walk, wave, sad, and so on). Decide later whether it stays as the dev pet or the final art route is chosen (hand-drawn, generate-and-fix, or commission).
-5. Start the bridge: a localhost server with token auth, per PROTOCOL.md, in the Rust side of `app/`.
-6. Write the Claude Code adapter in `adapters/claude-code/`, with consent and backup before editing `~/.claude/settings.json`.
+1. **Check on screen:** the right-click menu resize (the window is non-resizable, so this may need a different approach), the cloud bubble, the idle nudge, and the 2-minute sleep.
+2. **Commit and push** `develop` when ready. Nothing is pushed yet.
+3. **Remove or keep the probe hooks** in this repo's `.claude/settings.json`. They are local and not committed.
+4. **Install the petbridge hooks** through the Settings window, with consent and a backup of `~/.claude/settings.json` (`docs/SETTINGS-UI.md`).
+5. **Reminders** (stand-up, water, touch grass): design in `docs/ATTENTION.md`. Intervals stay configurable. Decide defaults later.
+6. **Summary counts** from the bridge (for example "3 tools ran"). Needs the bridge to count tool events per session. Fixed labels for now.
+7. **Sprite row mapping:** confirm the expression choices on a larger view, and decide whether this sheet stays as the dev pet.
+8. **Token file ACL:** `icacls` restriction is not verified.
+9. **UI tests:** only pure logic is tested in Node. The React UI and the full chain (hook → petbridge → bridge → UI) have no automated test. A browser-driver setup would need approval.
 
-## Notes for the next session
+## Working notes
 
-- Use Bun or npm as above. The repo for AgentPets (`agentpets-dev`) is a separate clone at `D:\xwork\projects\agentpets-dev` and is only a reference, not part of this project.
-- The dev app may still be running from the earlier launch. Stop it before starting a new one (`Get-NetTCPConnection -LocalPort 1420` to find it).
+- Plan before each change, unless the prompt contains `pskip` for that item (`CLAUDE.md`).
+- Never commit without approval. Leave finished work staged.
 - Windows PowerShell 5.1 adds a byte-order mark with `Set-Content -Encoding utf8`, which breaks Tauri's JSON parser. Write files without a BOM.

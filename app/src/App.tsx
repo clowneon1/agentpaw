@@ -1,5 +1,19 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import { LogicalSize } from "@tauri-apps/api/dpi";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./App.css";
+import { ALERT_STATES, ANIMS, SUMMARY, type PetState } from "./petStates";
+import { ATTENTION_MESSAGES, cueFor, needsAttention, pickMessage, shouldNudge } from "./attention";
+import { NUDGE } from "./config";
+import { buildMenu, devStateFor, type MenuItem } from "./menu";
+
+const DEV_SHOWN_KEY = "agentpaw.devActionsShown";
+
+// Window sizes. The cat stays put on screen: the window grows to the right for the menu.
+const PET_WINDOW = { w: 256, h: 256 };
+const MENU_WINDOW = { w: 400, h: 300 };
 
 // Dev pet: Code Frenzy Cat (agentpets.dev). Files live in public/pets/code-frenzy-cat/.
 // Sheet is 8 columns x 9 rows of 192x208 frames. Shown at SCALE so it fits the 256x256 window.
@@ -12,46 +26,226 @@ const SHEET = {
   scale: 0.75,
 };
 
-// Row meanings are a guess from the art, not from pet.json (which has no state map).
-// Row 0 = typing on laptop, 6 frames.
-const ANIM = { row: 0, frames: 6, fps: 6 };
+// Movement past this many pixels turns a press into a drag, not a click.
+const DRAG_THRESHOLD_PX = 4;
 
-function SpritePet() {
+function resizeWindow(size: { w: number; h: number }) {
+  getCurrentWindow()
+    .setSize(new LogicalSize(size.w, size.h))
+    .catch(() => {});
+}
+
+function SpritePet({ state, onClick }: { state: PetState; onClick: () => void }) {
+  const anim = ANIMS[state];
   const [frame, setFrame] = useState(0);
+  const press = useRef<{ x: number; y: number; dragging: boolean } | null>(null);
 
   useEffect(() => {
+    setFrame(0);
+    if (anim.frames < 2) return;
     const id = window.setInterval(
-      () => setFrame((f) => (f + 1) % ANIM.frames),
-      1000 / ANIM.fps,
+      () => setFrame((f) => (f + 1) % anim.frames),
+      1000 / anim.fps,
     );
     return () => window.clearInterval(id);
-  }, []);
+  }, [anim.frames, anim.fps]);
 
   const w = SHEET.frameW * SHEET.scale;
   const h = SHEET.frameH * SHEET.scale;
+  const column = anim.start + (frame % anim.frames);
 
   return (
     <div
-      role="img"
-      aria-label="Code Frenzy Cat"
+      role="button"
+      aria-label={`Code Frenzy Cat: ${state}`}
+      onPointerDown={(e) => {
+        if (e.button !== 0) return;
+        press.current = { x: e.clientX, y: e.clientY, dragging: false };
+      }}
+      onPointerMove={(e) => {
+        const p = press.current;
+        if (!p || p.dragging) return;
+        if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_THRESHOLD_PX) {
+          p.dragging = true;
+          getCurrentWindow().startDragging().catch(() => {});
+        }
+      }}
+      onPointerUp={() => {
+        const p = press.current;
+        press.current = null;
+        if (p && !p.dragging) onClick();
+      }}
+      onPointerCancel={() => {
+        press.current = null;
+      }}
       style={{
         width: w,
         height: h,
         backgroundImage: `url(${SHEET.src})`,
         backgroundSize: `${SHEET.cols * w}px ${SHEET.rows * h}px`,
-        backgroundPosition: `${-frame * w}px ${-ANIM.row * h}px`,
+        backgroundPosition: `${-column * w}px ${-anim.row * h}px`,
         backgroundRepeat: "no-repeat",
-        imageRendering: "auto",
-        pointerEvents: "none",
       }}
     />
   );
 }
 
 function App() {
+  const [state, setState] = useState<PetState>("idle");
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [message, setMessage] = useState(() => pickMessage(ATTENTION_MESSAGES));
+  const [cueKey, setCueKey] = useState(0); // bumping it replays the hop animation
+  const [nudged, setNudged] = useState(false); // one subtle hop for the idle nudge
+  const lastTouch = useRef(Date.now()); // last click on the pet
+  const lastNudge = useRef<number | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [devActionsShown, setDevActionsShown] = useState(
+    () => localStorage.getItem(DEV_SHOWN_KEY) !== "0",
+  );
+
+  const openMenuWindow = () => {
+    setMenuOpen(true);
+    resizeWindow(MENU_WINDOW);
+  };
+  const closeMenu = () => {
+    setMenuOpen(false);
+    resizeWindow(PET_WINDOW);
+  };
+
+  // Escape closes the menu.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setMenuOpen(false);
+        resizeWindow(PET_WINDOW);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [menuOpen]);
+
+  useEffect(() => {
+    // Outside the Tauri shell (plain browser dev) there is no event API; stay on idle.
+    const unlisten = listen<PetState>("pet-state", (event) => setState(event.payload));
+    return () => {
+      unlisten.then((stop) => stop()).catch(() => {});
+    };
+  }, []);
+
+  // A new state starts a fresh cue: unacknowledged, and a new random message when action is needed.
+  useEffect(() => {
+    setAcknowledged(false);
+    setNudged(false);
+    setMessage(pickMessage(ATTENTION_MESSAGES));
+    setCueKey((k) => k + 1);
+  }, [state]);
+
+  // Idle nudge: checked on an interval, while the pet is idle and untouched.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const now = Date.now();
+      const sinceNudge = lastNudge.current === null ? null : now - lastNudge.current;
+      if (shouldNudge(state, now - lastTouch.current, sinceNudge, NUDGE.afterIdleMs, NUDGE.cooldownMs)) {
+        lastNudge.current = now;
+        setNudged(true);
+        setCueKey((k) => k + 1);
+      }
+    }, NUDGE.checkEveryMs);
+    return () => window.clearInterval(id);
+  }, [state]);
+
+  const cue = cueFor(state);
+  const attention = needsAttention(state, acknowledged);
+  const hops = cue.hops || (nudged ? 1 : 0);
+
+  // Repeat the cue every repeatMs until the user clicks.
+  useEffect(() => {
+    if (!attention || cue.repeatMs === null) return;
+    const id = window.setInterval(() => setCueKey((k) => k + 1), cue.repeatMs);
+    return () => window.clearInterval(id);
+  }, [attention, cue.repeatMs]);
+
+  // After a click, the cat relaxes into the neutral pose and shows the summary.
+  const shownState: PetState = ALERT_STATES.includes(state) && acknowledged ? "idle" : state;
+  const bubble = attention && state === "wait" ? message : SUMMARY[state];
+  const alert = attention && ALERT_STATES.includes(state);
+
+  const menuItems = buildMenu({ devAvailable: import.meta.env.DEV, devActionsShown });
+  const openMenu = (e: ReactMouseEvent) => {
+    e.preventDefault();
+    if (!menuOpen && menuItems.length > 0) openMenuWindow();
+  };
+
+  const runAction = (item: MenuItem) => {
+    if (item.kind !== "action" && item.kind !== "toggle") return;
+    if (item.action === "toggle-dev-actions") {
+      const next = !devActionsShown;
+      setDevActionsShown(next);
+      localStorage.setItem(DEV_SHOWN_KEY, next ? "1" : "0");
+      return; // keep the menu open so the new state is visible
+    }
+    const stateName = devStateFor(item.action);
+    if (stateName) {
+      // Goes through the bridge, like a real event. Dev builds only (the command refuses otherwise).
+      invoke("dev_send_state", { state: stateName }).catch(() => {});
+    }
+    closeMenu();
+  };
+
   return (
-    <main className="pet-window" data-tauri-drag-region>
-      <SpritePet />
+    <main className="pet-window" data-tauri-drag-region onContextMenu={openMenu}>
+      {bubble && !menuOpen && (
+        <div className={alert ? "pet-bubble pet-bubble-alert" : "pet-bubble"} role="status">
+          {bubble}
+          <span className="pet-bubble-tail" aria-hidden="true" />
+        </div>
+      )}
+      <div
+        key={cueKey}
+        className={hops > 0 ? "pet-cat pet-hop" : "pet-cat"}
+        style={hops > 0 ? { animationIterationCount: hops } : undefined}
+      >
+        <SpritePet
+          state={shownState}
+          onClick={() => {
+            lastTouch.current = Date.now();
+            setNudged(false);
+            if (attention) setAcknowledged(true);
+          }}
+        />
+      </div>
+
+      {menuOpen && menuItems.length > 0 && (
+        <>
+          <div className="pet-menu-overlay" onPointerDown={closeMenu} />
+          <ul className="pet-menu" role="menu">
+            {menuItems.map((item, i) => {
+              if (item.kind === "separator") {
+                return <li key={`sep-${i}`} className="pet-menu-sep" role="separator" />;
+              }
+              if (item.kind === "header") {
+                return (
+                  <li key={`head-${i}`} className="pet-menu-header" role="presentation">
+                    {item.label}
+                  </li>
+                );
+              }
+              return (
+                <li
+                  key={item.action}
+                  role="menuitem"
+                  className={item.kind === "toggle" ? "pet-menu-item pet-menu-toggle" : "pet-menu-item"}
+                  onClick={() => runAction(item)}
+                >
+                  {item.kind === "toggle" && <span className="pet-menu-check">{item.checked ? "✓" : ""}</span>}
+                  {item.label}
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
     </main>
   );
 }

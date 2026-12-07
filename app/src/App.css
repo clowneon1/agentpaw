@@ -1,4 +1,5 @@
-/* Pet window: transparent, character-sized, no scrollbars. */
+/* Pet window: transparent. The window is 256x256, or wider while the menu is open.
+   The cat has a fixed position, so it doesn't move on screen when the window grows. */
 
 html,
 body,
@@ -12,11 +13,9 @@ body,
 }
 
 .pet-window {
+  position: relative;
   width: 100%;
   height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
   background: transparent;
   cursor: grab;
   user-select: none;
@@ -25,4 +24,144 @@ body,
 
 .pet-window:active {
   cursor: grabbing;
+}
+
+/* 144 x 156 sprite centred in the 256 x 256 window. */
+.pet-cat {
+  position: absolute;
+  left: 56px;
+  top: 50px;
+}
+
+/* Cloud-shaped speech bubble over the cat. Never takes clicks, so dragging still works.
+   The body is a rounded box; two bumps (::before, ::after) make the cloud edge,
+   and a small trailing circle points down toward the cat. */
+.pet-bubble {
+  --bubble-bg: #ffffff;
+  position: absolute;
+  top: 16px;
+  left: 128px;
+  transform: translateX(-50%);
+  max-width: 220px;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: var(--bubble-bg);
+  color: #2a2a2a;
+  font: 600 12px/1.3 system-ui, sans-serif;
+  white-space: nowrap;
+  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
+  pointer-events: none;
+}
+
+.pet-bubble::before {
+  content: "";
+  position: absolute;
+  top: -10px;
+  left: 22px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--bubble-bg);
+}
+
+.pet-bubble::after {
+  content: "";
+  position: absolute;
+  top: -14px;
+  right: 24px;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--bubble-bg);
+}
+
+.pet-bubble-tail {
+  position: absolute;
+  bottom: -10px;
+  left: 50%;
+  width: 10px;
+  height: 10px;
+  margin-left: -5px;
+  border-radius: 50%;
+  background: var(--bubble-bg);
+}
+
+.pet-bubble-alert {
+  --bubble-bg: #ffe08a;
+  animation: pet-pulse 1s ease-in-out infinite;
+}
+
+@keyframes pet-pulse {
+  0%, 100% { transform: translateX(-50%) scale(1); }
+  50% { transform: translateX(-50%) scale(1.06); }
+}
+
+/* Hop cue: a short lift and drop. Repeated per cue (see attention.ts). */
+.pet-hop {
+  animation: pet-hop 0.35s ease-in-out 1;
+}
+
+@keyframes pet-hop {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+
+/* Right-click menu, beside the cat. The overlay catches a click outside the menu to close it. */
+.pet-menu-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+}
+
+.pet-menu {
+  position: absolute;
+  z-index: 11;
+  left: 212px;
+  top: 16px;
+  width: 168px;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 6px;
+  list-style: none;
+  background: #fbfbfd;
+  color: #1f2430;
+  border: 1px solid #e2e6ef;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgba(20, 25, 40, 0.22);
+  font: 500 12px/1.3 system-ui, sans-serif;
+  cursor: default;
+}
+
+.pet-menu-header {
+  padding: 4px 8px 6px;
+  color: #8a90a0;
+  font: 600 10px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.pet-menu-item {
+  position: relative;
+  padding: 6px 8px 6px 24px;
+  border-radius: 7px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.pet-menu-item:hover {
+  background: #e9efff;
+  color: #1c3b8a;
+}
+
+.pet-menu-check {
+  position: absolute;
+  left: 8px;
+  color: #3b6ee6;
+  font-weight: 700;
+}
+
+.pet-menu-sep {
+  height: 1px;
+  margin: 5px 6px;
+  background: #e6e9f0;
 }
