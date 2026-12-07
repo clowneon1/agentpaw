@@ -23,6 +23,7 @@ const DEFAULT_PORT: u16 = 47821;
 const PORT_TRIES: u16 = 5;
 const MAX_EVENT_BODY: u64 = 16 * 1024;
 const MAX_BATCH_BODY: u64 = 64 * 1024;
+const MAX_DRAIN: u64 = 1024 * 1024;
 const RATE_PER_SEC: f64 = 30.0;
 const RATE_BURST: f64 = 60.0;
 const SHORT_STATE: Duration = Duration::from_secs(4);
@@ -187,6 +188,9 @@ fn read_body(req: &mut Request, limit: u64) -> Result<String, u16> {
         .read_to_end(&mut buf)
         .map_err(|_| 400u16)?;
     if buf.len() as u64 > limit {
+        // Drain the rest (capped) so the client reads the 413 instead of a connection reset.
+        let mut rest = req.as_reader().take(MAX_DRAIN);
+        let _ = std::io::copy(&mut rest, &mut std::io::sink());
         return Err(413);
     }
     String::from_utf8(buf).map_err(|_| 400)
@@ -285,9 +289,15 @@ fn restrict_to_user(path: &Path) {
     }
 }
 
-fn bind() -> Result<(Server, u16), String> {
+/// Binds 127.0.0.1 from `first_port`, trying a few ports. `first_port` 0 lets the OS choose (tests).
+fn bind(first_port: u16) -> Result<(Server, u16), String> {
+    if first_port == 0 {
+        let server = Server::http(("127.0.0.1", 0)).map_err(|e| e.to_string())?;
+        let port = server.server_addr().to_ip().ok_or("no IP address")?.port();
+        return Ok((server, port));
+    }
     let mut last = String::from("no ports tried");
-    for port in DEFAULT_PORT..DEFAULT_PORT + PORT_TRIES {
+    for port in first_port..first_port + PORT_TRIES {
         match Server::http(("127.0.0.1", port)) {
             Ok(server) => return Ok((server, port)),
             Err(e) => last = e.to_string(),
@@ -296,12 +306,13 @@ fn bind() -> Result<(Server, u16), String> {
     Err(format!("could not bind a port: {last}"))
 }
 
-/// Starts the bridge in `dir` (the app data folder). Runs a background thread.
-pub fn start(dir: &Path) -> Result<Arc<Pet>, String> {
+/// Starts the bridge in `dir` (the app data folder) on `first_port` (0 = any free port).
+/// Runs a background thread.
+pub fn start(dir: &Path, first_port: u16) -> Result<Arc<Pet>, String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let token = load_or_create_token(&dir.join("token"))?;
 
-    let (server, port) = bind()?;
+    let (server, port) = bind(first_port)?;
     let discovery: PathBuf = dir.join("bridge.json");
     let info = json!({ "port": port, "pid": std::process::id(), "version": PROTOCOL_VERSION });
     fs::write(&discovery, info.to_string()).map_err(|e| e.to_string())?;
@@ -321,7 +332,7 @@ pub fn start(dir: &Path) -> Result<Arc<Pet>, String> {
 /// Starts the bridge in %APPDATA%\agentpaw.
 pub fn start_default() -> Result<Arc<Pet>, String> {
     let base = std::env::var_os("APPDATA").ok_or("APPDATA is not set")?;
-    start(&PathBuf::from(base).join("agentpaw"))
+    start(&PathBuf::from(base).join("agentpaw"), DEFAULT_PORT)
 }
 
 #[cfg(test)]
@@ -400,5 +411,132 @@ mod tests {
         assert!(ct_eq(b"abc", b"abc"));
         assert!(!ct_eq(b"abc", b"abd"));
         assert!(!ct_eq(b"abc", b"ab"));
+    }
+
+    // ---- HTTP tests: real server on a free port, raw HTTP/1.1 over TCP ----
+
+    use std::io::Write as _;
+    use std::net::TcpStream;
+
+    /// Sends one request and returns (status, body). Uses Connection: close.
+    fn request(port: u16, method: &str, path: &str, token: Option<&str>, body: &str) -> (u16, String) {
+        let mut s = TcpStream::connect(("127.0.0.1", port)).unwrap();
+        s.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
+        let auth = token.map(|t| format!("Authorization: Bearer {t}\r\n")).unwrap_or_default();
+        let req = format!(
+            "{method} {path} HTTP/1.1\r\nHost: 127.0.0.1\r\n{auth}Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        s.write_all(req.as_bytes()).unwrap();
+        let mut resp = String::new();
+        let _ = s.read_to_string(&mut resp);
+        let status: u16 = resp.split_whitespace().nth(1).unwrap().parse().unwrap();
+        let body = resp.split("\r\n\r\n").nth(1).unwrap_or("").to_string();
+        (status, body)
+    }
+
+    /// Starts a bridge in a fresh temp folder on an OS-chosen port.
+    fn start_test(name: &str) -> (u16, String, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("agentpaw-test-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        start(&dir, 0).unwrap();
+        let info: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(dir.join("bridge.json")).unwrap()).unwrap();
+        let port = info["port"].as_u64().unwrap() as u16;
+        let token = fs::read_to_string(dir.join("token")).unwrap().trim().to_string();
+        (port, token, dir)
+    }
+
+    const EVENT_TOOL_START: &str =
+        r#"{"v":"0.1","source":"claude-code","session":"s1","event":"tool.start"}"#;
+
+    #[test]
+    fn health_needs_no_token() {
+        let (port, _, _) = start_test("health");
+        let (status, body) = request(port, "GET", "/v1/health", None, "");
+        assert_eq!(status, 200);
+        assert!(body.contains("\"ok\":true"), "{body}");
+    }
+
+    #[test]
+    fn missing_or_wrong_token_is_401() {
+        let (port, _, _) = start_test("auth");
+        assert_eq!(request(port, "GET", "/v1/state", None, "").0, 401);
+        assert_eq!(request(port, "GET", "/v1/state", Some("wrong"), "").0, 401);
+        assert_eq!(request(port, "POST", "/v1/event", None, EVENT_TOOL_START).0, 401);
+    }
+
+    #[test]
+    fn unknown_path_is_404_and_wrong_method_is_405() {
+        let (port, token, _) = start_test("routes");
+        assert_eq!(request(port, "GET", "/v1/nope", Some(&token), "").0, 404);
+        assert_eq!(request(port, "GET", "/v1/event", Some(&token), "").0, 405);
+    }
+
+    #[test]
+    fn event_changes_state() {
+        let (port, token, _) = start_test("state");
+        let (status, body) = request(port, "POST", "/v1/event", Some(&token), EVENT_TOOL_START);
+        assert_eq!(status, 202, "{body}");
+        let (status, body) = request(port, "GET", "/v1/state", Some(&token), "");
+        assert_eq!(status, 200);
+        assert!(body.contains("\"overall\":\"work\""), "{body}");
+        assert!(body.contains("\"s1\":\"work\""), "{body}");
+    }
+
+    #[test]
+    fn invalid_fields_are_400() {
+        let (port, token, _) = start_test("invalid");
+        let bad_version = r#"{"v":"1.0","source":"claude-code","session":"s1","event":"tool.start"}"#;
+        let bad_source = r#"{"v":"0.1","source":"Claude Code","session":"s1","event":"tool.start"}"#;
+        assert_eq!(request(port, "POST", "/v1/event", Some(&token), bad_version).0, 400);
+        assert_eq!(request(port, "POST", "/v1/event", Some(&token), bad_source).0, 400);
+        assert_eq!(request(port, "POST", "/v1/event", Some(&token), "not json").0, 400);
+    }
+
+    #[test]
+    fn unknown_event_type_is_accepted_and_ignored() {
+        let (port, token, _) = start_test("unknown");
+        let ev = r#"{"v":"0.1","source":"claude-code","session":"s1","event":"something.new"}"#;
+        assert_eq!(request(port, "POST", "/v1/event", Some(&token), ev).0, 202);
+        let (_, body) = request(port, "GET", "/v1/state", Some(&token), "");
+        assert!(body.contains("\"overall\":\"sleep\""), "{body}");
+    }
+
+    #[test]
+    fn batch_is_accepted() {
+        let (port, token, _) = start_test("batch");
+        let batch = format!("[{EVENT_TOOL_START},{EVENT_TOOL_START}]");
+        let (status, body) = request(port, "POST", "/v1/events", Some(&token), &batch);
+        assert_eq!(status, 202);
+        assert!(body.contains("\"accepted\":2"), "{body}");
+    }
+
+    #[test]
+    fn oversized_event_is_413() {
+        let (port, token, _) = start_test("oversize");
+        let big = "x".repeat(17 * 1024);
+        assert_eq!(request(port, "POST", "/v1/event", Some(&token), &big).0, 413);
+    }
+
+    #[test]
+    fn rate_limit_returns_429_after_burst() {
+        let (port, token, _) = start_test("rate");
+        // 61 events in one batch: the bucket holds 60, so the 61st is rejected.
+        let batch = format!("[{}]", vec![EVENT_TOOL_START; 61].join(","));
+        let (status, body) = request(port, "POST", "/v1/events", Some(&token), &batch);
+        assert_eq!(status, 429, "{body}");
+        assert!(body.contains("\"accepted\":60"), "{body}");
+    }
+
+    #[test]
+    fn writes_discovery_and_token_files() {
+        let (port, token, dir) = start_test("files");
+        let info: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(dir.join("bridge.json")).unwrap()).unwrap();
+        assert_eq!(info["port"].as_u64(), Some(port as u64));
+        assert_eq!(info["version"].as_str(), Some(PROTOCOL_VERSION));
+        assert_eq!(token.len(), 64);
+        assert!(token.chars().all(|c| c.is_ascii_hexdigit()));
     }
 }
