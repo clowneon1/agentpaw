@@ -75,6 +75,12 @@ pub fn fit(wanted: Spot, size: (i32, i32), monitors: &[Area]) -> Spot {
     }
 }
 
+/// Where a window that is at `here` should move to, or None if it can stay.
+pub fn correction(here: Spot, size: (i32, i32), monitors: &[Area]) -> Option<Spot> {
+    let fitted = fit(here, size, monitors);
+    (fitted != here).then_some(fitted)
+}
+
 /// Length of the overlap of two ranges, each given as start and length.
 fn overlap(a_start: i32, a_len: i32, b_start: i32, b_len: i32) -> i64 {
     let start = i64::from(a_start.max(b_start));
@@ -114,6 +120,19 @@ mod tests {
         assert_eq!(
             fit(Spot { x: 1900, y: 100 }, (256, 256), &[MAIN]),
             Spot { x: FALLBACK_MARGIN, y: FALLBACK_MARGIN }
+        );
+    }
+
+    #[test]
+    fn a_visible_window_needs_no_correction() {
+        assert_eq!(correction(Spot { x: 100, y: 100 }, (256, 256), &[MAIN]), None);
+    }
+
+    #[test]
+    fn a_window_off_every_monitor_is_corrected() {
+        assert_eq!(
+            correction(Spot { x: 9000, y: 9000 }, (256, 256), &[MAIN]),
+            Some(Spot { x: FALLBACK_MARGIN, y: FALLBACK_MARGIN })
         );
     }
 

@@ -139,6 +139,25 @@ async fn hide_pet(app: tauri::AppHandle, project: String) -> Result<(), String> 
     windows::hide(&app, &project)
 }
 
+/// Projects whose pet is hidden, for the Settings list.
+#[tauri::command]
+fn list_hidden_pets(app: tauri::AppHandle) -> Vec<String> {
+    windows::hidden_projects(&app)
+}
+
+/// Shows a hidden project's pet again. Waits until the window is open or decided.
+#[tauri::command]
+async fn show_pet(app: tauri::AppHandle, project: String) -> Result<(), String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let main = app.clone();
+    app.run_on_main_thread(move || {
+        windows::unhide(&main, &project);
+        let _ = tx.send(());
+    })
+    .map_err(|e| e.to_string())?;
+    rx.recv().map_err(|e| e.to_string())
+}
+
 /// Opens the settings window. Used by the pet menu.
 #[tauri::command]
 async fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
@@ -205,6 +224,8 @@ pub fn run() {
             import_avatar,
             open_settings,
             hide_pet,
+            list_hidden_pets,
+            show_pet,
             pick_folder,
             hooks_preview,
             hooks_apply
@@ -215,6 +236,15 @@ pub fn run() {
                 bridge::app_dir().map(|dir| dir.join("placements.json")).unwrap_or_default(),
             ));
             build_tray(app)?;
+
+            // Monitors can be plugged in or removed at any time. Check for a change every few
+            // seconds; open pets that ended up off every monitor are moved back on.
+            let watch = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_secs(3));
+                let main = watch.clone();
+                let _ = watch.run_on_main_thread(move || windows::relayout(&main));
+            });
 
             // Fail open: a missing or broken settings file means the defaults, with a warning.
             let path = bridge::app_dir().map(|dir| dir.join("settings.json")).unwrap_or_default();

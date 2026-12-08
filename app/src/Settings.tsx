@@ -243,7 +243,40 @@ function PetTab({
           {LIMITS.maxPetWindows[0]} to {LIMITS.maxPetWindows[1]}. One pet per project; hide one from its right-click menu.
         </small>
       </label>
+      <HiddenPets />
     </div>
+  );
+}
+
+/// Pets the user hid from their right-click menu. Each can be shown again here.
+function HiddenPets() {
+  const [hidden, setHidden] = useState<string[]>([]);
+  const load = () => {
+    invoke<string[]>("list_hidden_pets")
+      .then(setHidden)
+      .catch(() => setHidden([]));
+  };
+  useEffect(load, []);
+
+  const show = (project: string) => {
+    invoke("show_pet", { project }).then(load).catch(load);
+  };
+
+  return (
+    <>
+      <h2>Hidden pets</h2>
+      {hidden.length === 0 ? (
+        <p className="hint">No pets are hidden.</p>
+      ) : (
+        <ul className="avatar-list">
+          {hidden.map((project) => (
+            <li key={project}>
+              <button onClick={() => show(project)}>Show {project}</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 

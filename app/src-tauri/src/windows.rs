@@ -28,6 +28,8 @@ pub struct Pets {
     last: Mutex<Vec<PetView>>,
     store: Mutex<Store>,
     path: PathBuf,
+    /// Monitor layout seen at the last check. None until the first check.
+    layout: Mutex<Option<Vec<Area>>>,
 }
 
 impl Pets {
@@ -37,6 +39,7 @@ impl Pets {
             last: Mutex::new(Vec::new()),
             store: Mutex::new(placement::load(&path)),
             path,
+            layout: Mutex::new(None),
         }
     }
 
@@ -144,24 +147,74 @@ fn open(app: &AppHandle, project: &str, slot: usize) {
     // Put the pet back where it was, if that spot is still on a monitor.
     let saved = app.state::<Pets>().store.lock().unwrap().spots.get(project).copied();
     if let Some(wanted) = saved {
-        let size = window.outer_size().map(|s| (s.width as i32, s.height as i32)).unwrap_or((256, 256));
-        let monitors: Vec<Area> = app
-            .available_monitors()
-            .unwrap_or_default()
-            .iter()
-            .map(|m| {
-                let area = m.work_area();
-                Area {
-                    x: area.position.x,
-                    y: area.position.y,
-                    w: area.size.width as i32,
-                    h: area.size.height as i32,
-                }
-            })
-            .collect();
-        let spot = placement::fit(wanted, size, &monitors);
+        let spot = placement::fit(wanted, window_size(&window), &monitor_areas(app));
         let _ = window.set_position(PhysicalPosition::new(spot.x, spot.y));
     }
+}
+
+/// Work area of every monitor, in physical pixels.
+fn monitor_areas(app: &AppHandle) -> Vec<Area> {
+    app.available_monitors()
+        .unwrap_or_default()
+        .iter()
+        .map(|m| {
+            let area = m.work_area();
+            Area {
+                x: area.position.x,
+                y: area.position.y,
+                w: area.size.width as i32,
+                h: area.size.height as i32,
+            }
+        })
+        .collect()
+}
+
+fn window_size(window: &tauri::WebviewWindow) -> (i32, i32) {
+    window
+        .outer_size()
+        .map(|s| (s.width as i32, s.height as i32))
+        .unwrap_or((256, 256))
+}
+
+/// Moves open pets that are no longer on a monitor, but only when the monitor layout has
+/// changed since the last check. A pet the user drags to an edge is not pulled back.
+/// Main thread only.
+pub fn relayout(app: &AppHandle) {
+    let pets = app.state::<Pets>();
+    let now = monitor_areas(app);
+    {
+        let mut last = pets.layout.lock().unwrap();
+        if last.as_deref() == Some(now.as_slice()) {
+            return;
+        }
+        *last = Some(now.clone());
+    }
+    let projects: Vec<String> = pets.opened.lock().unwrap().iter().cloned().collect();
+    for project in projects {
+        let Some(window) = app.get_webview_window(&label_for(&project)) else { continue };
+        let Ok(pos) = window.outer_position() else { continue };
+        if pos.x <= OFF_SCREEN || pos.y <= OFF_SCREEN {
+            continue; // minimized
+        }
+        let here = Spot { x: pos.x, y: pos.y };
+        if let Some(spot) = placement::correction(here, window_size(&window), &now) {
+            let _ = window.set_position(PhysicalPosition::new(spot.x, spot.y));
+        }
+    }
+}
+
+/// Projects whose pet the user hid, in name order.
+pub fn hidden_projects(app: &AppHandle) -> Vec<String> {
+    app.state::<Pets>().store.lock().unwrap().hidden.iter().cloned().collect()
+}
+
+/// Shows a hidden project's pet again, if it has a session. Main thread only.
+pub fn unhide(app: &AppHandle, project: &str) {
+    let pets = app.state::<Pets>();
+    pets.store.lock().unwrap().hidden.remove(project);
+    pets.save_now();
+    let views = pets.last_views();
+    sync(app, &views);
 }
 
 /// Hides a project's pet: remembers that, and closes its window.

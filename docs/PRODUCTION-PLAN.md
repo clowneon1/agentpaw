@@ -75,10 +75,10 @@ Status: built, not yet checked on screen. Tray icon (Settings, Quit), Settings i
   that shows the backup path.
 
 ### M4 — Project windows
-Status: built, not yet checked on screen. Each pet remembers its window position (placements.json, written when a pet is hidden, closed or on app exit). A saved spot that is no longer on a monitor moves to the first monitor. Hide this pet from its right-click menu; tray "Show hidden pets" brings them back. The cap is the Pet tab setting Most project pets (1 to 16, default 8). Rust 81 tests, Node 62 tests pass; npm run build passes.
+Status: built, not yet checked on screen. Each pet remembers its window position (placements.json, written when a pet is hidden, closed or on app exit). A saved spot that is no longer on a monitor moves to the first monitor. The layout is checked every 3 seconds; when a monitor is added, removed or moved, pets that are off screen are moved back. Settings lists hidden pets with a Show button. Hide this pet from its right-click menu; tray "Show hidden pets" brings them back. The cap is the Pet tab setting Most project pets (1 to 16, default 8). Rust 83 tests, Node 62 tests pass; npm run build passes.
 
 - Hide and restore a project's pet. Remember each window's position per project.
-- Clamp positions to a visible monitor after display changes.
+- Clamp positions to a visible monitor after display changes. (Built: checked every 3 seconds.)
 - Lift the 8-window cap to a setting, default 8.
 
 ### M5 — Reminders
