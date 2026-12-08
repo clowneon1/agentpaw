@@ -72,7 +72,7 @@ Stop the dev app if the port is busy: `Get-NetTCPConnection -LocalPort 1420`.
 ## Open items
 
 1. **Check on screen:** the right-click menu resize (the window is non-resizable, so this may need a different approach), the cloud bubble, the idle nudge, and the 2-minute sleep.
-2. **Commit and push** `develop` when ready. Nothing is pushed yet.
+2. **Commit and push** `develop` after each tested change. Latest push: `2b8bf3d`.
 3. **Remove or keep the probe hooks** in this repo's `.claude/settings.json`. They are local and not committed.
 4. **Install the petbridge hooks globally** into `~/.claude/settings.json`. Only this project's `.claude/settings.json` has them (installed). Run `node adapters/claude-code/install-hooks.js` for a dry run, then add `--apply` after consent (it backs the file up first). `--remove --apply` undoes it. The Settings window (`docs/SETTINGS-UI.md`) will do the same later.
 5. **Reminders** (stand-up, water, touch grass): design in `docs/ATTENTION.md`. Intervals stay configurable. Decide defaults later.
