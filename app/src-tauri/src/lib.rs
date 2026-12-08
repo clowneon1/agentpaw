@@ -7,6 +7,7 @@ fn greet(name: &str) -> String {
 mod avatar;
 mod bridge;
 mod config;
+mod hooks;
 mod imagesize;
 mod settings;
 mod windows;
@@ -95,6 +96,41 @@ async fn import_avatar(app: tauri::AppHandle) -> Result<Option<avatar::AvatarInf
     avatar::import(&avatars_dir()?, &path, "").map(Some)
 }
 
+/// Asks the user for a folder. None if cancelled.
+#[tauri::command]
+async fn pick_folder(app: tauri::AppHandle) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog().file().pick_folder(move |picked| {
+        let _ = tx.send(picked);
+    });
+    let Ok(Some(folder)) = rx.recv() else { return Ok(None) };
+    let path = folder.into_path().map_err(|e| e.to_string())?;
+    Ok(Some(path.display().to_string()))
+}
+
+/// What installing (or removing) the pet's hooks would change. Writes nothing.
+#[tauri::command]
+fn hooks_preview(
+    scope: String,
+    folder: Option<String>,
+    remove: bool,
+) -> Result<hooks::PlanView, String> {
+    let path = hooks::target_for(&scope, folder.as_deref())?;
+    hooks::preview(&path, remove)
+}
+
+/// Installs or removes the pet's hooks. Keeps a backup of the file first.
+#[tauri::command]
+fn hooks_apply(
+    scope: String,
+    folder: Option<String>,
+    remove: bool,
+) -> Result<hooks::PlanView, String> {
+    let path = hooks::target_for(&scope, folder.as_deref())?;
+    hooks::apply(&path, remove)
+}
+
 /// Opens the settings window. Used by the pet menu.
 #[tauri::command]
 async fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
@@ -154,7 +190,10 @@ pub fn run() {
             list_avatars,
             avatar_sheet,
             import_avatar,
-            open_settings
+            open_settings,
+            pick_folder,
+            hooks_preview,
+            hooks_apply
         ])
         .setup(|app| {
             use tauri::{Emitter, Manager};

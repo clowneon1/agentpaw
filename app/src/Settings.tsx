@@ -25,12 +25,13 @@ interface AvatarInfo {
   frameHeight: number;
 }
 
-type Tab = "pet" | "poses" | "timings" | "about";
+type Tab = "pet" | "poses" | "timings" | "hooks" | "about";
 
 const TABS: [Tab, string][] = [
   ["pet", "Pet"],
   ["poses", "Poses"],
   ["timings", "Timings"],
+  ["hooks", "Hooks"],
   ["about", "About"],
 ];
 
@@ -144,6 +145,7 @@ export function SettingsWindow() {
         )}
         {tab === "poses" && <PosesTab draft={draft} setDraft={setDraft} />}
         {tab === "timings" && <TimingsTab draft={draft} setDraft={setDraft} />}
+        {tab === "hooks" && <HooksTab onMessage={setMessage} />}
         {tab === "about" && <AboutTab />}
       </section>
 
@@ -391,6 +393,130 @@ function TimingsTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: Se
   );
 }
 
+interface PlanView {
+  path: string;
+  events: string[];
+  changed: boolean;
+  backup: string | null;
+}
+
+/** Installs or removes the pet's Claude Code hooks. Shows what will change before anything is written. */
+function HooksTab({ onMessage }: { onMessage: (m: { ok: boolean; text: string }) => void }) {
+  const [scope, setScope] = useState<"user" | "project">("user");
+  const [folder, setFolder] = useState<string | null>(null);
+  const [remove, setRemove] = useState(false);
+  const [plan, setPlan] = useState<PlanView | null>(null);
+  const [planError, setPlanError] = useState<string | null>(null);
+  const [consent, setConsent] = useState(false);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    setConsent(false);
+    if (scope === "project" && !folder) {
+      setPlan(null);
+      setPlanError(null);
+      return;
+    }
+    let live = true;
+    invoke<PlanView>("hooks_preview", { scope, folder, remove })
+      .then((p) => {
+        if (live) {
+          setPlan(p);
+          setPlanError(null);
+        }
+      })
+      .catch((e) => {
+        if (live) {
+          setPlan(null);
+          setPlanError(String(e));
+        }
+      });
+    return () => {
+      live = false;
+    };
+  }, [scope, folder, remove]);
+
+  const chooseFolder = async () => {
+    const picked = await invoke<string | null>("pick_folder").catch(() => null);
+    if (picked) {
+      setFolder(picked);
+      setScope("project");
+    }
+  };
+
+  const apply = async () => {
+    setBusy(true);
+    try {
+      const done = await invoke<PlanView>("hooks_apply", { scope, folder, remove });
+      const verb = remove ? "Removed" : "Installed";
+      onMessage({
+        ok: true,
+        text: done.changed
+          ? `${verb} ${done.events.length} hook(s) in ${done.path}.${done.backup ? ` Backup: ${done.backup}` : ""}`
+          : "Nothing to change.",
+      });
+      setPlan(await invoke<PlanView>("hooks_preview", { scope, folder, remove }));
+    } catch (e) {
+      onMessage({ ok: false, text: String(e) });
+    } finally {
+      setBusy(false);
+      setConsent(false);
+    }
+  };
+
+  return (
+    <div className="hooks-tab">
+      <h2>Claude Code hooks</h2>
+      <p className="hint">
+        The pet listens to seven Claude Code hooks. They run a small helper with Node.js, so Node must be on your PATH.
+        Other hooks in the file are kept. A backup of the file is made before any change.
+      </p>
+      <label className="flag">
+        <input type="radio" name="hook-scope" checked={scope === "user"} onChange={() => setScope("user")} />
+        My Claude Code settings (all projects)
+      </label>
+      <label className="flag">
+        <input type="radio" name="hook-scope" checked={scope === "project"} onChange={() => setScope("project")} />
+        One project folder
+      </label>
+      <div className="flag">
+        <button onClick={chooseFolder}>Choose folder…</button>
+        <span className="hint">{folder ?? "No folder chosen"}</span>
+      </div>
+      <label className="flag">
+        <input type="checkbox" checked={remove} onChange={(e) => setRemove(e.target.checked)} />
+        Remove the pet's hooks instead
+      </label>
+
+      <div className="hook-preview" role="status">
+        {planError && <span className="error">{planError}</span>}
+        {!planError && !plan && <span className="hint">Choose a folder to preview.</span>}
+        {plan && !plan.changed && (
+          <span>{remove ? "No pet hooks to remove" : "Already installed"} in {plan.path}</span>
+        )}
+        {plan && plan.changed && (
+          <span>
+            {remove ? "Will remove" : "Will add"} {plan.events.length} hook(s) in <code>{plan.path}</code>:{" "}
+            {plan.events.join(", ")}
+          </span>
+        )}
+      </div>
+
+      {plan?.changed && (
+        <>
+          <label className="flag">
+            <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
+            I understand this edits the file above, and a backup is kept.
+          </label>
+          <button className="primary" onClick={apply} disabled={!consent || busy}>
+            {remove ? "Remove hooks" : "Install hooks"}
+          </button>
+        </>
+      )}
+    </div>
+  );
+}
+
 function AboutTab() {
   return (
     <div className="about-tab">
@@ -401,8 +527,7 @@ function AboutTab() {
         and speeds used for each state, and the timings.
       </p>
       <p className="hint">
-        Hooks are installed per project for now: run <code>node adapters/claude-code/install-hooks.js</code>
-        (a dry run by default; add <code>--apply</code> to write). Installing from this window is planned.
+        Hooks are installed from the Hooks tab, for your account or for one project folder.
       </p>
       <p className="hint">Settings file: %APPDATA%\agentpaw\settings.json</p>
     </div>
