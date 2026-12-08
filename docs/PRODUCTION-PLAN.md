@@ -1,0 +1,114 @@
+# Production plan
+
+Status: draft, 2026-12-08. Owner: clowneon1. Works on `develop` until v1 (see CLAUDE.md).
+Related: [HANDOFF.md](HANDOFF.md), [PROTOCOL.md](PROTOCOL.md), [ATTENTION.md](ATTENTION.md),
+[ANIMATION.md](ANIMATION.md), [SETTINGS-UI.md](SETTINGS-UI.md).
+
+## Direction
+
+A desktop pet per project. Each pet shows what Claude Code is doing in that project, can be
+clicked for a summary, and is set up by the user: avatar, animation sheet, timings, and hook
+installation. The seven pet states and the hook-to-state mapping stay fixed in code. What the
+user controls is the look (which sheet and which rows show each state) and the behaviour
+(timings, reminders, windows).
+
+## Current vs target
+
+| Area | Today | Target (v1) |
+| --- | --- | --- |
+| Pet states | 7 fixed in Rust (`PetState`) | Same 7, fixed |
+| Hook → state | Fixed in `petbridge.js` and `effect_for` | Same, fixed. Install/remove from the app |
+| Avatar | One bundled cat (`app/public/pets/code-frenzy-cat/`) | Choose an avatar folder: `pet.json` + 8×9 sheet, checked on import |
+| Rows per state | Hardcoded in `petStates.ts` (`ANIMS`) | Per-state row, start, frames, fps, edited in a settings window with a sheet preview |
+| Timings | Constants in `config.ts`, `config.rs`, `bridge.rs`; rebuild to change | `settings.json`, validated, editable in the app, with reset to defaults |
+| Windows | Main window plus one per project (max 8); no close | Close or hide a project's pet; remember positions; keep on screen across monitors |
+| Menus | Right-click on the pet (test actions in debug builds only) | Tray icon menu (Settings, Quit) and pet menu (Settings, Hide this pet) |
+| Settings window | None | Tabs: Pet (avatar), Poses, Timings, Hooks, About |
+| Summary text | `project: status`, tool name only | Keep. Add per-session counts for the summary |
+| Reminders | Designed in ATTENTION.md, not built | Stand-up, water, touch grass, each configurable and off by default until chosen |
+| Hook install | `node adapters/claude-code/install-hooks.js` (dry run by default) | Same logic in the app, with a consent step and a backup shown in the UI |
+| Tracking | None; bridge keeps state in memory | Per-project counts and timestamps in a local file. Never prompt or tool content |
+| Accessibility | Not handled | Reduced-motion setting (ANIMATION.md), labels for the pet and its bubble |
+| Testing | Rust and Node unit tests; no UI tests | Same, plus a manual smoke checklist per release. Browser UI tests need approval |
+| Packaging | `tauri dev` only; no release build checked | Release build checked on Windows, autostart option, versioned installer |
+
+## Principles
+
+- **Privacy:** no prompts, tool inputs or outputs, messages, or file contents leave the
+  helper. Only event names, session ids, tool names and folder names. Local files only.
+- **Local only:** the bridge listens on 127.0.0.1 with a bearer token. No network calls.
+- **Fail open:** if the bridge, settings file or sheet is broken, the pet still runs with
+  defaults and says so in the settings window.
+- **Fixed where it matters:** states and hook mapping are code, so the pet's meaning stays
+  the same for every user. Looks and timings are user settings.
+
+## Milestones
+
+Each milestone ships with tests, passes `cargo test`, `npm test` for the Node suites and
+`npm run build`, and is pushed to `develop`.
+
+### M1 — Settings foundation
+- `settings.json` in `%APPDATA%\agentpaw`, with defaults, validation, and safe fallback.
+- Timings read from settings in Rust (idle sleep, state timeouts) and the frontend.
+- Commands: `get_settings`, `save_settings`. Changes apply without restart.
+- Tests: load defaults, reject bad values, keep unknown keys out, round-trip.
+
+### M2 — Avatar and pose editor
+- Avatar folder: `pet.json` plus a sheet image. Sheet must be 8 columns × 9 rows (frame size
+  taken from the image size, must divide evenly).
+- Bundled cat is the default avatar and cannot be deleted.
+- Per-state pose: row, start column, frame count, fps. Defaults from `petStates.ts`.
+- Preview grid of the whole sheet; click a cell to set a row and column.
+- Tests: sheet validation, pose validation (start + frames ≤ 8, row 0–8), default fallback.
+
+### M3 — Tray and settings window
+- Tray icon: Settings, Quit. Pet menu: Settings, Hide this pet (debug test actions stay in
+  debug builds).
+- Settings window with tabs: Pet, Poses, Timings, Hooks, About.
+- Hooks tab shows install status and runs the same install/remove logic, after a confirm step
+  that shows the backup path.
+
+### M4 — Project windows
+- Hide and restore a project's pet. Remember each window's position per project.
+- Clamp positions to a visible monitor after display changes.
+- Lift the 8-window cap to a setting, default 8.
+
+### M5 — Reminders
+- Stand-up, water and touch-grass reminders as specified in ATTENTION.md. Off until the user
+  turns them on. Intervals configurable in the Timings tab.
+
+### M6 — Tracking
+- Per-project counts (tools run, tasks finished, waits) and daily totals, kept in a local file.
+- Shown in the summary and in a small stats view. Counts only, no content.
+
+### M7 — Release
+- Reduced-motion setting from ANIMATION.md.
+- Release build checked on Windows. Autostart option. Installer and version number.
+- Manual smoke checklist (below), run before each release.
+
+## Smoke checklist (manual, per release)
+1. Start the app once. One main pet window, no errors in the terminal.
+2. Start a second copy. It exits without a second window.
+3. Run a prompt in a project. Its pet appears, shows think then work, and goes idle.
+4. Click the pet during work. It relaxes and shows the summary.
+5. Change a timing in settings. The change applies without a restart.
+6. Swap the avatar for a valid 8×9 sheet. Invalid sheets are rejected with a reason.
+7. Close the settings window. Settings are saved.
+8. Quit from the tray. No process remains on port 47821.
+
+## Open decisions (need your answer before M2 and M3)
+1. **Avatar import:** file picker (needs `tauri-plugin-dialog`, a new dependency) or a
+   paste-the-path field. Recommendation: file picker.
+2. **Hook install in-app:** write the settings file from Rust directly (no Node needed on the
+   user's machine), or keep calling the Node script. Recommendation: Rust, so installs work on
+   machines without Node.
+3. **Project window cap:** keep 8 by default, or make it unlimited? Recommendation: 8,
+   configurable.
+4. **Tracking storage:** plain JSON per project, or SQLite? Recommendation: JSON until volumes
+   need more.
+
+## Not in v1
+- Store, sharing or publishing of avatars. Only local avatars for now.
+- Network features of any kind.
+- Approval actions from the pet (decided earlier: summary and alert only).
+- Changing the seven states or the hook mapping.
