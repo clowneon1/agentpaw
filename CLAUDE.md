@@ -2,18 +2,17 @@
 
 ## Rules
 
-1. **Plan first.** Before changing anything, present a short plan and wait for explicit approval. No edits, commits, pushes or PRs before approval. *Exception: if the user's prompt contains `pskip` for an item, skip planning and approval for that item only. The rest of the rules still apply, including tests and no commit without approval.*
+1. **Plan first, approval not required on `develop`.** Show a short plan before a change. Until v1, do not wait for approval: go ahead, on `develop` only. *Exception: `pskip` in a prompt still skips planning for that item.*
 2. **Always write tests.** Every change ships with automated tests in the same PR. Run the test command and report the real result before calling work done. Current commands:
    - `cargo test` in `app/src-tauri`
    - `npm run build` in `app` (type-checks and builds the frontend)
    - If `pc-server/tests/run-all-tests.js` exists, register new tests there and run `npm test` in `pc-server`.
-3. **Never commit without approval.** Leave finished changes staged (`git add`) for review. Commit, push or open a PR only after explicit approval for that specific change.
+3. **Commit and push to `develop` without approval until v1.** Commit finished, tested changes directly to `develop`, and push `develop` to `origin`. Do not open or merge PRs, and do not touch `main` or `release-*`, without explicit approval.
 4. **Attribution.** A `Co-Authored-By: Claude` trailer on commits is fine. Never add the line "🤖 Generated with Claude Code" (with or without a link) to any commit message, PR title or PR description.
 
 ## Working style
 
 - Keep code, docs and replies concise and clean. No unrelated changes.
-- Follow the SDLC: plan → approval → branch → implement → test → PR → review → merge.
-- Never work directly on `main` or a `release-*` branch. Create a branch first.
-  *Exception (current): use only `develop` for all work until the project reaches a sustainable level. Do not create feature branches. Commits go to `develop` after approval.*
+- Until v1, work only on `develop`. Do not create feature branches. Never work on `main` or a `release-*` branch.
+- After v1, go back to the full SDLC: plan → approval → branch → implement → test → PR → review → merge.
 - Verify before claiming. Read the code you change, run it, and say plainly what was not verified.
