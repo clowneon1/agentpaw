@@ -50,3 +50,10 @@ test("every state action maps back to a bridge state name", () => {
   assert.equal(devStateFor("dev:clear"), "clear");
   assert.equal(devStateFor("toggle-dev-actions"), null);
 });
+
+test("a project's pet can be hidden from its menu; the main window cannot", () => {
+  const inProject = buildMenu({ devAvailable: false, devActionsShown: false, inProject: true });
+  assert.deepEqual(actions(inProject), ["open-settings", "hide-pet"]);
+  const main = buildMenu({ devAvailable: false, devActionsShown: false, inProject: false });
+  assert.deepEqual(actions(main), ["open-settings"]);
+});

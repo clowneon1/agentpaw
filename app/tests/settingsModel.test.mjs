@@ -60,3 +60,11 @@ test("limits cover every number the window edits", () => {
     assert.ok(min < max, key);
   }
 });
+
+test("the most pet windows is 1 to 16, default 8", () => {
+  assert.deepEqual(LIMITS.maxPetWindows, [1, 16]);
+  assert.equal(DEFAULT_SETTINGS.maxPetWindows, 8);
+  assert.match(firstProblem({ ...DEFAULT_SETTINGS, maxPetWindows: 0 }) ?? "", /maxPetWindows/);
+  assert.match(firstProblem({ ...DEFAULT_SETTINGS, maxPetWindows: 17 }) ?? "", /maxPetWindows/);
+  assert.equal(firstProblem({ ...DEFAULT_SETTINGS, maxPetWindows: 16 }), null);
+});

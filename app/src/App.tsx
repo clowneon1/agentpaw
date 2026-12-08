@@ -251,7 +251,11 @@ function App() {
   const shownState = poseFor(state, acknowledged);
   const bubble = bubbleFor(state, acknowledged, message, detail);
 
-  const menuItems = buildMenu({ devAvailable: import.meta.env.DEV, devActionsShown });
+  const menuItems = buildMenu({
+    devAvailable: import.meta.env.DEV,
+    devActionsShown,
+    inProject: PROJECT !== "",
+  });
   const openMenu = (e: ReactMouseEvent) => {
     e.preventDefault();
     if (!menuOpen && menuItems.length > 0) openMenuWindow();
@@ -268,6 +272,11 @@ function App() {
     if (item.action === "open-settings") {
       invoke("open_settings").catch(() => {});
       closeMenu();
+      return;
+    }
+    if (item.action === "hide-pet") {
+      // Closes this window; the tray's "Show hidden pets" brings it back.
+      invoke("hide_pet", { project: PROJECT }).catch(() => {});
       return;
     }
     const stateName = devStateFor(item.action);

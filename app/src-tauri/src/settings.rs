@@ -116,6 +116,8 @@ pub struct Settings {
     pub avatar: String,
     /// Per-state poses. A state without an entry uses the built-in pose.
     pub poses: BTreeMap<String, Pose>,
+    /// Most project pet windows open at once.
+    pub max_pet_windows: u32,
 }
 
 impl Default for Settings {
@@ -125,6 +127,7 @@ impl Default for Settings {
             ui: UiTimings::default(),
             avatar: avatar::BUNDLED.to_string(),
             poses: BTreeMap::new(),
+            max_pet_windows: config::DEFAULT_MAX_PET_WINDOWS,
         }
     }
 }
@@ -180,6 +183,7 @@ fn validate_timings(settings: &Settings) -> Result<(), String> {
     check("slowRepeatSecs", u.slow_repeat_secs, 30, 86_400)?;
     check("calmErrorCount", u64::from(u.calm_error_count), 2, 20)?;
     check("calmErrorWindowSecs", u.calm_error_window_secs, 10, 86_400)?;
+    check("maxPetWindows", u64::from(settings.max_pet_windows), 1, 16)?;
     Ok(())
 }
 
@@ -325,6 +329,18 @@ mod tests {
         let mut s = Settings::default();
         s.poses.insert("dancing".into(), pose(0, 0, 1, 4.0));
         assert!(validate(&s).unwrap_err().contains("unknown state dancing"));
+    }
+
+    #[test]
+    fn max_pet_windows_is_between_1_and_16() {
+        let mut s = Settings::default();
+        assert_eq!(s.max_pet_windows, 8);
+        s.max_pet_windows = 0;
+        assert!(validate(&s).is_err());
+        s.max_pet_windows = 17;
+        assert!(validate(&s).is_err());
+        s.max_pet_windows = 16;
+        assert!(validate(&s).is_ok());
     }
 
     #[test]

@@ -1,35 +1,59 @@
 //! One pet window per project. Windows are opened on the main thread, at most one per
-//! project per run, and no more than `MAX_PET_WINDOWS` in total. The main window handles
-//! sessions that have no project.
+//! project per run, and no more than the `max_pet_windows` setting in total. The main window
+//! handles sessions that have no project.
+//!
+//! Each pet remembers where it was left. The user can hide a pet; hidden pets stay closed
+//! until the tray's "Show hidden pets" brings them back.
 
 use std::collections::HashSet;
+use std::path::PathBuf;
 use std::sync::Mutex;
 
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
 use crate::bridge::PetView;
-use crate::config::MAX_PET_WINDOWS;
+use crate::placement::{self, Area, Spot, Store};
 
 pub const SETTINGS_LABEL: &str = "settings";
 const PET_SIZE: f64 = 256.0;
 const CELL: f64 = 272.0; // pet size plus a gap
 const COLUMNS: usize = 4;
+/// Minimized windows report a position far off screen; that is not a place to remember.
+const OFF_SCREEN: i32 = -30_000;
 
-/// Projects that have a window this run, and the last views sent (so a window that opens
-/// late can ask for them).
-#[derive(Default)]
+/// Project pets that have a window this run, the last views sent (so a window that opens
+/// late can ask for them), and the saved placements.
 pub struct Pets {
     opened: Mutex<HashSet<String>>,
     last: Mutex<Vec<PetView>>,
+    store: Mutex<Store>,
+    path: PathBuf,
 }
 
 impl Pets {
+    pub fn new(path: PathBuf) -> Self {
+        Pets {
+            opened: Mutex::new(HashSet::new()),
+            last: Mutex::new(Vec::new()),
+            store: Mutex::new(placement::load(&path)),
+            path,
+        }
+    }
+
     pub fn remember(&self, views: &[PetView]) {
         *self.last.lock().unwrap() = views.to_vec();
     }
 
     pub fn last_views(&self) -> Vec<PetView> {
         self.last.lock().unwrap().clone()
+    }
+
+    /// Writes the placements to disk. A failure is logged; the pets keep working.
+    pub fn save_now(&self) {
+        let store = self.store.lock().unwrap().clone();
+        if let Err(e) = placement::save(&self.path, &store) {
+            eprintln!("agentpaw: could not save pet positions: {e}");
+        }
     }
 }
 
@@ -49,15 +73,26 @@ pub fn init_script(project: &str) -> String {
     format!("window.__PET_PROJECT__ = {value};")
 }
 
-/// Opens a window for each project in `views` that doesn't have one yet. Main thread only.
+fn cap(app: &AppHandle) -> usize {
+    let file = app.state::<crate::SettingsFile>();
+    let max = file.current.lock().unwrap().max_pet_windows;
+    max as usize
+}
+
+/// Opens a window for each project in `views` that doesn't have one yet and isn't hidden.
+/// Main thread only.
 pub fn sync(app: &AppHandle, views: &[PetView]) {
     let pets = app.state::<Pets>();
+    let cap = cap(app);
     for view in views {
         if view.project.is_empty() {
             continue; // the main window
         }
+        if pets.store.lock().unwrap().hidden.contains(&view.project) {
+            continue;
+        }
         let mut opened = pets.opened.lock().unwrap();
-        if opened.contains(&view.project) || opened.len() >= MAX_PET_WINDOWS {
+        if opened.contains(&view.project) || opened.len() >= cap {
             continue;
         }
         let slot = opened.len();
@@ -82,9 +117,71 @@ fn open(app: &AppHandle, project: &str, slot: usize) {
         .always_on_top(true)
         .skip_taskbar(true)
         .build();
-    if let Err(e) = built {
-        eprintln!("could not open the pet window for a project: {e}");
+    let window = match built {
+        Ok(window) => window,
+        Err(e) => {
+            eprintln!("could not open the pet window for a project: {e}");
+            app.state::<Pets>().opened.lock().unwrap().remove(project);
+            return;
+        }
+    };
+
+    let handle = app.clone();
+    let owner = project.to_string();
+    window.on_window_event(move |event| match event {
+        WindowEvent::Moved(pos) if pos.x > OFF_SCREEN && pos.y > OFF_SCREEN => {
+            let pets = handle.state::<Pets>();
+            pets.store.lock().unwrap().spots.insert(owner.clone(), Spot { x: pos.x, y: pos.y });
+        }
+        WindowEvent::Destroyed => {
+            let pets = handle.state::<Pets>();
+            pets.opened.lock().unwrap().remove(&owner);
+            pets.save_now();
+        }
+        _ => {}
+    });
+
+    // Put the pet back where it was, if that spot is still on a monitor.
+    let saved = app.state::<Pets>().store.lock().unwrap().spots.get(project).copied();
+    if let Some(wanted) = saved {
+        let size = window.outer_size().map(|s| (s.width as i32, s.height as i32)).unwrap_or((256, 256));
+        let monitors: Vec<Area> = app
+            .available_monitors()
+            .unwrap_or_default()
+            .iter()
+            .map(|m| {
+                let area = m.work_area();
+                Area {
+                    x: area.position.x,
+                    y: area.position.y,
+                    w: area.size.width as i32,
+                    h: area.size.height as i32,
+                }
+            })
+            .collect();
+        let spot = placement::fit(wanted, size, &monitors);
+        let _ = window.set_position(PhysicalPosition::new(spot.x, spot.y));
     }
+}
+
+/// Hides a project's pet: remembers that, and closes its window.
+pub fn hide(app: &AppHandle, project: &str) -> Result<(), String> {
+    let pets = app.state::<Pets>();
+    pets.store.lock().unwrap().hidden.insert(project.to_string());
+    pets.save_now();
+    match app.get_webview_window(&label_for(project)) {
+        Some(window) => window.close().map_err(|e| e.to_string()),
+        None => Ok(()),
+    }
+}
+
+/// Shows every hidden pet again and opens the ones that are due. Main thread only.
+pub fn show_hidden(app: &AppHandle) {
+    let pets = app.state::<Pets>();
+    pets.store.lock().unwrap().hidden.clear();
+    pets.save_now();
+    let views = pets.last_views();
+    sync(app, &views);
 }
 
 /// Opens the settings window, or brings it to the front if it is already open.

@@ -4,5 +4,5 @@
 /// Production value is 600 (10 minutes). Set to 120 for testing.
 pub const IDLE_SLEEP_SECS: u64 = 120;
 
-/// Most pet windows open at once (one per project, plus the main window).
-pub const MAX_PET_WINDOWS: usize = 8;
+/// Default for the most pet windows open at once (one per project). The user can change it.
+pub const DEFAULT_MAX_PET_WINDOWS: u32 = 8;

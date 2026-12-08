@@ -9,6 +9,7 @@ mod bridge;
 mod config;
 mod hooks;
 mod imagesize;
+mod placement;
 mod settings;
 mod windows;
 
@@ -131,6 +132,13 @@ fn hooks_apply(
     hooks::apply(&path, remove)
 }
 
+/// Hides a project's pet until the tray brings it back. Async so closing the window
+/// does not wait on the main thread it is called from.
+#[tauri::command]
+async fn hide_pet(app: tauri::AppHandle, project: String) -> Result<(), String> {
+    windows::hide(&app, &project)
+}
+
 /// Opens the settings window. Used by the pet menu.
 #[tauri::command]
 async fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
@@ -143,7 +151,8 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::tray::TrayIconBuilder;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit agentpaw", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&settings, &quit])?;
+    let show_hidden = MenuItem::with_id(app, "show-hidden", "Show hidden pets", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&settings, &show_hidden, &quit])?;
     let mut tray = TrayIconBuilder::new()
         .tooltip("agentpaw")
         .menu(&menu)
@@ -153,6 +162,10 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
                 tauri::async_runtime::spawn(async move {
                     let _ = windows::open_settings(&app);
                 });
+            }
+            "show-hidden" => {
+                let main = app.clone();
+                let _ = app.run_on_main_thread(move || windows::show_hidden(&main));
             }
             "quit" => app.exit(0),
             _ => {}
@@ -191,13 +204,16 @@ pub fn run() {
             avatar_sheet,
             import_avatar,
             open_settings,
+            hide_pet,
             pick_folder,
             hooks_preview,
             hooks_apply
         ])
         .setup(|app| {
             use tauri::{Emitter, Manager};
-            app.manage(windows::Pets::default());
+            app.manage(windows::Pets::new(
+                bridge::app_dir().map(|dir| dir.join("placements.json")).unwrap_or_default(),
+            ));
             build_tray(app)?;
 
             // Fail open: a missing or broken settings file means the defaults, with a warning.
@@ -224,6 +240,12 @@ pub fn run() {
             }
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app, event| {
+            // Positions are saved as they change in memory; write them once more on exit.
+            if let tauri::RunEvent::Exit = event {
+                tauri::Manager::state::<windows::Pets>(app).save_now();
+            }
+        });
 }

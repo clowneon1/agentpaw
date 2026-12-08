@@ -32,6 +32,7 @@ const DEV_LABELS: Record<PetState, string> = {
 export interface MenuOptions {
   devAvailable: boolean; // true in development builds only
   devActionsShown: boolean; // user's show/hide choice
+  inProject?: boolean; // true for a project's pet; the main window has no project to hide
 }
 
 /** Returns the menu items. Settings is always there; test actions only in dev builds. */
@@ -40,6 +41,9 @@ export function buildMenu(opts: MenuOptions): MenuItem[] {
     { kind: "header", label: "Pet" },
     { kind: "action", label: "Settings…", action: "open-settings" },
   ];
+  if (opts.inProject) {
+    items.push({ kind: "action", label: "Hide this pet", action: "hide-pet" });
+  }
 
   if (!opts.devAvailable) return items;
 

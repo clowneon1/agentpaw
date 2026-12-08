@@ -1,0 +1,142 @@
+//! Where each project's pet window was last left, and which pets the user hid.
+//!
+//! Kept in `placements.json` next to the settings. A missing or broken file means no saved
+//! positions and nothing hidden. Positions are physical pixels, as the OS reports them.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fs;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+
+/// A window must show at least this many pixels on some monitor to count as on screen.
+const MIN_VISIBLE: i64 = 48;
+/// Where a pet goes when its saved spot is off every monitor: this far from the top-left corner.
+const FALLBACK_MARGIN: i32 = 40;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Spot {
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Store {
+    /// Last position per project.
+    pub spots: BTreeMap<String, Spot>,
+    /// Projects whose pet the user hid. They are not reopened until shown again.
+    pub hidden: BTreeSet<String>,
+}
+
+/// A monitor's work area, or a window's rectangle, in physical pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Area {
+    pub x: i32,
+    pub y: i32,
+    pub w: i32,
+    pub h: i32,
+}
+
+/// Reads the store. Anything missing or unreadable gives an empty store.
+pub fn load(path: &Path) -> Store {
+    match fs::read_to_string(path) {
+        Ok(text) => serde_json::from_str(&text).unwrap_or_else(|e| {
+            eprintln!("agentpaw: placements.json is not valid, ignoring it: {e}");
+            Store::default()
+        }),
+        Err(_) => Store::default(),
+    }
+}
+
+/// Writes the store through a temp file, so a crash can't leave half a file.
+pub fn save(path: &Path, store: &Store) -> Result<(), String> {
+    let text = serde_json::to_string_pretty(store).map_err(|e| e.to_string())?;
+    let temp = path.with_extension("json.tmp");
+    fs::write(&temp, text).map_err(|e| e.to_string())?;
+    fs::rename(&temp, path).map_err(|e| e.to_string())
+}
+
+/// Where a window of `size` should go so that it is on one of the `monitors`.
+///
+/// Keeps `wanted` when enough of the window shows on some monitor. Otherwise it moves the
+/// window to the first monitor's corner. With no monitors known, `wanted` is kept.
+pub fn fit(wanted: Spot, size: (i32, i32), monitors: &[Area]) -> Spot {
+    let Some(first) = monitors.first() else { return wanted };
+    let visible = monitors.iter().any(|m| {
+        let w = overlap(wanted.x, size.0, m.x, m.w);
+        let h = overlap(wanted.y, size.1, m.y, m.h);
+        w >= MIN_VISIBLE && h >= MIN_VISIBLE
+    });
+    if visible {
+        wanted
+    } else {
+        Spot { x: first.x + FALLBACK_MARGIN, y: first.y + FALLBACK_MARGIN }
+    }
+}
+
+/// Length of the overlap of two ranges, each given as start and length.
+fn overlap(a_start: i32, a_len: i32, b_start: i32, b_len: i32) -> i64 {
+    let start = i64::from(a_start.max(b_start));
+    let end = i64::from((a_start + a_len).min(b_start + b_len));
+    (end - start).max(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const MAIN: Area = Area { x: 0, y: 0, w: 1920, h: 1040 };
+    const SECOND: Area = Area { x: 1920, y: 0, w: 1920, h: 1040 };
+
+    #[test]
+    fn a_spot_on_a_monitor_is_kept() {
+        assert_eq!(fit(Spot { x: 100, y: 200 }, (256, 256), &[MAIN]), Spot { x: 100, y: 200 });
+    }
+
+    #[test]
+    fn a_spot_on_the_second_monitor_is_kept() {
+        assert_eq!(fit(Spot { x: 2000, y: 100 }, (256, 256), &[MAIN, SECOND]), Spot { x: 2000, y: 100 });
+    }
+
+    #[test]
+    fn a_spot_that_is_gone_moves_to_the_first_monitor() {
+        // An unplugged monitor left the window far to the right.
+        assert_eq!(
+            fit(Spot { x: 5000, y: 100 }, (256, 256), &[MAIN]),
+            Spot { x: FALLBACK_MARGIN, y: FALLBACK_MARGIN }
+        );
+    }
+
+    #[test]
+    fn a_sliver_on_screen_is_not_enough() {
+        // Only 20 px of the window is still on the monitor: move it back.
+        assert_eq!(
+            fit(Spot { x: 1900, y: 100 }, (256, 256), &[MAIN]),
+            Spot { x: FALLBACK_MARGIN, y: FALLBACK_MARGIN }
+        );
+    }
+
+    #[test]
+    fn with_no_monitors_the_spot_is_kept() {
+        assert_eq!(fit(Spot { x: -3000, y: 9 }, (256, 256), &[]), Spot { x: -3000, y: 9 });
+    }
+
+    #[test]
+    fn store_round_trips_and_a_broken_file_is_empty() {
+        let dir = std::env::temp_dir().join(format!("agentpaw-placement-{}", std::process::id()));
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("placements.json");
+
+        let mut store = Store::default();
+        store.spots.insert("app".into(), Spot { x: 12, y: -4 });
+        store.hidden.insert("docs".into());
+        save(&path, &store).unwrap();
+        assert_eq!(load(&path), store);
+
+        fs::write(&path, "{ not json").unwrap();
+        assert_eq!(load(&path), Store::default());
+        assert_eq!(load(&dir.join("missing.json")), Store::default());
+        let _ = fs::remove_dir_all(&dir);
+    }
+}

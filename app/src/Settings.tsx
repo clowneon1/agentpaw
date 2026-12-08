@@ -227,6 +227,22 @@ function PetTab({
       </ul>
       <button onClick={importSheet}>Import animation sheet…</button>
       {sheet && <SheetGrid sheet={sheet} displayScale={0.22} />}
+      <h2>Project pets</h2>
+      <label className="field">
+        <span>Most project pets open at once</span>
+        <input
+          type="number"
+          min={LIMITS.maxPetWindows[0]}
+          max={LIMITS.maxPetWindows[1]}
+          value={draft.maxPetWindows}
+          onChange={(e: ChangeEvent<HTMLInputElement>) =>
+            setDraft({ ...draft, maxPetWindows: Number(e.target.value) })
+          }
+        />
+        <small>
+          {LIMITS.maxPetWindows[0]} to {LIMITS.maxPetWindows[1]}. One pet per project; hide one from its right-click menu.
+        </small>
+      </label>
     </div>
   );
 }

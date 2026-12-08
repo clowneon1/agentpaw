@@ -16,6 +16,7 @@ export interface SettingsFull {
   ui: UiTimings;
   avatar: string; // "bundled" or an imported avatar id
   poses: Partial<Record<PetState, Anim>>; // saved poses only; missing states use the defaults
+  maxPetWindows: number; // most project pet windows open at once
 }
 
 export const DEFAULT_SETTINGS: SettingsFull = {
@@ -34,6 +35,7 @@ export const DEFAULT_SETTINGS: SettingsFull = {
   },
   avatar: "bundled",
   poses: {},
+  maxPetWindows: 8,
 };
 
 /** Allowed range for each number the user can type. Same as the bridge's checks. */
@@ -49,6 +51,7 @@ export const LIMITS = {
   slowRepeatSecs: [30, 86_400],
   calmErrorCount: [2, 20],
   calmErrorWindowSecs: [10, 86_400],
+  maxPetWindows: [1, 16],
 } as const;
 
 export type LimitKey = keyof typeof LIMITS;
@@ -78,8 +81,9 @@ export function poseShown(poses: SettingsFull["poses"], state: PetState): Anim {
 export function firstProblem(s: SettingsFull): string | null {
   const t = s.timings;
   if (t.shortStateSecs >= t.stuckStateSecs) return "Short state must be less than stuck state.";
+  const values: Record<string, unknown> = { ...t, ...s.ui, maxPetWindows: s.maxPetWindows };
   for (const key of Object.keys(LIMITS) as LimitKey[]) {
-    const value = key in t ? t[key as keyof TimingsSettings] : s.ui[key as keyof UiTimings];
+    const value = values[key];
     if (typeof value !== "number") continue;
     const [min, max] = LIMITS[key];
     if (value < min || value > max) return `${key} must be between ${min} and ${max}.`;
