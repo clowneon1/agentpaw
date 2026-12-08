@@ -42,13 +42,15 @@ body,
   top: 16px;
   left: 128px;
   transform: translateX(-50%);
-  max-width: 220px;
+  width: max-content;
+  max-width: 200px;
   padding: 7px 14px;
-  border-radius: 999px;
+  border-radius: 18px;
   background: var(--bubble-bg);
   color: #2a2a2a;
   font: 600 12px/1.3 system-ui, sans-serif;
-  white-space: nowrap;
+  text-align: center;
+  overflow-wrap: anywhere;
   filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
   pointer-events: none;
 }
@@ -73,6 +75,12 @@ body,
   height: 28px;
   border-radius: 50%;
   background: var(--bubble-bg);
+}
+
+.pet-bubble-title {
+  display: block;
+  font-size: 11px;
+  opacity: 0.6;
 }
 
 .pet-bubble-tail {

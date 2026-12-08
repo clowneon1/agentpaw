@@ -4,7 +4,7 @@ import { LogicalSize } from "@tauri-apps/api/dpi";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./App.css";
-import { ALERT_STATES, ANIMS, summaryFor, type PetState, type PetView } from "./petStates";
+import { ANIMS, bubbleFor, isBusy, poseFor, type PetState, type PetView } from "./petStates";
 import {
   ATTENTION_MESSAGES,
   cueFor,
@@ -208,9 +208,8 @@ function App() {
   }, [repeating, cue.repeatMs, state]);
 
   // After a click, the cat relaxes into the neutral pose and shows the summary.
-  const shownState: PetState = ALERT_STATES.includes(state) && acknowledged ? "idle" : state;
-  const bubble = attention && state === "wait" ? message : summaryFor(state, detail);
-  const alert = attention && ALERT_STATES.includes(state);
+  const shownState = poseFor(state, acknowledged);
+  const bubble = bubbleFor(state, acknowledged, message, detail);
 
   const menuItems = buildMenu({ devAvailable: import.meta.env.DEV, devActionsShown });
   const openMenu = (e: ReactMouseEvent) => {
@@ -235,10 +234,11 @@ function App() {
   };
 
   return (
-    <main className="pet-window" data-tauri-drag-region onContextMenu={openMenu}>
+    <main className="pet-window" onContextMenu={openMenu}>
       {bubble && !menuOpen && (
-        <div className={alert ? "pet-bubble pet-bubble-alert" : "pet-bubble"} role="status">
-          {bubble}
+        <div className={bubble.alert ? "pet-bubble pet-bubble-alert" : "pet-bubble"} role="status">
+          {bubble.title && <span className="pet-bubble-title">{bubble.title}</span>}
+          {bubble.text}
           <span className="pet-bubble-tail" aria-hidden="true" />
         </div>
       )}
@@ -256,7 +256,8 @@ function App() {
               ...clickTimes.current.filter((t) => now - t <= INTERACTION.rapidClickWindowMs),
               now,
             ];
-            if (attention) {
+            // Any busy state: a click calms the cat and shows the summary.
+            if (isBusy(state)) {
               setAcknowledged(true);
               return;
             }

@@ -40,3 +40,46 @@ export interface PetView {
 export function summaryFor(state: PetState, text: string | null): string | undefined {
   return text ?? SUMMARY[state];
 }
+
+/** Any state that a click calms down: everything except idle and sleep. */
+export function isBusy(state: PetState): boolean {
+  return state !== "idle" && state !== "sleep";
+}
+
+/** The pose. After a click, a busy state relaxes into the neutral idle pose. Sleep stays asleep. */
+export function poseFor(state: PetState, acknowledged: boolean): PetState {
+  return acknowledged && isBusy(state) ? "idle" : state;
+}
+
+export interface Bubble {
+  title: string | null; // project name, shown on its own line when known
+  text: string;
+  alert: boolean; // pulses while action is needed and not yet clicked
+}
+
+/**
+ * The speech bubble.
+ * - wait: the random cue until clicked, then the summary.
+ * - error: the summary as an alert until clicked.
+ * - success: the summary.
+ * - think and work: quiet until clicked, then the summary.
+ * - idle: nothing. Sleep: "zzz".
+ */
+export function bubbleFor(
+  state: PetState,
+  acknowledged: boolean,
+  message: string,
+  detail: string | null,
+): Bubble | null {
+  if (state === "wait" && !acknowledged) return { title: null, text: message, alert: true };
+  if (state === "idle") return null;
+  if ((state === "work" || state === "think") && !acknowledged) return null;
+
+  const full = summaryFor(state, detail);
+  if (!full) return null;
+  // Session text from the bridge looks like "project: status". Split it for display.
+  const cut = detail ? full.indexOf(": ") : -1;
+  const title = cut > 0 ? full.slice(0, cut) : null;
+  const text = cut > 0 ? full.slice(cut + 2) : full;
+  return { title, text, alert: state === "error" && !acknowledged };
+}

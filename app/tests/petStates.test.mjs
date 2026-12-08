@@ -1,9 +1,57 @@
 // Run: node --test app/tests/petStates.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ANIMS, SUMMARY, ALERT_STATES, summaryFor } from "../src/petStates.ts";
+import { ANIMS, SUMMARY, ALERT_STATES, summaryFor, isBusy, poseFor, bubbleFor } from "../src/petStates.ts";
 
 const STATES = ["sleep", "idle", "success", "think", "work", "wait", "error"];
+
+test("a click calms any busy state into idle; sleep stays asleep", () => {
+  for (const s of ["wait", "error", "success", "think", "work"]) {
+    assert.equal(isBusy(s), true, s);
+    assert.equal(poseFor(s, false), s, `${s} before click`);
+    assert.equal(poseFor(s, true), "idle", `${s} after click`);
+  }
+  assert.equal(isBusy("idle"), false);
+  assert.equal(poseFor("sleep", true), "sleep");
+});
+
+test("bubble: wait shows the cue until clicked, then the project summary", () => {
+  assert.deepEqual(bubbleFor("wait", false, "Psst", "app: needs your input"), {
+    title: null,
+    text: "Psst",
+    alert: true,
+  });
+  assert.deepEqual(bubbleFor("wait", true, "Psst", "app: needs your input"), {
+    title: "app",
+    text: "needs your input",
+    alert: false,
+  });
+});
+
+test("bubble: work and think are quiet until clicked, then show the summary", () => {
+  assert.equal(bubbleFor("work", false, "x", "app: running Bash"), null);
+  assert.equal(bubbleFor("think", false, "x", "app: thinking"), null);
+  assert.deepEqual(bubbleFor("work", true, "x", "app: running Bash"), {
+    title: "app",
+    text: "running Bash",
+    alert: false,
+  });
+});
+
+test("bubble: error is an alert until clicked; idle has none; sleep says zzz", () => {
+  assert.equal(bubbleFor("error", false, "x", null).alert, true);
+  assert.equal(bubbleFor("error", true, "x", null).alert, false);
+  assert.equal(bubbleFor("idle", true, "x", null), null);
+  assert.equal(bubbleFor("sleep", false, "x", null).text, "zzz");
+});
+
+test("bubble without session text uses the fixed label and no title", () => {
+  assert.deepEqual(bubbleFor("wait", true, "x", null), {
+    title: null,
+    text: SUMMARY.wait,
+    alert: false,
+  });
+});
 
 test("summaryFor prefers the session text and falls back to the fixed label", () => {
   assert.equal(summaryFor("wait", "app: needs your input"), "app: needs your input");
