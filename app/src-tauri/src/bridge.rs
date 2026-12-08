@@ -55,6 +55,43 @@ pub struct PbpEvent {
     pub event: String,
     #[serde(default)]
     pub status: Option<String>,
+    #[serde(default)]
+    pub project: Option<String>,
+    #[serde(default)]
+    pub tool: Option<String>,
+}
+
+/// What the UI shows: the overall state, and a line about the session behind it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PetView {
+    pub state: PetState,
+    pub text: Option<String>,
+}
+
+const MAX_LABEL: usize = 40;
+
+/// Removes control characters and whitespace at the ends, and limits the length.
+pub fn clean_label(raw: &str) -> String {
+    let visible: String = raw.chars().filter(|c| !c.is_control()).collect();
+    visible.trim().chars().take(MAX_LABEL).collect()
+}
+
+/// The line for a session's state, for example "desktop-pet: running Bash".
+/// None when there is no project name, or the state has no line (idle, sleep).
+pub fn summary_text(state: PetState, project: Option<&str>, tool: Option<&str>) -> Option<String> {
+    let project = project.filter(|p| !p.is_empty())?;
+    let line = match state {
+        PetState::Wait => "needs your input".to_string(),
+        PetState::Error => "hit an error".to_string(),
+        PetState::Success => "task finished".to_string(),
+        PetState::Think => "thinking".to_string(),
+        PetState::Work => match tool.filter(|t| !t.is_empty()) {
+            Some(t) => format!("running {t}"),
+            None => "working".to_string(),
+        },
+        PetState::Idle | PetState::Sleep => return None,
+    };
+    Some(format!("{project}: {line}"))
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -98,10 +135,12 @@ pub fn effective(state: PetState, since: Instant, now: Instant) -> PetState {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct SessionEntry {
     state: PetState,
     since: Instant,
+    project: Option<String>,
+    tool: Option<String>,
 }
 
 #[derive(Default)]
@@ -111,10 +150,36 @@ pub struct Pet {
 
 impl Pet {
     pub fn apply(&self, session: &str, event: &str, status: Option<&str>, now: Instant) {
+        self.apply_detail(session, event, status, None, None, now);
+    }
+
+    /// Like `apply`, and also keeps the project name and tool name. A missing project keeps
+    /// the one from earlier events in the same session.
+    pub fn apply_detail(
+        &self,
+        session: &str,
+        event: &str,
+        status: Option<&str>,
+        project: Option<&str>,
+        tool: Option<&str>,
+        now: Instant,
+    ) {
         let mut sessions = self.sessions.lock().unwrap();
         match effect_for(event, status) {
             Effect::Set(state) => {
-                sessions.insert(session.to_string(), SessionEntry { state, since: now });
+                let previous = sessions.get(session).cloned();
+                let project = project
+                    .map(clean_label)
+                    .filter(|p| !p.is_empty())
+                    .or_else(|| previous.and_then(|e| e.project));
+                let tool = match event {
+                    "tool.start" | "tool.end" => tool.map(clean_label).filter(|t| !t.is_empty()),
+                    _ => None,
+                };
+                sessions.insert(
+                    session.to_string(),
+                    SessionEntry { state, since: now, project, tool },
+                );
             }
             Effect::Remove => {
                 sessions.remove(session);
@@ -132,6 +197,23 @@ impl Pet {
             .collect();
         let overall = per_session.values().copied().max().unwrap_or(PetState::Sleep);
         (overall, per_session)
+    }
+
+    /// The overall state and the text for the session that is driving it.
+    /// Ties go to the session that changed most recently.
+    pub fn view(&self, now: Instant) -> PetView {
+        let sessions = self.sessions.lock().unwrap();
+        let top = sessions
+            .values()
+            .max_by_key(|e| (effective(e.state, e.since, now), e.since));
+        match top {
+            None => PetView { state: PetState::Sleep, text: None },
+            Some(e) => {
+                let state = effective(e.state, e.since, now);
+                let text = summary_text(state, e.project.as_deref(), e.tool.as_deref());
+                PetView { state, text }
+            }
+        }
     }
 }
 
@@ -237,7 +319,14 @@ fn handle_events(pet: &Pet, bucket: &mut Bucket, req: &mut Request, batch: bool)
         if !bucket.take(now) {
             return json_reply(429, json!({ "error": "rate limited", "accepted": accepted }));
         }
-        pet.apply(&e.session, &e.event, e.status.as_deref(), now);
+        pet.apply_detail(
+            &e.session,
+            &e.event,
+            e.status.as_deref(),
+            e.project.as_deref(),
+            e.tool.as_deref(),
+            now,
+        );
         accepted += 1;
     }
     json_reply(202, json!({ "accepted": accepted }))
@@ -322,7 +411,7 @@ const TICK: Duration = Duration::from_millis(200);
 pub fn start(
     dir: &Path,
     first_port: u16,
-    on_change: impl Fn(PetState) + Send + 'static,
+    on_change: impl Fn(PetView) + Send + 'static,
 ) -> Result<Arc<Pet>, String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let token = load_or_create_token(&dir.join("token"))?;
@@ -336,7 +425,7 @@ pub fn start(
     let worker_pet = Arc::clone(&pet);
     thread::spawn(move || {
         let mut bucket = Bucket::new(Instant::now());
-        let mut last: Option<PetState> = None;
+        let mut last: Option<PetView> = None;
         loop {
             match server.recv_timeout(TICK) {
                 Ok(Some(mut req)) => {
@@ -347,10 +436,10 @@ pub fn start(
                 Err(_) => break,
             }
             // Checked every tick, so timeouts (success, error, stuck work) reach the UI too.
-            let (overall, _) = worker_pet.snapshot(Instant::now());
-            if last != Some(overall) {
-                last = Some(overall);
-                on_change(overall);
+            let view = worker_pet.view(Instant::now());
+            if last.as_ref() != Some(&view) {
+                last = Some(view.clone());
+                on_change(view);
             }
         }
     });
@@ -358,7 +447,7 @@ pub fn start(
 }
 
 /// Starts the bridge in %APPDATA%\agentpaw.
-pub fn start_default(on_change: impl Fn(PetState) + Send + 'static) -> Result<Arc<Pet>, String> {
+pub fn start_default(on_change: impl Fn(PetView) + Send + 'static) -> Result<Arc<Pet>, String> {
     let base = std::env::var_os("APPDATA").ok_or("APPDATA is not set")?;
     start(&PathBuf::from(base).join("agentpaw"), DEFAULT_PORT, on_change)
 }
@@ -391,6 +480,85 @@ pub fn dev_apply(pet: &Pet, state: &str) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn helper_json_carries_project_and_tool_into_the_event() {
+        let json = r#"{"v":"0.1","source":"claude-code","session":"s","event":"tool.start",
+            "project":"desktop-pet","tool":"Bash","ts":"2026-12-08T10:00:00Z"}"#;
+        let ev: PbpEvent = serde_json::from_str(json).unwrap();
+        assert_eq!(ev.project.as_deref(), Some("desktop-pet"));
+        assert_eq!(ev.tool.as_deref(), Some("Bash"));
+        let plain: PbpEvent =
+            serde_json::from_str(r#"{"v":"0.1","source":"x","session":"s","event":"wait.input"}"#).unwrap();
+        assert_eq!(plain.project, None);
+    }
+
+    #[test]
+    fn view_text_comes_from_the_top_session() {
+        let pet = Pet::default();
+        let now = Instant::now();
+        pet.apply_detail("a", "wait.input", None, Some("app-a"), None, now);
+        pet.apply_detail("b", "tool.start", None, Some("app-b"), Some("Edit"), now);
+        let view = pet.view(now);
+        assert_eq!(view.state, PetState::Wait);
+        assert_eq!(view.text.as_deref(), Some("app-a: needs your input"));
+    }
+
+    #[test]
+    fn view_text_per_state() {
+        let now = Instant::now();
+        let cases = [
+            ("tool.start", Some("Bash"), "p: running Bash"),
+            ("tool.start", None, "p: working"),
+            ("prompt.submit", None, "p: thinking"),
+            ("task.end", Some("ok"), "p: task finished"),
+            ("error", None, "p: hit an error"),
+        ];
+        for (event, status_or_tool, expected) in cases {
+            let pet = Pet::default();
+            let (status, tool) = match event {
+                "tool.start" => (None, status_or_tool),
+                _ => (status_or_tool, None),
+            };
+            pet.apply_detail("s", event, status, Some("p"), tool, now);
+            assert_eq!(pet.view(now).text.as_deref(), Some(expected), "event {event}");
+        }
+    }
+
+    #[test]
+    fn view_has_no_text_without_project_or_for_idle_and_sleep() {
+        let pet = Pet::default();
+        let now = Instant::now();
+        // Dev buttons apply without a project, so the UI keeps its fixed labels.
+        dev_apply(&pet, "wait").unwrap();
+        assert_eq!(pet.view(now), PetView { state: PetState::Wait, text: None });
+        dev_apply(&pet, "clear").unwrap();
+        pet.apply_detail("s", "session.start", None, Some("p"), None, now);
+        assert_eq!(pet.view(now), PetView { state: PetState::Idle, text: None });
+        pet.apply_detail("s", "session.end", None, Some("p"), None, now);
+        assert_eq!(pet.view(now), PetView { state: PetState::Sleep, text: None });
+    }
+
+    #[test]
+    fn project_survives_events_without_one_and_tool_clears_on_prompt() {
+        let pet = Pet::default();
+        let now = Instant::now();
+        pet.apply_detail("s", "prompt.submit", None, Some("proj"), None, now);
+        pet.apply_detail("s", "tool.start", None, None, Some("Read"), now);
+        assert_eq!(pet.view(now).text.as_deref(), Some("proj: running Read"));
+        pet.apply_detail("s", "prompt.submit", None, None, None, now);
+        assert_eq!(pet.view(now).text.as_deref(), Some("proj: thinking"));
+    }
+
+    #[test]
+    fn labels_are_cleaned_and_limited() {
+        assert_eq!(clean_label("  my\u{7}app \n"), "myapp");
+        assert_eq!(clean_label(&"x".repeat(100)).chars().count(), MAX_LABEL);
+        let pet = Pet::default();
+        let now = Instant::now();
+        pet.apply_detail("s", "wait.input", None, Some("   "), None, now);
+        assert_eq!(pet.view(now).text, None, "blank project gives no text");
+    }
 
     #[test]
     fn dev_buttons_map_to_bridge_events() {
@@ -529,7 +697,7 @@ mod tests {
 
     fn start_test_with(
         name: &str,
-        on_change: impl Fn(PetState) + Send + 'static,
+        on_change: impl Fn(PetView) + Send + 'static,
     ) -> (u16, String, PathBuf) {
         let dir = std::env::temp_dir().join(format!("agentpaw-test-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -634,14 +802,15 @@ mod tests {
         let deadline = Instant::now() + Duration::from_secs(3);
         let mut seen = Vec::new();
         while Instant::now() < deadline {
-            if let Ok(state) = rx.recv_timeout(Duration::from_millis(100)) {
-                seen.push(state);
-                if state == PetState::Work {
+            if let Ok(view) = rx.recv_timeout(Duration::from_millis(100)) {
+                let is_work = view.state == PetState::Work;
+                seen.push(view);
+                if is_work {
                     break;
                 }
             }
         }
-        assert!(seen.contains(&PetState::Work), "seen: {seen:?}");
+        assert!(seen.iter().any(|v| v.state == PetState::Work), "seen: {seen:?}");
     }
 
     #[test]

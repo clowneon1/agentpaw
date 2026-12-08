@@ -27,8 +27,8 @@ pub fn run() {
             use tauri::{Emitter, Manager};
             let handle = app.handle().clone();
             // Fail open: if the bridge can't start, the pet still runs.
-            match bridge::start_default(move |state| {
-                let _ = handle.emit("pet-state", state);
+            match bridge::start_default(move |view| {
+                let _ = handle.emit("pet-state", view);
             }) {
                 Ok(pet) => {
                     app.manage(pet);

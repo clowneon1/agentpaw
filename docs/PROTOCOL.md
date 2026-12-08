@@ -40,6 +40,7 @@ A small, local protocol that lets any tool tell the desktop pet what is happenin
 | `session` | yes | Opaque ID for one agent session. Used to keep separate sessions apart. |
 | `event` | yes | One of the event types below. |
 | `ts` | no | ISO 8601 UTC. If missing, the app uses its own clock. |
+| `project` | no | Last folder name of the working directory (for example `desktop-pet`), max 64 chars. Never the full path. Used in the summary line, for example "desktop-pet: needs your input". |
 | `tool` | no | Tool name only (for example `Edit`, `Bash`). Never arguments. |
 | `status` | no | `ok` or `error`. Used with `tool.end` and `task.end`. |
 | `message` | no | Short label, max 80 chars. Shown only if the user enables bubbles. Never code, prompts, or file contents. |

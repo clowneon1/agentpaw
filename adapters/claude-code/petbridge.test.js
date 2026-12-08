@@ -68,17 +68,40 @@ test("maps Claude hook events to PBP events", () => {
   assert.equal(toPbpEvent({ hook_event_name: "SessionEnd", session_id: "s" }, "claude-code", now).event, "session.end");
 });
 
-test("sends only event, session, source, tool name and timestamp", () => {
-  const ev = toPbpEvent(HOOK_PRE_TOOL, "claude-code", new Date("2026-12-07T10:00:00Z"));
+test("sends only event, session, source, project name, tool name and timestamp", () => {
+  const ev = toPbpEvent(
+    { ...HOOK_PRE_TOOL, cwd: "d:\\xwork\\projects\\desktop-pet" },
+    "claude-code",
+    new Date("2026-12-07T10:00:00Z"),
+  );
   assert.deepEqual(ev, {
     v: "0.1",
     source: "claude-code",
     session: "sess-1",
     event: "tool.start",
     ts: "2026-12-07T10:00:00.000Z",
+    project: "desktop-pet",
     tool: "Bash",
   });
   assert.ok(!JSON.stringify(ev).includes("rm -rf"), "tool input must not be forwarded");
+  assert.ok(!JSON.stringify(ev).includes("xwork"), "full path must not be forwarded");
+});
+
+test("project is the last folder name for Windows and POSIX paths; missing cwd omits it", () => {
+  const base = { hook_event_name: "Stop", session_id: "s" };
+  assert.equal(toPbpEvent({ ...base, cwd: "C:\\a\\my-app\\" }, "claude-code").project, "my-app");
+  assert.equal(toPbpEvent({ ...base, cwd: "/home/me/site" }, "claude-code").project, "site");
+  assert.equal(toPbpEvent(base, "claude-code").project, undefined);
+  assert.equal(toPbpEvent({ ...base, cwd: 42 }, "claude-code").project, undefined);
+});
+
+test("Notification forwards no message text", () => {
+  const ev = toPbpEvent(
+    { hook_event_name: "Notification", session_id: "s", cwd: "/x/app", message: "secret prompt" },
+    "claude-code",
+  );
+  assert.equal(ev.event, "wait.input");
+  assert.ok(!JSON.stringify(ev).includes("secret"), "notification message must not be forwarded");
 });
 
 test("task.end carries status ok; unmapped hooks and missing session return null", () => {

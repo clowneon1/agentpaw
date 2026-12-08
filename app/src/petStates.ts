@@ -29,3 +29,14 @@ export const SUMMARY: Partial<Record<PetState, string>> = {
 };
 
 export const ALERT_STATES: PetState[] = ["wait", "error"];
+
+// What the bridge sends with each state change (see PetView in app/src-tauri/src/bridge.rs).
+export interface PetView {
+  state: PetState;
+  text: string | null; // for example "desktop-pet: needs your input"; null when unknown
+}
+
+/** Real session text when the bridge has it, otherwise the fixed label. */
+export function summaryFor(state: PetState, text: string | null): string | undefined {
+  return text ?? SUMMARY[state];
+}

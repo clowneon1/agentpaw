@@ -4,7 +4,7 @@ import { LogicalSize } from "@tauri-apps/api/dpi";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./App.css";
-import { ALERT_STATES, ANIMS, SUMMARY, type PetState } from "./petStates";
+import { ALERT_STATES, ANIMS, summaryFor, type PetState, type PetView } from "./petStates";
 import {
   ATTENTION_MESSAGES,
   cueFor,
@@ -101,6 +101,7 @@ function SpritePet({ state, onClick }: { state: PetState; onClick: () => void })
 
 function App() {
   const [state, setState] = useState<PetState>("idle");
+  const [detail, setDetail] = useState<string | null>(null); // session text from the bridge
   const [acknowledged, setAcknowledged] = useState(false);
   const [message, setMessage] = useState(() => pickMessage(ATTENTION_MESSAGES));
   const [cueKey, setCueKey] = useState(0); // bumping it replays the hop animation
@@ -139,7 +140,10 @@ function App() {
 
   useEffect(() => {
     // Outside the Tauri shell (plain browser dev) there is no event API; stay on idle.
-    const unlisten = listen<PetState>("pet-state", (event) => setState(event.payload));
+    const unlisten = listen<PetView>("pet-state", (event) => {
+      setState(event.payload.state);
+      setDetail(event.payload.text);
+    });
     return () => {
       unlisten.then((stop) => stop()).catch(() => {});
     };
@@ -205,7 +209,7 @@ function App() {
 
   // After a click, the cat relaxes into the neutral pose and shows the summary.
   const shownState: PetState = ALERT_STATES.includes(state) && acknowledged ? "idle" : state;
-  const bubble = attention && state === "wait" ? message : SUMMARY[state];
+  const bubble = attention && state === "wait" ? message : summaryFor(state, detail);
   const alert = attention && ALERT_STATES.includes(state);
 
   const menuItems = buildMenu({ devAvailable: import.meta.env.DEV, devActionsShown });

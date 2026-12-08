@@ -1,9 +1,16 @@
 // Run: node --test app/tests/petStates.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ANIMS, SUMMARY, ALERT_STATES } from "../src/petStates.ts";
+import { ANIMS, SUMMARY, ALERT_STATES, summaryFor } from "../src/petStates.ts";
 
 const STATES = ["sleep", "idle", "success", "think", "work", "wait", "error"];
+
+test("summaryFor prefers the session text and falls back to the fixed label", () => {
+  assert.equal(summaryFor("wait", "app: needs your input"), "app: needs your input");
+  assert.equal(summaryFor("wait", null), SUMMARY.wait);
+  assert.equal(summaryFor("sleep", null), "zzz");
+  assert.equal(summaryFor("idle", null), undefined);
+});
 const COLS = 8;
 const ROWS = 9;
 

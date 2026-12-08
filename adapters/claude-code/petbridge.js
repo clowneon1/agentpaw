@@ -21,6 +21,15 @@ const HOOK_TO_PBP = {
 const SEND_TIMEOUT_MS = 80;
 const HARD_EXIT_MS = 300;
 
+const MAX_PROJECT = 64;
+
+/** Last folder name of the working directory only. Never the full path. */
+function projectName(cwd) {
+  if (typeof cwd !== "string") return "";
+  const last = cwd.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "";
+  return last.slice(0, MAX_PROJECT);
+}
+
 /** Maps a Claude Code hook input to a PBP event. Returns null for hooks we don't map. */
 function toPbpEvent(hook, source, now = new Date()) {
   const event = HOOK_TO_PBP[hook.hook_event_name];
@@ -32,6 +41,8 @@ function toPbpEvent(hook, source, now = new Date()) {
     event,
     ts: now.toISOString(),
   };
+  const project = projectName(hook.cwd);
+  if (project) pbp.project = project;
   if ((event === "tool.start" || event === "tool.end") && hook.tool_name) {
     pbp.tool = String(hook.tool_name);
   }

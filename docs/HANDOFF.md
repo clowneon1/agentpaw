@@ -73,7 +73,7 @@ Stop the dev app if the port is busy: `Get-NetTCPConnection -LocalPort 1420`.
 1. **Check on screen:** the right-click menu resize (the window is non-resizable, so this may need a different approach), the cloud bubble, the idle nudge, and the 2-minute sleep.
 2. **Commit and push** `develop` when ready. Nothing is pushed yet.
 3. **Remove or keep the probe hooks** in this repo's `.claude/settings.json`. They are local and not committed.
-4. **Install the petbridge hooks** through the Settings window, with consent and a backup of `~/.claude/settings.json` (`docs/SETTINGS-UI.md`).
+4. **Install the petbridge hooks** into `~/.claude/settings.json`. Not installed yet, so the pet shows fixed labels. Run `node adapters/claude-code/install-hooks.js` for a dry run, then add `--apply` after consent (it backs the file up first). `--remove --apply` undoes it. The Settings window (`docs/SETTINGS-UI.md`) will do the same later.
 5. **Reminders** (stand-up, water, touch grass): design in `docs/ATTENTION.md`. Intervals stay configurable. Decide defaults later.
 6. **Summary counts** from the bridge (for example "3 tools ran"). Needs the bridge to count tool events per session. Fixed labels for now.
 7. **Sprite row mapping:** confirm the expression choices on a larger view, and decide whether this sheet stays as the dev pet.
