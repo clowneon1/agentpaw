@@ -1,0 +1,488 @@
+// Settings window: avatar, poses, timings. Opened from the tray or the pet's menu.
+// The states and the hook mapping are fixed in code; this window changes how they look and how
+// long things take.
+
+import { useEffect, useState, type ChangeEvent } from "react";
+import { invoke } from "@tauri-apps/api/core";
+import "./Settings.css";
+import { STATES, type Anim, type PetState } from "./petStates";
+import { GRID_COLS, GRID_ROWS, type Sheet } from "./sheet";
+import { loadSheet } from "./sheetLoader";
+import {
+  DEFAULT_SETTINGS,
+  LIMITS,
+  clampPose,
+  firstProblem,
+  poseShown,
+  type LimitKey,
+  type SettingsFull,
+} from "./settingsModel";
+
+interface AvatarInfo {
+  id: string;
+  displayName: string;
+  frameWidth: number;
+  frameHeight: number;
+}
+
+type Tab = "pet" | "poses" | "timings" | "about";
+
+const TABS: [Tab, string][] = [
+  ["pet", "Pet"],
+  ["poses", "Poses"],
+  ["timings", "Timings"],
+  ["about", "About"],
+];
+
+const STATE_LABELS: Record<PetState, string> = {
+  sleep: "Sleep",
+  idle: "Idle",
+  success: "Task finished",
+  think: "Thinking",
+  work: "Working",
+  wait: "Action required",
+  error: "Error",
+};
+
+// Where each number lives in the settings: timings (bridge) or ui (pet window).
+const TIMING_FIELDS: { key: LimitKey; label: string }[] = [
+  { key: "idleSleepSecs", label: "Sleep after this many seconds with no activity" },
+  { key: "shortStateSecs", label: "Task finished or error goes back to idle after" },
+  { key: "stuckStateSecs", label: "Working or thinking goes back to idle after" },
+];
+
+const UI_FIELDS: { key: LimitKey; label: string }[] = [
+  { key: "nudgeAfterSecs", label: "Nudge after this many seconds untouched" },
+  { key: "nudgeCooldownSecs", label: "Wait this long between nudges" },
+  { key: "rapidClickCount", label: "Clicks that count as rapid" },
+  { key: "rapidClickWindowSecs", label: "Window for rapid clicks (seconds)" },
+  { key: "slowRepeatAfterSecs", label: "Slow the action reminder after (seconds)" },
+  { key: "slowRepeatSecs", label: "Action reminder interval once slowed (seconds)" },
+  { key: "calmErrorCount", label: "Errors before the pet stays calm" },
+  { key: "calmErrorWindowSecs", label: "Window for counting errors (seconds)" },
+];
+
+function numberOf(draft: SettingsFull, key: LimitKey): number {
+  return key in draft.timings
+    ? draft.timings[key as keyof SettingsFull["timings"]]
+    : draft.ui[key as keyof SettingsFull["ui"]] as number;
+}
+
+export function SettingsWindow() {
+  const [draft, setDraft] = useState<SettingsFull | null>(null);
+  const [saved, setSaved] = useState<SettingsFull | null>(null);
+  const [avatars, setAvatars] = useState<AvatarInfo[]>([]);
+  const [tab, setTab] = useState<Tab>("pet");
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+
+  const refreshAvatars = () => {
+    invoke<AvatarInfo[]>("list_avatars")
+      .then(setAvatars)
+      .catch(() => setAvatars([]));
+  };
+
+  useEffect(() => {
+    document.body.classList.add("settings-view");
+    invoke<SettingsFull>("get_settings")
+      .then((s) => {
+        setDraft(s);
+        setSaved(s);
+      })
+      .catch((e) => setLoadError(String(e)));
+    refreshAvatars();
+    return () => document.body.classList.remove("settings-view");
+  }, []);
+
+  if (loadError) return <div className="settings">Could not load settings: {loadError}</div>;
+  if (!draft || !saved) return <div className="settings">Loading…</div>;
+
+  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  const problem = firstProblem(draft);
+
+  const save = async () => {
+    setMessage(null);
+    try {
+      const result = await invoke<SettingsFull>("save_settings", { settings: draft });
+      setSaved(result);
+      setDraft(result);
+      setMessage({ ok: true, text: "Saved. Changes apply now." });
+    } catch (e) {
+      setMessage({ ok: false, text: String(e) });
+    }
+  };
+
+  return (
+    <div className="settings">
+      <nav className="settings-tabs" role="tablist">
+        {TABS.map(([id, label]) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={tab === id}
+            className={tab === id ? "tab active" : "tab"}
+            onClick={() => setTab(id)}
+          >
+            {label}
+          </button>
+        ))}
+      </nav>
+
+      <section className="settings-body">
+        {tab === "pet" && (
+          <PetTab
+            draft={draft}
+            setDraft={setDraft}
+            avatars={avatars}
+            onImported={(info) => {
+              refreshAvatars();
+              setDraft({ ...draft, avatar: info.id });
+              setMessage({ ok: true, text: `Imported "${info.displayName}". Save to use it.` });
+            }}
+            onError={(text) => setMessage({ ok: false, text })}
+          />
+        )}
+        {tab === "poses" && <PosesTab draft={draft} setDraft={setDraft} />}
+        {tab === "timings" && <TimingsTab draft={draft} setDraft={setDraft} />}
+        {tab === "about" && <AboutTab />}
+      </section>
+
+      <footer className="settings-footer">
+        <div className="settings-status" role="status">
+          {problem ? <span className="error">{problem}</span> : null}
+          {!problem && message ? (
+            <span className={message.ok ? "ok" : "error"}>{message.text}</span>
+          ) : null}
+          {!problem && !message && dirty ? <span>Unsaved changes.</span> : null}
+        </div>
+        <div className="settings-actions">
+          <button onClick={() => setDraft(DEFAULT_SETTINGS)} title="Back to the shipped defaults (not saved yet)">
+            Defaults
+          </button>
+          <button onClick={() => setDraft(saved)} disabled={!dirty}>
+            Revert
+          </button>
+          <button className="primary" onClick={save} disabled={!dirty || problem !== null}>
+            Save
+          </button>
+        </div>
+      </footer>
+    </div>
+  );
+}
+
+function PetTab({
+  draft,
+  setDraft,
+  avatars,
+  onImported,
+  onError,
+}: {
+  draft: SettingsFull;
+  setDraft: (s: SettingsFull) => void;
+  avatars: AvatarInfo[];
+  onImported: (info: AvatarInfo) => void;
+  onError: (text: string) => void;
+}) {
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadSheet(draft.avatar).then((s) => live && setSheet(s));
+    return () => {
+      live = false;
+    };
+  }, [draft.avatar]);
+
+  const importSheet = async () => {
+    try {
+      const info = await invoke<AvatarInfo | null>("import_avatar");
+      if (info) onImported(info);
+    } catch (e) {
+      onError(String(e));
+    }
+  };
+
+  const options: AvatarInfo[] = [{ id: "bundled", displayName: "Code Frenzy Cat (bundled)", frameWidth: 0, frameHeight: 0 }, ...avatars];
+
+  return (
+    <div className="pet-tab">
+      <h2>Avatar</h2>
+      <p className="hint">The animation sheet is 8 columns by 9 rows of equal frames, as a PNG or WebP.</p>
+      <ul className="avatar-list">
+        {options.map((a) => (
+          <li key={a.id}>
+            <label>
+              <input
+                type="radio"
+                name="avatar"
+                checked={draft.avatar === a.id}
+                onChange={() => setDraft({ ...draft, avatar: a.id })}
+              />
+              {a.displayName}
+            </label>
+          </li>
+        ))}
+      </ul>
+      <button onClick={importSheet}>Import animation sheet…</button>
+      {sheet && <SheetGrid sheet={sheet} displayScale={0.22} />}
+    </div>
+  );
+}
+
+function PosesTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: SettingsFull) => void }) {
+  const [state, setState] = useState<PetState>("idle");
+  const [sheet, setSheet] = useState<Sheet | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadSheet(draft.avatar).then((s) => live && setSheet(s));
+    return () => {
+      live = false;
+    };
+  }, [draft.avatar]);
+
+  const pose = poseShown(draft.poses, state);
+  const isCustom = draft.poses[state] !== undefined;
+
+  const setPose = (next: Anim) => {
+    setDraft({ ...draft, poses: { ...draft.poses, [state]: clampPose(next) } });
+  };
+  const resetPose = () => {
+    const rest = { ...draft.poses };
+    delete rest[state];
+    setDraft({ ...draft, poses: rest });
+  };
+
+  return (
+    <div className="poses-tab">
+      <ul className="state-list">
+        {STATES.map((s) => (
+          <li key={s}>
+            <button className={s === state ? "tab active" : "tab"} onClick={() => setState(s)}>
+              {STATE_LABELS[s]}
+              {draft.poses[s] ? <span className="badge">custom</span> : null}
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <div className="pose-editor">
+        <h2>{STATE_LABELS[state]}</h2>
+        <p className="hint">Click a cell on the sheet to choose the row and the first column.</p>
+        <div className="pose-fields">
+          <label>
+            Row
+            <select value={pose.row} onChange={(e) => setPose({ ...pose, row: Number(e.target.value) })}>
+              {Array.from({ length: GRID_ROWS }, (_, r) => (
+                <option key={r} value={r}>
+                  {r}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Start column
+            <select value={pose.start} onChange={(e) => setPose({ ...pose, start: Number(e.target.value) })}>
+              {Array.from({ length: GRID_COLS }, (_, c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Frames
+            <select value={pose.frames} onChange={(e) => setPose({ ...pose, frames: Number(e.target.value) })}>
+              {Array.from({ length: GRID_COLS - pose.start }, (_, i) => (
+                <option key={i + 1} value={i + 1}>
+                  {i + 1}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Speed (frames per second)
+            <input
+              type="number"
+              min={0.5}
+              max={12}
+              step={0.5}
+              value={pose.fps}
+              onChange={(e) => setPose({ ...pose, fps: Number(e.target.value) })}
+            />
+          </label>
+        </div>
+        <div className="pose-buttons">
+          <button onClick={resetPose} disabled={!isCustom}>
+            Use built-in pose
+          </button>
+        </div>
+        {sheet && <PosePreview sheet={sheet} pose={pose} />}
+        {sheet && (
+          <SheetGrid
+            sheet={sheet}
+            displayScale={0.22}
+            selected={pose}
+            onPick={(row, col) => setPose({ ...pose, row, start: col, frames: Math.min(pose.frames, GRID_COLS - col) })}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function TimingsTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: SettingsFull) => void }) {
+  const setNumber = (key: LimitKey, raw: string) => {
+    const value = Number(raw);
+    if (key in draft.timings) {
+      setDraft({ ...draft, timings: { ...draft.timings, [key]: value } });
+    } else {
+      setDraft({ ...draft, ui: { ...draft.ui, [key]: value } });
+    }
+  };
+  const setFlag = (key: "clickHopWhenIdle" | "slowRepeatEnabled", on: boolean) => {
+    setDraft({ ...draft, ui: { ...draft.ui, [key]: on } });
+  };
+
+  const field = (key: LimitKey, label: string) => {
+    const [min, max] = LIMITS[key];
+    return (
+      <label key={key} className="field">
+        <span>{label}</span>
+        <input
+          type="number"
+          min={min}
+          max={max}
+          value={numberOf(draft, key)}
+          onChange={(e: ChangeEvent<HTMLInputElement>) => setNumber(key, e.target.value)}
+        />
+        <small>
+          {min} to {max}
+        </small>
+      </label>
+    );
+  };
+
+  return (
+    <div className="timings-tab">
+      <h2>Pet timing</h2>
+      {TIMING_FIELDS.map((f) => field(f.key, f.label))}
+      <h2>Interaction and reminders</h2>
+      {UI_FIELDS.map((f) => field(f.key, f.label))}
+      <label className="flag">
+        <input
+          type="checkbox"
+          checked={draft.ui.clickHopWhenIdle}
+          onChange={(e) => setFlag("clickHopWhenIdle", e.target.checked)}
+        />
+        Hop when an idle pet is clicked
+      </label>
+      <label className="flag">
+        <input
+          type="checkbox"
+          checked={draft.ui.slowRepeatEnabled}
+          onChange={(e) => setFlag("slowRepeatEnabled", e.target.checked)}
+        />
+        Slow the action reminder after a long wait
+      </label>
+      <button onClick={() => setDraft({ ...draft, timings: DEFAULT_SETTINGS.timings, ui: DEFAULT_SETTINGS.ui })}>
+        Reset timings to defaults
+      </button>
+    </div>
+  );
+}
+
+function AboutTab() {
+  return (
+    <div className="about-tab">
+      <h2>agentpaw</h2>
+      <p>
+        The pet shows what Claude Code is doing in each project. Its seven states and the mapping from
+        Claude Code hooks to those states are fixed in the app. You can change the avatar, the rows
+        and speeds used for each state, and the timings.
+      </p>
+      <p className="hint">
+        Hooks are installed per project for now: run <code>node adapters/claude-code/install-hooks.js</code>
+        (a dry run by default; add <code>--apply</code> to write). Installing from this window is planned.
+      </p>
+      <p className="hint">Settings file: %APPDATA%\agentpaw\settings.json</p>
+    </div>
+  );
+}
+
+/** The whole sheet with a grid. Click a cell to pick it when onPick is given. */
+function SheetGrid({
+  sheet,
+  displayScale,
+  selected,
+  onPick,
+}: {
+  sheet: Sheet;
+  displayScale: number;
+  selected?: Anim;
+  onPick?: (row: number, col: number) => void;
+}) {
+  const w = sheet.frameW * displayScale;
+  const h = sheet.frameH * displayScale;
+  return (
+    <div
+      className="sheet-grid"
+      style={{
+        width: GRID_COLS * w,
+        height: GRID_ROWS * h,
+        backgroundImage: `url(${sheet.src})`,
+        backgroundSize: `${GRID_COLS * w}px ${GRID_ROWS * h}px`,
+      }}
+    >
+      {Array.from({ length: GRID_ROWS * GRID_COLS }, (_, i) => {
+        const row = Math.floor(i / GRID_COLS);
+        const col = i % GRID_COLS;
+        const inPose =
+          selected !== undefined &&
+          row === selected.row &&
+          col >= selected.start &&
+          col < selected.start + selected.frames;
+        return (
+          <button
+            key={i}
+            type="button"
+            className={inPose ? "cell in-pose" : "cell"}
+            style={{ left: col * w, top: row * h, width: w, height: h }}
+            aria-label={`row ${row}, column ${col}`}
+            disabled={!onPick}
+            onClick={() => onPick?.(row, col)}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+/** Plays a pose so the user can see it move at its speed. */
+function PosePreview({ sheet, pose }: { sheet: Sheet; pose: Anim }) {
+  const [frame, setFrame] = useState(0);
+  useEffect(() => {
+    setFrame(0);
+    if (pose.frames < 2) return;
+    const id = window.setInterval(() => setFrame((f) => (f + 1) % pose.frames), 1000 / pose.fps);
+    return () => window.clearInterval(id);
+  }, [pose.frames, pose.fps, pose.row, pose.start]);
+
+  const scale = 0.5;
+  const w = sheet.frameW * scale;
+  const h = sheet.frameH * scale;
+  const column = pose.start + (frame % pose.frames);
+  return (
+    <div className="pose-preview" aria-label="Preview of this pose">
+      <div
+        style={{
+          width: w,
+          height: h,
+          backgroundImage: `url(${sheet.src})`,
+          backgroundSize: `${GRID_COLS * w}px ${GRID_ROWS * h}px`,
+          backgroundPosition: `${-column * w}px ${-pose.row * h}px`,
+          backgroundRepeat: "no-repeat",
+        }}
+      />
+    </div>
+  );
+}

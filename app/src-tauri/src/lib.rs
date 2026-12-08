@@ -95,6 +95,39 @@ async fn import_avatar(app: tauri::AppHandle) -> Result<Option<avatar::AvatarInf
     avatar::import(&avatars_dir()?, &path, "").map(Some)
 }
 
+/// Opens the settings window. Used by the pet menu.
+#[tauri::command]
+async fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
+    windows::open_settings(&app)
+}
+
+/// Tray icon: Settings and Quit. Right-click the tray icon to open the menu.
+fn build_tray(app: &tauri::App) -> tauri::Result<()> {
+    use tauri::menu::{Menu, MenuItem};
+    use tauri::tray::TrayIconBuilder;
+    let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", "Quit agentpaw", true, None::<&str>)?;
+    let menu = Menu::with_items(app, &[&settings, &quit])?;
+    let mut tray = TrayIconBuilder::new()
+        .tooltip("agentpaw")
+        .menu(&menu)
+        .on_menu_event(|app, event| match event.id().as_ref() {
+            "settings" => {
+                let app = app.clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = windows::open_settings(&app);
+                });
+            }
+            "quit" => app.exit(0),
+            _ => {}
+        });
+    if let Some(icon) = app.default_window_icon() {
+        tray = tray.icon(icon.clone());
+    }
+    tray.build(app)?;
+    Ok(())
+}
+
 /// The latest views, so a pet window that opens late shows the right state at once.
 #[tauri::command]
 fn current_views(pets: tauri::State<'_, windows::Pets>) -> Vec<bridge::PetView> {
@@ -120,11 +153,13 @@ pub fn run() {
             save_settings,
             list_avatars,
             avatar_sheet,
-            import_avatar
+            import_avatar,
+            open_settings
         ])
         .setup(|app| {
             use tauri::{Emitter, Manager};
             app.manage(windows::Pets::default());
+            build_tray(app)?;
 
             // Fail open: a missing or broken settings file means the defaults, with a warning.
             let path = bridge::app_dir().map(|dir| dir.join("settings.json")).unwrap_or_default();

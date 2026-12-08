@@ -10,6 +10,7 @@ use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use crate::bridge::PetView;
 use crate::config::MAX_PET_WINDOWS;
 
+pub const SETTINGS_LABEL: &str = "settings";
 const PET_SIZE: f64 = 256.0;
 const CELL: f64 = 272.0; // pet size plus a gap
 const COLUMNS: usize = 4;
@@ -84,6 +85,24 @@ fn open(app: &AppHandle, project: &str, slot: usize) {
     if let Err(e) = built {
         eprintln!("could not open the pet window for a project: {e}");
     }
+}
+
+/// Opens the settings window, or brings it to the front if it is already open.
+pub fn open_settings(app: &AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window(SETTINGS_LABEL) {
+        let _ = window.unminimize();
+        window.show().map_err(|e| e.to_string())?;
+        return window.set_focus().map_err(|e| e.to_string());
+    }
+    WebviewWindowBuilder::new(app, SETTINGS_LABEL, WebviewUrl::App("index.html".into()))
+        .title("agentpaw settings")
+        .initialization_script("window.__PET_VIEW__ = \"settings\";")
+        .inner_size(620.0, 660.0)
+        .min_inner_size(520.0, 520.0)
+        .resizable(true)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

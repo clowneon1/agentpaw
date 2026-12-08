@@ -1,0 +1,18 @@
+// Loads the sheet for an avatar through the app. Kept apart from sheet.ts so that the pure parts can be tested in Node.
+
+import { invoke } from "@tauri-apps/api/core";
+import { BUNDLED_SHEET, sheetFor, type Sheet } from "./sheet";
+
+/** The sheet for an avatar: the bundled cat, or an imported one. Falls back to the bundled cat. */
+export async function loadSheet(avatar: string): Promise<Sheet> {
+  if (avatar === "bundled") return BUNDLED_SHEET;
+  try {
+    const list = await invoke<{ id: string; frameWidth: number; frameHeight: number }[]>("list_avatars");
+    const info = list.find((a) => a.id === avatar);
+    if (!info) return BUNDLED_SHEET;
+    const src = await invoke<string>("avatar_sheet", { id: avatar });
+    return sheetFor(src, info.frameWidth, info.frameHeight);
+  } catch {
+    return BUNDLED_SHEET;
+  }
+}

@@ -16,7 +16,8 @@ import {
   type PetState,
   type PetView,
 } from "./petStates";
-import { BUNDLED_SHEET, GRID_COLS, GRID_ROWS, sheetFor, type Sheet } from "./sheet";
+import { BUNDLED_SHEET, GRID_COLS, GRID_ROWS, type Sheet } from "./sheet";
+import { loadSheet } from "./sheetLoader";
 import {
   ATTENTION_MESSAGES,
   cueFor,
@@ -120,20 +121,6 @@ interface SettingsView {
   avatar: string;
 }
 
-/** The sheet for an avatar: the bundled cat, or an imported one. Falls back to the bundled cat. */
-async function sheetForAvatar(avatar: string): Promise<Sheet> {
-  if (avatar === "bundled") return BUNDLED_SHEET;
-  try {
-    const list = await invoke<{ id: string; frameWidth: number; frameHeight: number }[]>("list_avatars");
-    const info = list.find((a) => a.id === avatar);
-    if (!info) return BUNDLED_SHEET;
-    const src = await invoke<string>("avatar_sheet", { id: avatar });
-    return sheetFor(src, info.frameWidth, info.frameHeight);
-  } catch {
-    return BUNDLED_SHEET;
-  }
-}
-
 function App() {
   const [state, setState] = useState<PetState>("idle");
   const [detail, setDetail] = useState<string | null>(null); // session text from the bridge
@@ -189,7 +176,7 @@ function App() {
     const applySettings = (s: SettingsView) => {
       applyUiTimings(s.ui);
       setAnims(resolveAnims(s.poses));
-      sheetForAvatar(s.avatar).then(setSheet);
+      loadSheet(s.avatar).then(setSheet);
     };
     // Timings, poses and avatar from the settings file, now and whenever they are saved.
     invoke<SettingsView>("get_settings")
@@ -277,6 +264,11 @@ function App() {
       setDevActionsShown(next);
       localStorage.setItem(DEV_SHOWN_KEY, next ? "1" : "0");
       return; // keep the menu open so the new state is visible
+    }
+    if (item.action === "open-settings") {
+      invoke("open_settings").catch(() => {});
+      closeMenu();
+      return;
     }
     const stateName = devStateFor(item.action);
     if (stateName) {

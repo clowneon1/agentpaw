@@ -34,19 +34,21 @@ export interface MenuOptions {
   devActionsShown: boolean; // user's show/hide choice
 }
 
-/** Returns the menu items, or an empty list when there is nothing to show. */
+/** Returns the menu items. Settings is always there; test actions only in dev builds. */
 export function buildMenu(opts: MenuOptions): MenuItem[] {
-  if (!opts.devAvailable) return [];
-
   const items: MenuItem[] = [
     { kind: "header", label: "Pet" },
-    {
-      kind: "toggle",
-      label: "Show test actions",
-      checked: opts.devActionsShown,
-      action: "toggle-dev-actions",
-    },
+    { kind: "action", label: "Settings…", action: "open-settings" },
   ];
+
+  if (!opts.devAvailable) return items;
+
+  items.push({
+    kind: "toggle",
+    label: "Show test actions",
+    checked: opts.devActionsShown,
+    action: "toggle-dev-actions",
+  });
 
   if (opts.devActionsShown) {
     items.push({ kind: "separator" });
@@ -59,7 +61,7 @@ export function buildMenu(opts: MenuOptions): MenuItem[] {
   return items;
 }
 
-/** Action ids that send a state to the bridge. Returns the state name, or null. */
+/** The bridge state name for a dev action ("dev:work" -> "work"). Null for other actions. */
 export function devStateFor(action: string): string | null {
   return action.startsWith("dev:") ? action.slice(4) : null;
 }

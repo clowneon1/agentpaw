@@ -1,0 +1,95 @@
+// The settings window's data and rules, kept apart from the screen so they can be tested.
+// Limits and defaults mirror app/src-tauri/src/settings.rs. The bridge checks them again on save.
+
+import type { UiTimings } from "./config.ts";
+import { ANIMS, STATES, type Anim, type PetState } from "./petStates.ts";
+import { GRID_COLS, GRID_ROWS } from "./sheet.ts";
+
+export interface TimingsSettings {
+  idleSleepSecs: number;
+  shortStateSecs: number;
+  stuckStateSecs: number;
+}
+
+export interface SettingsFull {
+  timings: TimingsSettings;
+  ui: UiTimings;
+  avatar: string; // "bundled" or an imported avatar id
+  poses: Partial<Record<PetState, Anim>>; // saved poses only; missing states use the defaults
+}
+
+export const DEFAULT_SETTINGS: SettingsFull = {
+  timings: { idleSleepSecs: 120, shortStateSecs: 4, stuckStateSecs: 30 },
+  ui: {
+    nudgeAfterSecs: 60,
+    nudgeCooldownSecs: 300,
+    rapidClickCount: 4,
+    rapidClickWindowSecs: 3,
+    clickHopWhenIdle: true,
+    slowRepeatEnabled: true,
+    slowRepeatAfterSecs: 600,
+    slowRepeatSecs: 300,
+    calmErrorCount: 3,
+    calmErrorWindowSecs: 300,
+  },
+  avatar: "bundled",
+  poses: {},
+};
+
+/** Allowed range for each number the user can type. Same as the bridge's checks. */
+export const LIMITS = {
+  idleSleepSecs: [10, 86_400],
+  shortStateSecs: [1, 60],
+  stuckStateSecs: [5, 3_600],
+  nudgeAfterSecs: [5, 86_400],
+  nudgeCooldownSecs: [10, 86_400],
+  rapidClickCount: [2, 20],
+  rapidClickWindowSecs: [1, 60],
+  slowRepeatAfterSecs: [60, 86_400],
+  slowRepeatSecs: [30, 86_400],
+  calmErrorCount: [2, 20],
+  calmErrorWindowSecs: [10, 86_400],
+} as const;
+
+export type LimitKey = keyof typeof LIMITS;
+
+/** Clamps a typed number into its range. Non-numbers become the minimum. */
+export function clampTo(key: LimitKey, value: number): number {
+  const [min, max] = LIMITS[key];
+  if (!Number.isFinite(value)) return min;
+  return Math.min(max, Math.max(min, Math.round(value)));
+}
+
+/** A pose that fits the grid: row 0-8, start 0-7, frames 1 to the columns left, fps 0.5-12. */
+export function clampPose(p: Anim): Anim {
+  const row = Math.min(GRID_ROWS - 1, Math.max(0, Math.round(p.row)));
+  const start = Math.min(GRID_COLS - 1, Math.max(0, Math.round(p.start)));
+  const frames = Math.min(GRID_COLS - start, Math.max(1, Math.round(p.frames)));
+  const fps = Number.isFinite(p.fps) ? Math.min(12, Math.max(0.5, p.fps)) : ANIMS.idle.fps;
+  return { row, start, frames, fps: Math.round(fps * 10) / 10 };
+}
+
+/** The pose the editor shows for a state: the saved one, or the built-in one. */
+export function poseShown(poses: SettingsFull["poses"], state: PetState): Anim {
+  return poses[state] ?? ANIMS[state];
+}
+
+/** Checks a whole draft the same way the bridge does. Returns the first problem, or null. */
+export function firstProblem(s: SettingsFull): string | null {
+  const t = s.timings;
+  if (t.shortStateSecs >= t.stuckStateSecs) return "Short state must be less than stuck state.";
+  for (const key of Object.keys(LIMITS) as LimitKey[]) {
+    const value = key in t ? t[key as keyof TimingsSettings] : s.ui[key as keyof UiTimings];
+    if (typeof value !== "number") continue;
+    const [min, max] = LIMITS[key];
+    if (value < min || value > max) return `${key} must be between ${min} and ${max}.`;
+  }
+  for (const state of Object.keys(s.poses) as PetState[]) {
+    if (!STATES.includes(state)) return `Unknown state: ${state}.`;
+    const p = s.poses[state];
+    if (!p) continue;
+    if (clampPose(p).row !== p.row || clampPose(p).start !== p.start || clampPose(p).frames !== p.frames)
+      return `${state}: pose is outside the sheet.`;
+  }
+  return null;
+}

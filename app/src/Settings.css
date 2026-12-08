@@ -1,0 +1,216 @@
+/* Settings window. Light background, normal text. Shown only in the settings window. */
+body.settings-view {
+  background: #f5f5f7;
+}
+
+.settings {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  color: #222;
+  font: 14px/1.4 system-ui, sans-serif;
+  background: #f5f5f7;
+}
+
+.settings-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 10px 12px 0;
+  border-bottom: 1px solid #dcdce2;
+}
+
+.settings-tabs .tab,
+.state-list .tab {
+  border: 0;
+  background: transparent;
+  padding: 6px 10px;
+  border-radius: 6px 6px 0 0;
+  cursor: pointer;
+  color: #444;
+}
+
+.settings-tabs .tab.active,
+.state-list .tab.active {
+  background: #fff;
+  color: #111;
+  font-weight: 600;
+}
+
+.settings-body {
+  flex: 1;
+  overflow: auto;
+  padding: 14px 16px;
+}
+
+.settings-body h2 {
+  font-size: 15px;
+  margin: 12px 0 6px;
+}
+
+.hint {
+  color: #666;
+  font-size: 12px;
+}
+
+.settings-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  border-top: 1px solid #dcdce2;
+  background: #fff;
+}
+
+.settings-status {
+  min-height: 1.4em;
+  font-size: 12px;
+}
+
+.settings-status .error {
+  color: #b00020;
+}
+
+.settings-status .ok {
+  color: #1b7f3b;
+}
+
+.settings-actions {
+  display: flex;
+  gap: 8px;
+}
+
+button {
+  font: inherit;
+  padding: 6px 12px;
+  border-radius: 6px;
+  border: 1px solid #bbb;
+  background: #fff;
+  cursor: pointer;
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.primary {
+  background: #2d6cdf;
+  border-color: #2d6cdf;
+  color: #fff;
+}
+
+.avatar-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 10px;
+}
+
+.avatar-list li {
+  padding: 4px 0;
+}
+
+.state-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.badge {
+  margin-left: 6px;
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 8px;
+  background: #e5ecff;
+  color: #2d4fa6;
+}
+
+.poses-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.pose-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+}
+
+.pose-fields label,
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  color: #444;
+}
+
+.pose-fields select,
+.pose-fields input,
+.field input {
+  font: inherit;
+  padding: 4px 6px;
+  border: 1px solid #bbb;
+  border-radius: 5px;
+  background: #fff;
+}
+
+.field {
+  margin-bottom: 8px;
+}
+
+.field small {
+  color: #888;
+}
+
+.flag {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 6px 0;
+}
+
+.pose-buttons {
+  margin-top: 4px;
+}
+
+.pose-preview {
+  margin: 10px 0;
+  width: 96px;
+  height: 104px;
+  border: 1px dashed #bbb;
+  background: #fff;
+}
+
+.sheet-grid {
+  position: relative;
+  border: 1px solid #bbb;
+  background-color: #fff;
+  margin-top: 8px;
+}
+
+.sheet-grid .cell {
+  position: absolute;
+  padding: 0;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+  border-radius: 0;
+  background: transparent;
+}
+
+.sheet-grid .cell:hover:not(:disabled) {
+  background: rgba(45, 108, 223, 0.15);
+}
+
+.sheet-grid .cell.in-pose {
+  border: 2px solid #2d6cdf;
+  background: rgba(45, 108, 223, 0.18);
+}
+
+.about-tab p {
+  max-width: 60ch;
+}
