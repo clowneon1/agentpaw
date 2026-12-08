@@ -30,10 +30,13 @@ Read this first when starting a new session in this folder.
   - Sprite animation for each state, using rows chosen by looking at the faces on the sheet (`app/src/petStates.ts`).
   - Attention cue (`app/src/attention.ts`): hops and a random message from a list of 16 when action is required. Repeats every 60 s until clicked. A click shows the summary and the neutral pose.
   - Idle nudge: one hop after 60 s untouched while idle. Cooldown 5 min.
+  - Click on the idle cat: one hop. Rapid clicks (4 in 3 s) get no extra reaction.
+  - Calm mode: after 3 errors in 5 min, the error cue stops hopping and repeating; the message stays.
+  - Wait cue repeat slows after 10 min. All of these are set in `app/src/config.ts`.
   - Cloud-shaped bubble, and a "zzz" bubble in sleep.
   - Right-click menu with test actions (dev builds only). Each test sends a real event through the bridge. Show/hide is saved in localStorage.
 - **Verified live:** the cat renders on a transparent background. Drag works. The bridge answers health and auth checks. An idle session went to sleep after 15 s. Test events move the cat between states.
-- **Not verified on screen:** the menu's window resize, the cloud bubble, the nudge hop, the 2-minute sleep, and the click-to-acknowledge after the latest fix.
+- **Not verified on screen:** the menu's window resize, the cloud bubble, the nudge hop, the 2-minute sleep, the click-to-acknowledge after the latest fix, and the new click hop, calm mode and slower repeat.
 
 ## Config values (test values active)
 
