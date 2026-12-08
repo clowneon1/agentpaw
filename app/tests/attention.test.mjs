@@ -1,7 +1,7 @@
 // Run: node --test app/tests/attention.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ATTENTION_MESSAGES, pickMessage, cueFor, needsAttention, shouldNudge } from "../src/attention.ts";
+import { ATTENTION_MESSAGES, pickMessage, cueFor, needsAttention, shouldNudge, repeatIntervalMs, isRapidClicks, isRepeatedErrors } from "../src/attention.ts";
 
 test("message list has 10 to 20 distinct short messages", () => {
   assert.ok(ATTENTION_MESSAGES.length >= 10 && ATTENTION_MESSAGES.length <= 20);
@@ -65,4 +65,24 @@ test("idle nudge never fires while working or waiting for the user", () => {
   for (const s of ["work", "think", "wait", "error", "success", "sleep"]) {
     assert.equal(shouldNudge(s, 999_999, null, 60_000, 300_000), false, s);
   }
+});
+
+test("repeat slows to the slow interval only after the threshold, and only when slowing is on", () => {
+  assert.equal(repeatIntervalMs(60_000, 599_000, 600_000, 300_000, true), 60_000);
+  assert.equal(repeatIntervalMs(60_000, 600_000, 600_000, 300_000, true), 300_000);
+  assert.equal(repeatIntervalMs(60_000, 900_000, 600_000, 300_000, false), 60_000);
+});
+
+test("rapid clicks: N clicks inside the window, older clicks ignored", () => {
+  const now = 10_000;
+  assert.equal(isRapidClicks([8_000, 9_000, 9_500], now, 4, 3_000), false);
+  assert.equal(isRapidClicks([7_000, 8_000, 9_000, 9_500], now, 4, 3_000), true);
+  assert.equal(isRapidClicks([1_000, 2_000, 3_000, 4_000], now, 4, 3_000), false);
+});
+
+test("repeated errors: N errors inside the window", () => {
+  const now = 400_000;
+  assert.equal(isRepeatedErrors([100_000, 200_000], now, 3, 300_000), false);
+  assert.equal(isRepeatedErrors([150_000, 200_000, 300_000], now, 3, 300_000), true);
+  assert.equal(isRepeatedErrors([10_000, 20_000, 30_000], now, 3, 300_000), false);
 });

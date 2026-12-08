@@ -5,8 +5,17 @@ import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./App.css";
 import { ALERT_STATES, ANIMS, SUMMARY, type PetState } from "./petStates";
-import { ATTENTION_MESSAGES, cueFor, needsAttention, pickMessage, shouldNudge } from "./attention";
-import { NUDGE } from "./config";
+import {
+  ATTENTION_MESSAGES,
+  cueFor,
+  isRapidClicks,
+  isRepeatedErrors,
+  needsAttention,
+  pickMessage,
+  repeatIntervalMs,
+  shouldNudge,
+} from "./attention";
+import { ATTENTION_REPEAT, CALM_ERRORS, INTERACTION, NUDGE } from "./config";
 import { buildMenu, devStateFor, type MenuItem } from "./menu";
 
 const DEV_SHOWN_KEY = "agentpaw.devActionsShown";
@@ -98,6 +107,9 @@ function App() {
   const [nudged, setNudged] = useState(false); // one subtle hop for the idle nudge
   const lastTouch = useRef(Date.now()); // last click on the pet
   const lastNudge = useRef<number | null>(null);
+  const clickTimes = useRef<number[]>([]); // recent clicks, for rapid-click detection
+  const [errorTimes, setErrorTimes] = useState<number[]>([]); // recent errors, for calm mode
+  const stateSince = useRef(Date.now()); // when the current state began
   const [menuOpen, setMenuOpen] = useState(false);
   const [devActionsShown, setDevActionsShown] = useState(
     () => localStorage.getItem(DEV_SHOWN_KEY) !== "0",
@@ -135,10 +147,15 @@ function App() {
 
   // A new state starts a fresh cue: unacknowledged, and a new random message when action is needed.
   useEffect(() => {
+    const now = Date.now();
+    stateSince.current = now;
     setAcknowledged(false);
     setNudged(false);
     setMessage(pickMessage(ATTENTION_MESSAGES));
     setCueKey((k) => k + 1);
+    if (state === "error") {
+      setErrorTimes((prev) => [...prev.filter((t) => now - t <= CALM_ERRORS.windowMs), now]);
+    }
   }, [state]);
 
   // Idle nudge: checked on an interval, while the pet is idle and untouched.
@@ -157,14 +174,34 @@ function App() {
 
   const cue = cueFor(state);
   const attention = needsAttention(state, acknowledged);
-  const hops = cue.hops || (nudged ? 1 : 0);
+  // Calm mode: after repeated errors, no hop and no repeat. The message stays.
+  const calm = state === "error" && isRepeatedErrors(errorTimes, Date.now(), CALM_ERRORS.count, CALM_ERRORS.windowMs);
+  const hops = calm ? 0 : cue.hops || (nudged ? 1 : 0);
+  const repeating = attention && cue.repeatMs !== null && !calm;
 
-  // Repeat the cue every repeatMs until the user clicks.
+  // Repeat the cue until the user clicks. After a long wait, the repeat slows down.
   useEffect(() => {
-    if (!attention || cue.repeatMs === null) return;
-    const id = window.setInterval(() => setCueKey((k) => k + 1), cue.repeatMs);
-    return () => window.clearInterval(id);
-  }, [attention, cue.repeatMs]);
+    if (!repeating || cue.repeatMs === null) return;
+    const base = cue.repeatMs;
+    const slowingOn = ATTENTION_REPEAT.slowingEnabled && ATTENTION_REPEAT.slowStates.includes(state);
+    let timer = 0;
+    const schedule = () => {
+      const elapsed = Date.now() - stateSince.current;
+      const ms = repeatIntervalMs(
+        base,
+        elapsed,
+        ATTENTION_REPEAT.slowAfterMs,
+        ATTENTION_REPEAT.slowIntervalMs,
+        slowingOn,
+      );
+      timer = window.setTimeout(() => {
+        setCueKey((k) => k + 1);
+        schedule();
+      }, ms);
+    };
+    schedule();
+    return () => window.clearTimeout(timer);
+  }, [repeating, cue.repeatMs, state]);
 
   // After a click, the cat relaxes into the neutral pose and shows the summary.
   const shownState: PetState = ALERT_STATES.includes(state) && acknowledged ? "idle" : state;
@@ -209,9 +246,30 @@ function App() {
         <SpritePet
           state={shownState}
           onClick={() => {
-            lastTouch.current = Date.now();
-            setNudged(false);
-            if (attention) setAcknowledged(true);
+            const now = Date.now();
+            lastTouch.current = now;
+            clickTimes.current = [
+              ...clickTimes.current.filter((t) => now - t <= INTERACTION.rapidClickWindowMs),
+              now,
+            ];
+            if (attention) {
+              setAcknowledged(true);
+              return;
+            }
+            // Rapid clicks get no extra reaction, so the cat doesn't react to every poke.
+            const rapid = isRapidClicks(
+              clickTimes.current,
+              now,
+              INTERACTION.rapidClickCount,
+              INTERACTION.rapidClickWindowMs,
+            );
+            if (rapid) return;
+            if (INTERACTION.clickHopWhenIdle && state === "idle") {
+              setNudged(true);
+              setCueKey((k) => k + 1);
+            } else {
+              setNudged(false);
+            }
           }}
         />
       </div>

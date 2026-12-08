@@ -67,3 +67,24 @@ export function shouldNudge(
   if (idleMs < afterIdleMs) return false;
   return sinceNudgeMs === null || sinceNudgeMs >= cooldownMs;
 }
+
+/** Repeat interval for an attention cue. Slows down once the cue has gone unanswered long enough. */
+export function repeatIntervalMs(
+  baseMs: number,
+  elapsedMs: number,
+  slowAfterMs: number,
+  slowMs: number,
+  slowingOn: boolean,
+): number {
+  return slowingOn && elapsedMs >= slowAfterMs ? slowMs : baseMs;
+}
+
+/** True when `count` or more clicks fall inside the last `windowMs`. Include the current click. */
+export function isRapidClicks(clickTimes: number[], now: number, count: number, windowMs: number): boolean {
+  return clickTimes.filter((t) => now - t <= windowMs).length >= count;
+}
+
+/** True when `count` or more error events fall inside the last `windowMs`. */
+export function isRepeatedErrors(errorTimes: number[], now: number, count: number, windowMs: number): boolean {
+  return errorTimes.filter((t) => now - t <= windowMs).length >= count;
+}
