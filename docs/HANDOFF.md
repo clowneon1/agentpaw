@@ -34,6 +34,8 @@ Read this first when starting a new session in this folder.
   - Calm mode: after 3 errors in 5 min, the error cue stops hopping and repeating; the message stays.
   - Wait cue repeat slows after 10 min. All of these are set in `app/src/config.ts`.
   - Cloud-shaped bubble, and a "zzz" bubble in sleep.
+  - One pet window per project: sessions are grouped by the project folder name. Sessions with no project use the main window. Windows open once per project per run, up to 8 (`MAX_PET_WINDOWS` in `app/src-tauri/src/config.rs`). Closing a project window is not built yet, so it stays until the app quits.
+  - Single instance: a second copy checks the bridge health endpoint and exits if one is running.
   - Right-click menu with test actions (dev builds only). Each test sends a real event through the bridge. Show/hide is saved in localStorage.
 - **Verified live:** the cat renders on a transparent background. Drag works. The bridge answers health and auth checks. An idle session went to sleep after 15 s. Test events move the cat between states. Hook JSON run through `petbridge.js` moves a session through think, work, wait and success, and `SessionEnd` removes it.
 - **Click:** a click on any busy state (work, think, wait, error, success) shows the summary and the neutral pose. The summary is `project` then the status (for example "desktop-pet" / "running Bash").

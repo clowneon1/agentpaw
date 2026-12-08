@@ -1,7 +1,35 @@
 // Run: node --test app/tests/petStates.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ANIMS, SUMMARY, ALERT_STATES, summaryFor, isBusy, poseFor, bubbleFor } from "../src/petStates.ts";
+import {
+  ANIMS,
+  SUMMARY,
+  ALERT_STATES,
+  summaryFor,
+  isBusy,
+  poseFor,
+  bubbleFor,
+  viewFor,
+  projectOf,
+} from "../src/petStates.ts";
+
+test("each window picks its own project's view; unknown projects are asleep", () => {
+  const views = [
+    { project: "", state: "idle", text: null },
+    { project: "app", state: "work", text: "app: running Bash" },
+  ];
+  assert.deepEqual(viewFor(views, "app"), views[1]);
+  assert.deepEqual(viewFor(views, ""), views[0]);
+  assert.deepEqual(viewFor(views, "other"), { project: "other", state: "sleep", text: null });
+  assert.deepEqual(viewFor([], "app"), { project: "app", state: "sleep", text: null });
+});
+
+test("projectOf reads only a string; anything else is the main window", () => {
+  assert.equal(projectOf("desktop-pet"), "desktop-pet");
+  assert.equal(projectOf(undefined), "");
+  assert.equal(projectOf(42), "");
+  assert.equal(projectOf(null), "");
+});
 
 const STATES = ["sleep", "idle", "success", "think", "work", "wait", "error"];
 

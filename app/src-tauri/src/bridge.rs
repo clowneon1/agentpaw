@@ -7,7 +7,8 @@
 use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::fs;
-use std::io::{Cursor, Read};
+use std::io::{Cursor, Read, Write};
+use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
@@ -61,9 +62,11 @@ pub struct PbpEvent {
     pub tool: Option<String>,
 }
 
-/// What the UI shows: the overall state, and a line about the session behind it.
+/// What one pet shows: the project it belongs to, its state, and a line about the session
+/// behind that state. Sessions with no project belong to the project "" (the main window).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PetView {
+    pub project: String,
     pub state: PetState,
     pub text: Option<String>,
 }
@@ -149,6 +152,8 @@ pub struct Pet {
 }
 
 impl Pet {
+    /// Applies an event without a project. Used by tests; the bridge itself uses `apply_detail`.
+    #[allow(dead_code)]
     pub fn apply(&self, session: &str, event: &str, status: Option<&str>, now: Instant) {
         self.apply_detail(session, event, status, None, None, now);
     }
@@ -199,22 +204,48 @@ impl Pet {
         (overall, per_session)
     }
 
-    /// The overall state and the text for the session that is driving it.
-    /// Ties go to the session that changed most recently.
-    pub fn view(&self, now: Instant) -> PetView {
+    /// One view per project that has sessions, sorted by project name. Each project's view comes
+    /// from its highest-priority session. Ties go to the session that changed most recently.
+    pub fn views(&self, now: Instant) -> Vec<PetView> {
         let sessions = self.sessions.lock().unwrap();
-        let top = sessions
-            .values()
-            .max_by_key(|e| (effective(e.state, e.since, now), e.since));
-        match top {
-            None => PetView { state: PetState::Sleep, text: None },
-            Some(e) => {
-                let state = effective(e.state, e.since, now);
-                let text = summary_text(state, e.project.as_deref(), e.tool.as_deref());
-                PetView { state, text }
+        let mut top: BTreeMap<String, (PetState, Instant, &SessionEntry)> = BTreeMap::new();
+        for e in sessions.values() {
+            let key = (effective(e.state, e.since, now), e.since);
+            let project = e.project.clone().unwrap_or_default();
+            let beats = top.get(&project).is_none_or(|(s, t, _)| key > (*s, *t));
+            if beats {
+                top.insert(project, (key.0, key.1, e));
             }
         }
+        top.into_iter()
+            .map(|(project, (state, _, e))| {
+                let text = summary_text(state, e.project.as_deref(), e.tool.as_deref());
+                PetView { project, state, text }
+            })
+            .collect()
     }
+}
+
+/// True if another instance answers the bridge health check on one of the default ports.
+pub fn another_instance_running() -> bool {
+    (DEFAULT_PORT..DEFAULT_PORT + PORT_TRIES).any(probe_health)
+}
+
+/// True if a bridge on `port` answers GET /v1/health with ok. Never waits long.
+pub fn probe_health(port: u16) -> bool {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, Duration::from_millis(300)) else {
+        return false;
+    };
+    let _ = stream.set_read_timeout(Some(Duration::from_millis(500)));
+    let _ = stream.set_write_timeout(Some(Duration::from_millis(500)));
+    let request = b"GET /v1/health HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\n\r\n";
+    if stream.write_all(request).is_err() {
+        return false;
+    }
+    let mut reply = String::new();
+    let _ = stream.read_to_string(&mut reply);
+    reply.starts_with("HTTP/1.1 200") && reply.contains("\"ok\":true")
 }
 
 struct Bucket {
@@ -411,7 +442,7 @@ const TICK: Duration = Duration::from_millis(200);
 pub fn start(
     dir: &Path,
     first_port: u16,
-    on_change: impl Fn(PetView) + Send + 'static,
+    on_change: impl Fn(Vec<PetView>) + Send + 'static,
 ) -> Result<Arc<Pet>, String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let token = load_or_create_token(&dir.join("token"))?;
@@ -425,7 +456,7 @@ pub fn start(
     let worker_pet = Arc::clone(&pet);
     thread::spawn(move || {
         let mut bucket = Bucket::new(Instant::now());
-        let mut last: Option<PetView> = None;
+        let mut last: Option<Vec<PetView>> = None;
         loop {
             match server.recv_timeout(TICK) {
                 Ok(Some(mut req)) => {
@@ -436,10 +467,10 @@ pub fn start(
                 Err(_) => break,
             }
             // Checked every tick, so timeouts (success, error, stuck work) reach the UI too.
-            let view = worker_pet.view(Instant::now());
-            if last.as_ref() != Some(&view) {
-                last = Some(view.clone());
-                on_change(view);
+            let views = worker_pet.views(Instant::now());
+            if last.as_ref() != Some(&views) {
+                last = Some(views.clone());
+                on_change(views);
             }
         }
     });
@@ -447,13 +478,21 @@ pub fn start(
 }
 
 /// Starts the bridge in %APPDATA%\agentpaw.
-pub fn start_default(on_change: impl Fn(PetView) + Send + 'static) -> Result<Arc<Pet>, String> {
+pub fn start_default(on_change: impl Fn(Vec<PetView>) + Send + 'static) -> Result<Arc<Pet>, String> {
     let base = std::env::var_os("APPDATA").ok_or("APPDATA is not set")?;
     start(&PathBuf::from(base).join("agentpaw"), DEFAULT_PORT, on_change)
 }
 
 /// Session name used by the dev test buttons, so they never touch a real Claude session.
 pub const DEV_SESSION: &str = "ui-test";
+
+/// Dev session for a project, so a test in one pet window never moves another project's pet.
+pub fn dev_session(project: Option<&str>) -> String {
+    match project.filter(|p| !p.is_empty()) {
+        Some(p) => format!("{DEV_SESSION}:{p}"),
+        None => DEV_SESSION.to_string(),
+    }
+}
 
 /// Maps a dev button's state name to the bridge event that produces it.
 /// Returns (event, status). Unknown names return None.
@@ -471,9 +510,9 @@ pub fn dev_event_for(state: &str) -> Option<(&'static str, Option<&'static str>)
 }
 
 /// Applies a dev button press to the test session through the normal event path.
-pub fn dev_apply(pet: &Pet, state: &str) -> Result<(), String> {
+pub fn dev_apply(pet: &Pet, state: &str, project: Option<&str>) -> Result<(), String> {
     let (event, status) = dev_event_for(state).ok_or_else(|| format!("unknown state: {state}"))?;
-    pet.apply(DEV_SESSION, event, status, Instant::now());
+    pet.apply_detail(&dev_session(project), event, status, project, None, Instant::now());
     Ok(())
 }
 
@@ -493,13 +532,63 @@ mod tests {
         assert_eq!(plain.project, None);
     }
 
+    /// The first view, or an empty sleeping view when there are no sessions.
+    fn view_of(pet: &Pet, now: Instant) -> PetView {
+        pet.views(now)
+            .into_iter()
+            .next()
+            .unwrap_or(PetView { project: String::new(), state: PetState::Sleep, text: None })
+    }
+
+    #[test]
+    fn each_project_gets_its_own_view_sorted_by_name() {
+        let pet = Pet::default();
+        let now = Instant::now();
+        pet.apply_detail("a", "wait.input", None, Some("zeta"), None, now);
+        pet.apply_detail("b", "tool.start", None, Some("alpha"), Some("Edit"), now);
+        pet.apply_detail("c", "prompt.submit", None, None, None, now);
+        let views = pet.views(now);
+        let projects: Vec<&str> = views.iter().map(|v| v.project.as_str()).collect();
+        assert_eq!(projects, vec!["", "alpha", "zeta"]);
+        assert_eq!(views[2].state, PetState::Wait);
+        assert_eq!(views[2].text.as_deref(), Some("zeta: needs your input"));
+        assert_eq!(views[1].text.as_deref(), Some("alpha: running Edit"));
+    }
+
+    #[test]
+    fn a_project_is_driven_by_its_own_top_session() {
+        let pet = Pet::default();
+        let now = Instant::now();
+        pet.apply_detail("quiet", "session.start", None, Some("app"), None, now);
+        pet.apply_detail("busy", "tool.start", None, Some("app"), Some("Bash"), now);
+        let views = pet.views(now);
+        assert_eq!(views.len(), 1, "two sessions in one project make one pet");
+        assert_eq!(views[0].state, PetState::Work);
+        assert_eq!(views[0].text.as_deref(), Some("app: running Bash"));
+    }
+
+    #[test]
+    fn ended_project_disappears_from_views() {
+        let pet = Pet::default();
+        let now = Instant::now();
+        pet.apply_detail("s", "wait.input", None, Some("app"), None, now);
+        pet.apply_detail("s", "session.end", None, Some("app"), None, now);
+        assert!(pet.views(now).is_empty());
+    }
+
+    #[test]
+    fn another_instance_probe_is_false_on_a_free_port() {
+        let port = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap().port();
+        assert!(!probe_health(port));
+    }
+
     #[test]
     fn view_text_comes_from_the_top_session() {
         let pet = Pet::default();
         let now = Instant::now();
         pet.apply_detail("a", "wait.input", None, Some("app-a"), None, now);
         pet.apply_detail("b", "tool.start", None, Some("app-b"), Some("Edit"), now);
-        let view = pet.view(now);
+        let view = view_of(&pet, now);
         assert_eq!(view.state, PetState::Wait);
         assert_eq!(view.text.as_deref(), Some("app-a: needs your input"));
     }
@@ -521,7 +610,7 @@ mod tests {
                 _ => (status_or_tool, None),
             };
             pet.apply_detail("s", event, status, Some("p"), tool, now);
-            assert_eq!(pet.view(now).text.as_deref(), Some(expected), "event {event}");
+            assert_eq!(view_of(&pet, now).text.as_deref(), Some(expected), "event {event}");
         }
     }
 
@@ -530,13 +619,13 @@ mod tests {
         let pet = Pet::default();
         let now = Instant::now();
         // Dev buttons apply without a project, so the UI keeps its fixed labels.
-        dev_apply(&pet, "wait").unwrap();
-        assert_eq!(pet.view(now), PetView { state: PetState::Wait, text: None });
-        dev_apply(&pet, "clear").unwrap();
+        dev_apply(&pet, "wait", None).unwrap();
+        assert_eq!(view_of(&pet, now), PetView { project: String::new(), state: PetState::Wait, text: None });
+        dev_apply(&pet, "clear", None).unwrap();
         pet.apply_detail("s", "session.start", None, Some("p"), None, now);
-        assert_eq!(pet.view(now), PetView { state: PetState::Idle, text: None });
+        assert_eq!(view_of(&pet, now), PetView { project: "p".into(), state: PetState::Idle, text: None });
         pet.apply_detail("s", "session.end", None, Some("p"), None, now);
-        assert_eq!(pet.view(now), PetView { state: PetState::Sleep, text: None });
+        assert_eq!(view_of(&pet, now), PetView { project: String::new(), state: PetState::Sleep, text: None });
     }
 
     #[test]
@@ -545,9 +634,9 @@ mod tests {
         let now = Instant::now();
         pet.apply_detail("s", "prompt.submit", None, Some("proj"), None, now);
         pet.apply_detail("s", "tool.start", None, None, Some("Read"), now);
-        assert_eq!(pet.view(now).text.as_deref(), Some("proj: running Read"));
+        assert_eq!(view_of(&pet, now).text.as_deref(), Some("proj: running Read"));
         pet.apply_detail("s", "prompt.submit", None, None, None, now);
-        assert_eq!(pet.view(now).text.as_deref(), Some("proj: thinking"));
+        assert_eq!(view_of(&pet, now).text.as_deref(), Some("proj: thinking"));
     }
 
     #[test]
@@ -557,7 +646,7 @@ mod tests {
         let pet = Pet::default();
         let now = Instant::now();
         pet.apply_detail("s", "wait.input", None, Some("   "), None, now);
-        assert_eq!(pet.view(now).text, None, "blank project gives no text");
+        assert_eq!(view_of(&pet, now).text, None, "blank project gives no text");
     }
 
     #[test]
@@ -571,11 +660,11 @@ mod tests {
     #[test]
     fn dev_apply_sets_state_and_clear_removes_it() {
         let pet = Pet::default();
-        dev_apply(&pet, "wait").unwrap();
+        dev_apply(&pet, "wait", None).unwrap();
         assert_eq!(pet.snapshot(Instant::now()).0, PetState::Wait);
-        dev_apply(&pet, "clear").unwrap();
+        dev_apply(&pet, "clear", None).unwrap();
         assert_eq!(pet.snapshot(Instant::now()).0, PetState::Sleep);
-        assert!(dev_apply(&pet, "nonsense").is_err());
+        assert!(dev_apply(&pet, "nonsense", None).is_err());
     }
 
     #[test]
@@ -670,7 +759,6 @@ mod tests {
 
     // ---- HTTP tests: real server on a free port, raw HTTP/1.1 over TCP ----
 
-    use std::io::Write as _;
     use std::net::TcpStream;
 
     /// Sends one request and returns (status, body). Uses Connection: close.
@@ -697,7 +785,7 @@ mod tests {
 
     fn start_test_with(
         name: &str,
-        on_change: impl Fn(PetView) + Send + 'static,
+        on_change: impl Fn(Vec<PetView>) + Send + 'static,
     ) -> (u16, String, PathBuf) {
         let dir = std::env::temp_dir().join(format!("agentpaw-test-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
@@ -803,14 +891,17 @@ mod tests {
         let mut seen = Vec::new();
         while Instant::now() < deadline {
             if let Ok(view) = rx.recv_timeout(Duration::from_millis(100)) {
-                let is_work = view.state == PetState::Work;
+                let is_work = view.iter().any(|v| v.state == PetState::Work);
                 seen.push(view);
                 if is_work {
                     break;
                 }
             }
         }
-        assert!(seen.iter().any(|v| v.state == PetState::Work), "seen: {seen:?}");
+        assert!(
+            seen.iter().flatten().any(|v| v.state == PetState::Work),
+            "seen: {seen:?}"
+        );
     }
 
     #[test]

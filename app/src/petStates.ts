@@ -30,10 +30,21 @@ export const SUMMARY: Partial<Record<PetState, string>> = {
 
 export const ALERT_STATES: PetState[] = ["wait", "error"];
 
-// What the bridge sends with each state change (see PetView in app/src-tauri/src/bridge.rs).
+// What the bridge sends, one per project (see PetView in app/src-tauri/src/bridge.rs).
 export interface PetView {
+  project: string; // "" for sessions with no project (the main window)
   state: PetState;
   text: string | null; // for example "desktop-pet: needs your input"; null when unknown
+}
+
+/** This window's view from the list. A project with no sessions is asleep. */
+export function viewFor(views: PetView[], project: string): PetView {
+  return views.find((v) => v.project === project) ?? { project, state: "sleep", text: null };
+}
+
+/** The project a window belongs to, as the app set it before the page loaded. Empty if unset. */
+export function projectOf(value: unknown): string {
+  return typeof value === "string" ? value : "";
 }
 
 /** Real session text when the bridge has it, otherwise the fixed label. */

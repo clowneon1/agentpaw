@@ -4,7 +4,7 @@ import { LogicalSize } from "@tauri-apps/api/dpi";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./App.css";
-import { ANIMS, bubbleFor, isBusy, poseFor, type PetState, type PetView } from "./petStates";
+import { ANIMS, bubbleFor, isBusy, poseFor, projectOf, viewFor, type PetState, type PetView } from "./petStates";
 import {
   ATTENTION_MESSAGES,
   cueFor,
@@ -99,6 +99,9 @@ function SpritePet({ state, onClick }: { state: PetState; onClick: () => void })
   );
 }
 
+// The project this window shows ("" for the main window). Set by the app before the page loads.
+const PROJECT = projectOf((window as unknown as { __PET_PROJECT__?: unknown }).__PET_PROJECT__);
+
 function App() {
   const [state, setState] = useState<PetState>("idle");
   const [detail, setDetail] = useState<string | null>(null); // session text from the bridge
@@ -139,11 +142,16 @@ function App() {
   }, [menuOpen]);
 
   useEffect(() => {
-    // Outside the Tauri shell (plain browser dev) there is no event API; stay on idle.
-    const unlisten = listen<PetView>("pet-state", (event) => {
-      setState(event.payload.state);
-      setDetail(event.payload.text);
-    });
+    // Each window shows only its own project's pet. Outside the Tauri shell the calls fail and
+    // the pet stays asleep.
+    const show = (views: PetView[]) => {
+      const mine = viewFor(views, PROJECT);
+      setState(mine.state);
+      setDetail(mine.text);
+    };
+    const unlisten = listen<PetView[]>("pet-projects", (event) => show(event.payload));
+    // A window that opens after an event may have missed it, so ask for the latest views.
+    invoke<PetView[]>("current_views").then(show).catch(() => {});
     return () => {
       unlisten.then((stop) => stop()).catch(() => {});
     };
@@ -228,7 +236,7 @@ function App() {
     const stateName = devStateFor(item.action);
     if (stateName) {
       // Goes through the bridge, like a real event. Dev builds only (the command refuses otherwise).
-      invoke("dev_send_state", { state: stateName }).catch(() => {});
+      invoke("dev_send_state", { state: stateName, project: PROJECT }).catch(() => {});
     }
     closeMenu();
   };
