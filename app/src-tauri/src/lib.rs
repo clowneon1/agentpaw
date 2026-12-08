@@ -6,9 +6,36 @@ fn greet(name: &str) -> String {
 
 mod bridge;
 mod config;
+mod settings;
 mod windows;
 
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+
+/// The settings in use, and the file they are saved to.
+pub struct SettingsFile {
+    path: PathBuf,
+    current: Mutex<settings::Settings>,
+}
+
+/// The settings the app is using now.
+#[tauri::command]
+fn get_settings(file: tauri::State<'_, SettingsFile>) -> settings::Settings {
+    file.current.lock().unwrap().clone()
+}
+
+/// Checks, saves and applies new settings. Returns what was saved, or the reason it was refused.
+#[tauri::command]
+fn save_settings(
+    file: tauri::State<'_, SettingsFile>,
+    pet: tauri::State<'_, Arc<bridge::Pet>>,
+    settings: settings::Settings,
+) -> Result<settings::Settings, String> {
+    settings::save(&file.path, &settings)?;
+    pet.set_timings(settings.timings.clone());
+    *file.current.lock().unwrap() = settings.clone();
+    Ok(settings)
+}
 
 /// Dev test buttons: applies a state through the bridge, for one project's pet (or the main
 /// window when `project` is empty). Refused in release builds.
@@ -40,10 +67,25 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![greet, dev_send_state, current_views])
+        .invoke_handler(tauri::generate_handler![
+            greet,
+            dev_send_state,
+            current_views,
+            get_settings,
+            save_settings
+        ])
         .setup(|app| {
             use tauri::{Emitter, Manager};
             app.manage(windows::Pets::default());
+
+            // Fail open: a missing or broken settings file means the defaults, with a warning.
+            let path = bridge::app_dir().map(|dir| dir.join("settings.json")).unwrap_or_default();
+            let (loaded, warning) = settings::load(&path);
+            if let Some(warning) = warning {
+                eprintln!("agentpaw: {warning}");
+            }
+            app.manage(SettingsFile { path, current: Mutex::new(loaded.clone()) });
+
             let handle = app.handle().clone();
             // Fail open: if the bridge can't start, the pet still runs.
             match bridge::start_default(move |views| {
@@ -53,6 +95,7 @@ pub fn run() {
                 let _ = handle.run_on_main_thread(move || windows::sync(&main, &views));
             }) {
                 Ok(pet) => {
+                    pet.set_timings(loaded.timings.clone());
                     app.manage(pet);
                 }
                 Err(e) => eprintln!("pet bridge did not start: {e}"),

@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use crate::config;
+use crate::settings::Timings;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 use tiny_http::{Header, Method, Request, Response, Server};
@@ -28,9 +28,6 @@ const MAX_BATCH_BODY: u64 = 64 * 1024;
 const MAX_DRAIN: u64 = 1024 * 1024;
 const RATE_PER_SEC: f64 = 30.0;
 const RATE_BURST: f64 = 60.0;
-const SHORT_STATE: Duration = Duration::from_secs(4);
-const STUCK_STATE: Duration = Duration::from_secs(30);
-const IDLE_SLEEP: Duration = Duration::from_secs(config::IDLE_SLEEP_SECS);
 
 type Reply = Response<Cursor<Vec<u8>>>;
 
@@ -120,18 +117,18 @@ pub fn effect_for(event: &str, status: Option<&str>) -> Effect {
     }
 }
 
-/// Applies the timeouts from the spec. Success and error fall back after 4 s.
-/// Work and think fall back to idle after 30 s with no new event.
+/// Applies the timeouts from the settings. Success and error fall back to idle after the short
+/// timeout. Work and think fall back to idle after the stuck timeout with no new event. Idle
+/// with no events for the idle-sleep timeout goes to sleep.
 /// (Simplification: success and error fall back to idle, not to the previous state.)
-pub fn effective(state: PetState, since: Instant, now: Instant) -> PetState {
+pub fn effective(state: PetState, since: Instant, now: Instant, timings: &Timings) -> PetState {
     let age = now.saturating_duration_since(since);
     let base = match state {
-        PetState::Success | PetState::Error if age > SHORT_STATE => PetState::Idle,
-        PetState::Work | PetState::Think if age > STUCK_STATE => PetState::Idle,
+        PetState::Success | PetState::Error if age > timings.short_state() => PetState::Idle,
+        PetState::Work | PetState::Think if age > timings.stuck_state() => PetState::Idle,
         s => s,
     };
-    // Idle with no events for 10 minutes means the user isn't working: sleep.
-    if base == PetState::Idle && age > IDLE_SLEEP {
+    if base == PetState::Idle && age > timings.idle_sleep() {
         PetState::Sleep
     } else {
         base
@@ -149,6 +146,7 @@ struct SessionEntry {
 #[derive(Default)]
 pub struct Pet {
     sessions: Mutex<HashMap<String, SessionEntry>>,
+    timings: Mutex<Timings>,
 }
 
 impl Pet {
@@ -194,11 +192,21 @@ impl Pet {
     }
 
     /// Highest-priority state across sessions, plus each session's state.
+    /// Replaces the timings. Applies to the next state check, no restart needed.
+    pub fn set_timings(&self, timings: Timings) {
+        *self.timings.lock().unwrap() = timings;
+    }
+
+    pub fn timings(&self) -> Timings {
+        self.timings.lock().unwrap().clone()
+    }
+
     pub fn snapshot(&self, now: Instant) -> (PetState, BTreeMap<String, PetState>) {
         let sessions = self.sessions.lock().unwrap();
+        let timings = self.timings();
         let per_session: BTreeMap<String, PetState> = sessions
             .iter()
-            .map(|(id, e)| (id.clone(), effective(e.state, e.since, now)))
+            .map(|(id, e)| (id.clone(), effective(e.state, e.since, now, &timings)))
             .collect();
         let overall = per_session.values().copied().max().unwrap_or(PetState::Sleep);
         (overall, per_session)
@@ -208,9 +216,10 @@ impl Pet {
     /// from its highest-priority session. Ties go to the session that changed most recently.
     pub fn views(&self, now: Instant) -> Vec<PetView> {
         let sessions = self.sessions.lock().unwrap();
+        let timings = self.timings();
         let mut top: BTreeMap<String, (PetState, Instant, &SessionEntry)> = BTreeMap::new();
         for e in sessions.values() {
-            let key = (effective(e.state, e.since, now), e.since);
+            let key = (effective(e.state, e.since, now, &timings), e.since);
             let project = e.project.clone().unwrap_or_default();
             let beats = top.get(&project).is_none_or(|(s, t, _)| key > (*s, *t));
             if beats {
@@ -477,10 +486,15 @@ pub fn start(
     Ok(pet)
 }
 
-/// Starts the bridge in %APPDATA%\agentpaw.
-pub fn start_default(on_change: impl Fn(Vec<PetView>) + Send + 'static) -> Result<Arc<Pet>, String> {
+/// The app folder: %APPDATA%\agentpaw. Holds the token, discovery file and settings.
+pub fn app_dir() -> Result<PathBuf, String> {
     let base = std::env::var_os("APPDATA").ok_or("APPDATA is not set")?;
-    start(&PathBuf::from(base).join("agentpaw"), DEFAULT_PORT, on_change)
+    Ok(PathBuf::from(base).join("agentpaw"))
+}
+
+/// Starts the bridge in the app folder. Timings come from the settings, see `Pet::set_timings`.
+pub fn start_default(on_change: impl Fn(Vec<PetView>) + Send + 'static) -> Result<Arc<Pet>, String> {
+    start(&app_dir()?, DEFAULT_PORT, on_change)
 }
 
 /// Session name used by the dev test buttons, so they never touch a real Claude session.
@@ -520,6 +534,10 @@ pub fn dev_apply(pet: &Pet, state: &str, project: Option<&str>) -> Result<(), St
 mod tests {
     use super::*;
 
+    fn eff(state: PetState, since: Instant, now: Instant) -> PetState {
+        effective(state, since, now, &Timings::default())
+    }
+
     #[test]
     fn helper_json_carries_project_and_tool_into_the_event() {
         let json = r#"{"v":"0.1","source":"claude-code","session":"s","event":"tool.start",
@@ -530,6 +548,20 @@ mod tests {
         let plain: PbpEvent =
             serde_json::from_str(r#"{"v":"0.1","source":"x","session":"s","event":"wait.input"}"#).unwrap();
         assert_eq!(plain.project, None);
+    }
+
+    #[test]
+    fn changed_timings_apply_without_restart() {
+        let pet = Pet::default();
+        let t0 = Instant::now();
+        pet.apply("s", "session.start", None, t0);
+        let after = t0 + Duration::from_secs(100);
+        // Default idle sleep is 120 s, so 100 s of no events is still idle.
+        assert_eq!(pet.snapshot(after).0, PetState::Idle);
+        let mut quick = pet.timings();
+        quick.idle_sleep_secs = 90;
+        pet.set_timings(quick);
+        assert_eq!(pet.snapshot(after).0, PetState::Sleep);
     }
 
     /// The first view, or an empty sleeping view when there are no sessions.
@@ -711,26 +743,26 @@ mod tests {
     #[test]
     fn timeouts() {
         let t0 = Instant::now();
-        assert_eq!(effective(PetState::Success, t0, t0 + Duration::from_secs(5)), PetState::Idle);
-        assert_eq!(effective(PetState::Work, t0, t0 + Duration::from_secs(10)), PetState::Work);
+        assert_eq!(eff(PetState::Success, t0, t0 + Duration::from_secs(5)), PetState::Idle);
+        assert_eq!(eff(PetState::Work, t0, t0 + Duration::from_secs(10)), PetState::Work);
         // Stuck work falls to idle at 30 s; if the configured idle time is shorter, it sleeps first.
-        let after_stuck = if IDLE_SLEEP < Duration::from_secs(31) { PetState::Sleep } else { PetState::Idle };
-        assert_eq!(effective(PetState::Work, t0, t0 + Duration::from_secs(31)), after_stuck);
-        assert_eq!(effective(PetState::Wait, t0, t0 + Duration::from_secs(600)), PetState::Wait);
+        let after_stuck = if Timings::default().idle_sleep() < Duration::from_secs(31) { PetState::Sleep } else { PetState::Idle };
+        assert_eq!(eff(PetState::Work, t0, t0 + Duration::from_secs(31)), after_stuck);
+        assert_eq!(eff(PetState::Wait, t0, t0 + Duration::from_secs(600)), PetState::Wait);
     }
 
     #[test]
     fn idle_sleeps_after_configured_time_without_events() {
         let t0 = Instant::now();
-        let just_before = IDLE_SLEEP - Duration::from_secs(1);
-        let just_after = IDLE_SLEEP + Duration::from_secs(1);
-        assert_eq!(effective(PetState::Idle, t0, t0 + just_before), PetState::Idle);
-        assert_eq!(effective(PetState::Idle, t0, t0 + just_after), PetState::Sleep);
+        let just_before = Timings::default().idle_sleep() - Duration::from_secs(1);
+        let just_after = Timings::default().idle_sleep() + Duration::from_secs(1);
+        assert_eq!(eff(PetState::Idle, t0, t0 + just_before), PetState::Idle);
+        assert_eq!(eff(PetState::Idle, t0, t0 + just_after), PetState::Sleep);
         // Success falls back to idle after 4 s, then sleeps once the idle time has passed since the last event.
-        assert_eq!(effective(PetState::Success, t0, t0 + Duration::from_secs(5)), PetState::Idle);
-        assert_eq!(effective(PetState::Success, t0, t0 + just_after), PetState::Sleep);
+        assert_eq!(eff(PetState::Success, t0, t0 + Duration::from_secs(5)), PetState::Idle);
+        assert_eq!(eff(PetState::Success, t0, t0 + just_after), PetState::Sleep);
         // Waiting for the user never sleeps.
-        assert_eq!(effective(PetState::Wait, t0, t0 + Duration::from_secs(60 * 60)), PetState::Wait);
+        assert_eq!(eff(PetState::Wait, t0, t0 + Duration::from_secs(60 * 60)), PetState::Wait);
     }
 
     #[test]
