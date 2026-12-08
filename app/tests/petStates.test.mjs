@@ -117,3 +117,11 @@ test("no summary text reads like a yes/no prompt", () => {
     assert.ok(!/\b(yes|no|approve|deny|allow)\b/i.test(text), `unexpected prompt text: ${text}`);
   }
 });
+
+test("saved poses replace the defaults for their states only", async () => {
+  const { resolveAnims, ANIMS, STATES } = await import("../src/petStates.ts");
+  const resolved = resolveAnims({ work: { row: 2, start: 1, frames: 4, fps: 5 } });
+  assert.deepEqual(resolved.work, { row: 2, start: 1, frames: 4, fps: 5 });
+  for (const s of STATES.filter((s) => s !== "work")) assert.deepEqual(resolved[s], ANIMS[s], s);
+  assert.deepEqual(resolveAnims(undefined), ANIMS);
+});

@@ -4,7 +4,19 @@ import { LogicalSize } from "@tauri-apps/api/dpi";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import "./App.css";
-import { ANIMS, bubbleFor, isBusy, poseFor, projectOf, viewFor, type PetState, type PetView } from "./petStates";
+import {
+  ANIMS,
+  bubbleFor,
+  isBusy,
+  poseFor,
+  projectOf,
+  resolveAnims,
+  viewFor,
+  type Anim,
+  type PetState,
+  type PetView,
+} from "./petStates";
+import { BUNDLED_SHEET, GRID_COLS, GRID_ROWS, sheetFor, type Sheet } from "./sheet";
 import {
   ATTENTION_MESSAGES,
   cueFor,
@@ -24,17 +36,6 @@ const DEV_SHOWN_KEY = "agentpaw.devActionsShown";
 const PET_WINDOW = { w: 256, h: 256 };
 const MENU_WINDOW = { w: 400, h: 300 };
 
-// Dev pet: Code Frenzy Cat (agentpets.dev). Files live in public/pets/code-frenzy-cat/.
-// Sheet is 8 columns x 9 rows of 192x208 frames. Shown at SCALE so it fits the 256x256 window.
-const SHEET = {
-  src: "/pets/code-frenzy-cat/spritesheet.webp",
-  cols: 8,
-  rows: 9,
-  frameW: 192,
-  frameH: 208,
-  scale: 0.75,
-};
-
 // Movement past this many pixels turns a press into a drag, not a click.
 const DRAG_THRESHOLD_PX = 4;
 
@@ -44,8 +45,18 @@ function resizeWindow(size: { w: number; h: number }) {
     .catch(() => {});
 }
 
-function SpritePet({ state, onClick }: { state: PetState; onClick: () => void }) {
-  const anim = ANIMS[state];
+function SpritePet({
+  state,
+  onClick,
+  sheet,
+  anims,
+}: {
+  state: PetState;
+  onClick: () => void;
+  sheet: Sheet;
+  anims: Record<PetState, Anim>;
+}) {
+  const anim = anims[state];
   const [frame, setFrame] = useState(0);
   const press = useRef<{ x: number; y: number; dragging: boolean } | null>(null);
 
@@ -59,8 +70,8 @@ function SpritePet({ state, onClick }: { state: PetState; onClick: () => void })
     return () => window.clearInterval(id);
   }, [anim.frames, anim.fps]);
 
-  const w = SHEET.frameW * SHEET.scale;
-  const h = SHEET.frameH * SHEET.scale;
+  const w = sheet.frameW * sheet.scale;
+  const h = sheet.frameH * sheet.scale;
   const column = anim.start + (frame % anim.frames);
 
   return (
@@ -90,8 +101,8 @@ function SpritePet({ state, onClick }: { state: PetState; onClick: () => void })
       style={{
         width: w,
         height: h,
-        backgroundImage: `url(${SHEET.src})`,
-        backgroundSize: `${SHEET.cols * w}px ${SHEET.rows * h}px`,
+        backgroundImage: `url(${sheet.src})`,
+        backgroundSize: `${GRID_COLS * w}px ${GRID_ROWS * h}px`,
         backgroundPosition: `${-column * w}px ${-anim.row * h}px`,
         backgroundRepeat: "no-repeat",
       }}
@@ -102,9 +113,32 @@ function SpritePet({ state, onClick }: { state: PetState; onClick: () => void })
 // The project this window shows ("" for the main window). Set by the app before the page loads.
 const PROJECT = projectOf((window as unknown as { __PET_PROJECT__?: unknown }).__PET_PROJECT__);
 
+/** The parts of the settings the pet window uses. */
+interface SettingsView {
+  ui: UiTimings;
+  poses: Partial<Record<PetState, Anim>>;
+  avatar: string;
+}
+
+/** The sheet for an avatar: the bundled cat, or an imported one. Falls back to the bundled cat. */
+async function sheetForAvatar(avatar: string): Promise<Sheet> {
+  if (avatar === "bundled") return BUNDLED_SHEET;
+  try {
+    const list = await invoke<{ id: string; frameWidth: number; frameHeight: number }[]>("list_avatars");
+    const info = list.find((a) => a.id === avatar);
+    if (!info) return BUNDLED_SHEET;
+    const src = await invoke<string>("avatar_sheet", { id: avatar });
+    return sheetFor(src, info.frameWidth, info.frameHeight);
+  } catch {
+    return BUNDLED_SHEET;
+  }
+}
+
 function App() {
   const [state, setState] = useState<PetState>("idle");
   const [detail, setDetail] = useState<string | null>(null); // session text from the bridge
+  const [sheet, setSheet] = useState<Sheet>(BUNDLED_SHEET);
+  const [anims, setAnims] = useState<Record<PetState, Anim>>(ANIMS);
   const [acknowledged, setAcknowledged] = useState(false);
   const [message, setMessage] = useState(() => pickMessage(ATTENTION_MESSAGES));
   const [cueKey, setCueKey] = useState(0); // bumping it replays the hop animation
@@ -152,13 +186,16 @@ function App() {
     const unlisten = listen<PetView[]>("pet-projects", (event) => show(event.payload));
     // A window that opens after an event may have missed it, so ask for the latest views.
     invoke<PetView[]>("current_views").then(show).catch(() => {});
-    // Timings from the settings file, now and whenever they are saved.
-    invoke<{ ui: UiTimings }>("get_settings")
-      .then((s) => applyUiTimings(s.ui))
+    const applySettings = (s: SettingsView) => {
+      applyUiTimings(s.ui);
+      setAnims(resolveAnims(s.poses));
+      sheetForAvatar(s.avatar).then(setSheet);
+    };
+    // Timings, poses and avatar from the settings file, now and whenever they are saved.
+    invoke<SettingsView>("get_settings")
+      .then(applySettings)
       .catch(() => {});
-    const unlistenSettings = listen<{ ui: UiTimings }>("settings-changed", (e) =>
-      applyUiTimings(e.payload.ui),
-    );
+    const unlistenSettings = listen<SettingsView>("settings-changed", (e) => applySettings(e.payload));
     return () => {
       unlisten.then((stop) => stop()).catch(() => {});
       unlistenSettings.then((stop) => stop()).catch(() => {});
@@ -265,6 +302,8 @@ function App() {
       >
         <SpritePet
           state={shownState}
+          sheet={sheet}
+          anims={anims}
           onClick={() => {
             const now = Date.now();
             lastTouch.current = now;

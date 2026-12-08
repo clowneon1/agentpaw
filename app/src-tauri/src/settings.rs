@@ -4,12 +4,14 @@
 //! defaults are used and a warning is returned so the settings window can show it.
 //! Saves are checked first and written through a temp file, so a crash can't leave half a file.
 
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::Path;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 
+use crate::avatar;
 use crate::config;
 
 /// Seconds for each timer that the bridge runs.
@@ -85,16 +87,82 @@ impl Default for UiTimings {
     }
 }
 
+/// The pet's states. Fixed in code: the user can change how each one looks, not add or remove any.
+pub const STATE_NAMES: [&str; 7] = ["sleep", "idle", "success", "think", "work", "wait", "error"];
+
+/// Where a state lives on the sprite sheet: a row (0-8) and columns from `start` (0-7).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Pose {
+    pub row: u32,
+    pub start: u32,
+    pub frames: u32,
+    pub fps: f64,
+}
+
+impl Default for Pose {
+    fn default() -> Self {
+        Pose { row: 0, start: 0, frames: 1, fps: 4.0 }
+    }
+}
+
 /// Everything the user can change. Unknown keys in the file are ignored.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub timings: Timings,
     pub ui: UiTimings,
+    /// `bundled`, or the id of an imported avatar.
+    pub avatar: String,
+    /// Per-state poses. A state without an entry uses the built-in pose.
+    pub poses: BTreeMap<String, Pose>,
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Settings {
+            timings: Timings::default(),
+            ui: UiTimings::default(),
+            avatar: avatar::BUNDLED.to_string(),
+            poses: BTreeMap::new(),
+        }
+    }
 }
 
 /// Limits for each value. Outside these, a save is refused with the reason.
 pub fn validate(settings: &Settings) -> Result<(), String> {
+    validate_poses(&settings.poses)?;
+    if settings.avatar != avatar::BUNDLED && !avatar::valid_id(&settings.avatar) {
+        return Err(format!("not a valid avatar id: {}", settings.avatar));
+    }
+    validate_timings(settings)
+}
+
+fn validate_poses(poses: &BTreeMap<String, Pose>) -> Result<(), String> {
+    for (state, p) in poses {
+        if !STATE_NAMES.contains(&state.as_str()) {
+            return Err(format!("unknown state {state}; the states are {}", STATE_NAMES.join(", ")));
+        }
+        if p.row >= avatar::GRID_ROWS {
+            return Err(format!("{state}: row must be 0 to {}", avatar::GRID_ROWS - 1));
+        }
+        if p.start >= avatar::GRID_COLS {
+            return Err(format!("{state}: start must be 0 to {}", avatar::GRID_COLS - 1));
+        }
+        if p.frames < 1 || p.start + p.frames > avatar::GRID_COLS {
+            return Err(format!(
+                "{state}: frames must be at least 1, and start + frames at most {}",
+                avatar::GRID_COLS
+            ));
+        }
+        if !(p.fps >= 0.5 && p.fps <= 12.0) {
+            return Err(format!("{state}: fps must be between 0.5 and 12"));
+        }
+    }
+    Ok(())
+}
+
+fn validate_timings(settings: &Settings) -> Result<(), String> {
     let t = &settings.timings;
     check("idleSleepSecs", t.idle_sleep_secs, 10, 86_400)?;
     check("shortStateSecs", t.short_state_secs, 1, 60)?;
@@ -230,6 +298,53 @@ mod tests {
         assert_eq!((u.rapid_click_count, u.rapid_click_window_secs), (4, 3));
         assert_eq!((u.slow_repeat_after_secs, u.slow_repeat_secs), (600, 300));
         assert_eq!((u.calm_error_count, u.calm_error_window_secs), (3, 300));
+    }
+
+    fn pose(row: u32, start: u32, frames: u32, fps: f64) -> Pose {
+        Pose { row, start, frames, fps }
+    }
+
+    #[test]
+    fn poses_are_checked_against_the_8x9_grid() {
+        let check = |p: Pose| {
+            let mut s = Settings::default();
+            s.poses.insert("idle".into(), p);
+            validate(&s)
+        };
+        assert_eq!(check(pose(8, 0, 8, 4.0)), Ok(()));
+        assert!(check(pose(9, 0, 1, 4.0)).unwrap_err().contains("row must be 0 to 8"));
+        assert!(check(pose(0, 8, 1, 4.0)).unwrap_err().contains("start must be 0 to 7"));
+        assert!(check(pose(0, 6, 3, 4.0)).unwrap_err().contains("start + frames at most 8"));
+        assert!(check(pose(0, 0, 0, 4.0)).unwrap_err().contains("frames must be at least 1"));
+        assert!(check(pose(0, 0, 1, 0.1)).unwrap_err().contains("fps must be between"));
+        assert!(check(pose(0, 0, 1, f64::NAN)).is_err(), "NaN is not a speed");
+    }
+
+    #[test]
+    fn states_are_fixed_so_unknown_names_are_refused() {
+        let mut s = Settings::default();
+        s.poses.insert("dancing".into(), pose(0, 0, 1, 4.0));
+        assert!(validate(&s).unwrap_err().contains("unknown state dancing"));
+    }
+
+    #[test]
+    fn avatar_must_be_bundled_or_a_safe_id() {
+        let mut s = Settings::default();
+        assert_eq!(s.avatar, "bundled");
+        s.avatar = "my-cat".into();
+        assert_eq!(validate(&s), Ok(()));
+        s.avatar = "../evil".into();
+        assert!(validate(&s).unwrap_err().contains("not a valid avatar id"));
+    }
+
+    #[test]
+    fn poses_and_avatar_round_trip_through_the_file() {
+        let path = temp("poses");
+        let mut s = Settings::default();
+        s.avatar = "my-cat".into();
+        s.poses.insert("work".into(), pose(7, 0, 6, 6.0));
+        save(&path, &s).unwrap();
+        assert_eq!(load(&path), (s, None));
     }
 
     #[test]

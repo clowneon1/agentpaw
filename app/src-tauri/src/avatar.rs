@@ -1,0 +1,353 @@
+//! Avatars: sprite sheets the user imports. The bundled cat is the default and is not stored here.
+//!
+//! An imported avatar lives in `<app folder>/avatars/<id>/` as a copy of the sheet plus a small
+//! `pet.json`. The sheet must be a PNG or WebP with 8 columns and 9 rows of equal frames.
+
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::Serialize;
+use serde_json::{json, Value};
+
+use crate::imagesize::{self, Size};
+
+/// The avatar used when nothing else is chosen.
+pub const BUNDLED: &str = "bundled";
+pub const GRID_COLS: u32 = 8;
+pub const GRID_ROWS: u32 = 9;
+const MIN_FRAME: u32 = 16;
+const MAX_SHEET_BYTES: u64 = 20 * 1024 * 1024;
+const MAX_ID_LEN: usize = 40;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AvatarInfo {
+    pub id: String,
+    pub display_name: String,
+    pub frame_width: u32,
+    pub frame_height: u32,
+}
+
+/// Frame size for a sheet of this pixel size, or the reason it isn't an 8×9 sheet.
+pub fn frame_size(size: Size) -> Result<(u32, u32), String> {
+    if size.width % GRID_COLS != 0 || size.height % GRID_ROWS != 0 {
+        return Err(format!(
+            "the sheet must be {GRID_COLS} columns by {GRID_ROWS} rows of equal frames; \
+             {}x{} px does not divide evenly",
+            size.width, size.height
+        ));
+    }
+    let (fw, fh) = (size.width / GRID_COLS, size.height / GRID_ROWS);
+    if fw < MIN_FRAME || fh < MIN_FRAME {
+        return Err(format!("each frame must be at least {MIN_FRAME} px (got {fw}x{fh})"));
+    }
+    Ok((fw, fh))
+}
+
+/// An id is safe as a folder name: lowercase letters, digits and single dashes, not empty.
+pub fn valid_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.len() <= MAX_ID_LEN
+        && !id.starts_with('-')
+        && !id.ends_with('-')
+        && !id.contains("--")
+        && id.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
+/// A folder-safe id from a display name. Never empty.
+pub fn slug(name: &str) -> String {
+    let mut out = String::new();
+    for c in name.chars().flat_map(|c| c.to_lowercase()) {
+        if c.is_ascii_alphanumeric() {
+            out.push(c);
+        } else if !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    let trimmed: String = out.trim_matches('-').chars().take(MAX_ID_LEN).collect();
+    let trimmed = trimmed.trim_matches('-').to_string();
+    if trimmed.is_empty() { "avatar".to_string() } else { trimmed }
+}
+
+fn unique_id(root: &Path, base: &str) -> String {
+    if !root.join(base).exists() {
+        return base.to_string();
+    }
+    (2..)
+        .map(|n| format!("{base}-{n}"))
+        .find(|candidate| !root.join(candidate).exists())
+        .expect("an unused name always exists")
+}
+
+/// Copies a sheet into the avatars folder as a new avatar. Returns its info.
+pub fn import(root: &Path, source: &Path, display_name: &str) -> Result<AvatarInfo, String> {
+    let ext = source
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .unwrap_or_default();
+    if ext != "png" && ext != "webp" {
+        return Err("the sheet must be a PNG or WebP file".into());
+    }
+    let len = fs::metadata(source).map_err(|e| e.to_string())?.len();
+    if len > MAX_SHEET_BYTES {
+        return Err("the sheet is larger than 20 MB".into());
+    }
+    let bytes = fs::read(source).map_err(|e| e.to_string())?;
+    let size = imagesize::size_of(&bytes).ok_or("the file is not a readable PNG or WebP image")?;
+    let (fw, fh) = frame_size(size)?;
+
+    let name = match display_name.trim() {
+        "" => source.file_stem().and_then(|s| s.to_str()).unwrap_or("avatar").trim().to_string(),
+        n => n.to_string(),
+    };
+    let name: String = name.chars().take(MAX_ID_LEN).collect();
+    let id = unique_id(root, &slug(&name));
+    let dir = root.join(&id);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+
+    let sheet_file = format!("spritesheet.{ext}");
+    fs::write(dir.join(&sheet_file), &bytes).map_err(|e| e.to_string())?;
+    let manifest = json!({
+        "id": id,
+        "displayName": name,
+        "spritesheetPath": sheet_file,
+        "frameWidth": fw,
+        "frameHeight": fh,
+    });
+    let text = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())? + "\n";
+    fs::write(dir.join("pet.json"), text).map_err(|e| e.to_string())?;
+
+    Ok(AvatarInfo { id, display_name: name, frame_width: fw, frame_height: fh })
+}
+
+/// Reads an avatar's info. Fails if the id is unsafe, or the folder or its manifest is missing
+/// or wrong.
+pub fn info(root: &Path, id: &str) -> Result<AvatarInfo, String> {
+    if !valid_id(id) {
+        return Err(format!("not a valid avatar id: {id}"));
+    }
+    let manifest = read_manifest(&root.join(id))?;
+    parse_info(id, &manifest)
+}
+
+fn read_manifest(dir: &Path) -> Result<Value, String> {
+    let text = fs::read_to_string(dir.join("pet.json")).map_err(|e| e.to_string())?;
+    serde_json::from_str(&text).map_err(|e| format!("pet.json is not valid JSON: {e}"))
+}
+
+fn parse_info(id: &str, manifest: &Value) -> Result<AvatarInfo, String> {
+    let num = |key: &str| {
+        manifest
+            .get(key)
+            .and_then(Value::as_u64)
+            .map(|n| n as u32)
+            .filter(|n| *n >= MIN_FRAME)
+            .ok_or_else(|| format!("pet.json needs {key} of at least {MIN_FRAME}"))
+    };
+    let name = manifest
+        .get("displayName")
+        .and_then(Value::as_str)
+        .unwrap_or(id)
+        .to_string();
+    Ok(AvatarInfo {
+        id: id.to_string(),
+        display_name: name,
+        frame_width: num("frameWidth")?,
+        frame_height: num("frameHeight")?,
+    })
+}
+
+/// Every imported avatar that is readable and valid, sorted by name. Broken ones are skipped.
+pub fn list(root: &Path) -> Vec<AvatarInfo> {
+    let Ok(entries) = fs::read_dir(root) else { return Vec::new() };
+    let mut out: Vec<AvatarInfo> = entries
+        .filter_map(Result::ok)
+        .filter(|e| e.path().is_dir())
+        .filter_map(|e| {
+            let id = e.file_name().into_string().ok()?;
+            info(root, &id).ok()
+        })
+        .collect();
+    out.sort_by(|a, b| a.display_name.cmp(&b.display_name));
+    out
+}
+
+/// Path to an avatar's sheet file. The manifest's file name must be a plain name inside the folder.
+pub fn sheet_path(root: &Path, id: &str) -> Result<PathBuf, String> {
+    info(root, id)?;
+    let manifest = read_manifest(&root.join(id))?;
+    let file = manifest
+        .get("spritesheetPath")
+        .and_then(Value::as_str)
+        .ok_or("pet.json needs spritesheetPath")?;
+    let plain = !file.is_empty() && !file.contains(['/', '\\']) && file != "." && file != "..";
+    if !plain {
+        return Err("spritesheetPath must be a file name inside the avatar folder".into());
+    }
+    Ok(root.join(id).join(file))
+}
+
+/// The sheet as a data URL, so the webview can show it without any file access of its own.
+pub fn data_url(root: &Path, id: &str) -> Result<String, String> {
+    let path = sheet_path(root, id)?;
+    let bytes = fs::read(&path).map_err(|e| e.to_string())?;
+    let mime = match path.extension().and_then(|e| e.to_str()) {
+        Some("png") => "image/png",
+        _ => "image/webp",
+    };
+    Ok(format!("data:{mime};base64,{}", base64(&bytes)))
+}
+
+const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/// Standard base64 with padding.
+pub fn base64(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
+        for i in 0..4 {
+            if i <= chunk.len() {
+                out.push(ALPHABET[((n >> (18 - 6 * i)) & 63) as usize] as char);
+            } else {
+                out.push('=');
+            }
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_root(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("agentpaw-avatar-{}-{name}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// A PNG header with the given size. Enough for the importer, which reads only the size.
+    fn png_bytes(width: u32, height: u32) -> Vec<u8> {
+        let mut v = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a];
+        v.extend_from_slice(&[0, 0, 0, 13]);
+        v.extend_from_slice(b"IHDR");
+        v.extend_from_slice(&width.to_be_bytes());
+        v.extend_from_slice(&height.to_be_bytes());
+        v.extend_from_slice(&[8, 6, 0, 0, 0, 0, 0, 0, 0]);
+        v
+    }
+
+    fn write_source(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
+        let p = dir.join(name);
+        fs::write(&p, bytes).unwrap();
+        p
+    }
+
+    #[test]
+    fn a_valid_8x9_sheet_gives_its_frame_size() {
+        assert_eq!(frame_size(Size { width: 1536, height: 1872 }), Ok((192, 208)));
+    }
+
+    #[test]
+    fn a_sheet_that_does_not_divide_evenly_is_refused_with_the_size() {
+        let err = frame_size(Size { width: 1001, height: 1872 }).unwrap_err();
+        assert!(err.contains("8 columns by 9 rows") && err.contains("1001x1872"), "{err}");
+        assert!(frame_size(Size { width: 1536, height: 1870 }).is_err());
+    }
+
+    #[test]
+    fn tiny_frames_are_refused() {
+        assert!(frame_size(Size { width: 8 * 8, height: 9 * 8 }).unwrap_err().contains("at least 16"));
+    }
+
+    #[test]
+    fn ids_are_safe_folder_names() {
+        assert!(valid_id("code-frenzy-cat"));
+        assert!(!valid_id(""));
+        assert!(!valid_id("../escape"));
+        assert!(!valid_id("Upper"));
+        assert!(!valid_id("a/b"));
+        assert!(!valid_id("-lead"));
+        assert!(!valid_id("double--dash"));
+        assert_eq!(slug("  My Cat!! v2  "), "my-cat-v2");
+        assert_eq!(slug("!!!"), "avatar");
+        assert!(valid_id(&slug("Ünïcode name")));
+    }
+
+    #[test]
+    fn import_copies_the_sheet_and_writes_a_manifest() {
+        let root = temp_root("import");
+        let src = write_source(&root, "Cat Sheet.png", &png_bytes(1536, 1872));
+        let info = import(&root, &src, "My Cat").unwrap();
+        assert_eq!(info.id, "my-cat");
+        assert_eq!((info.frame_width, info.frame_height), (192, 208));
+        let dir = root.join("my-cat");
+        assert!(dir.join("spritesheet.png").exists());
+        assert!(dir.join("pet.json").exists());
+        assert_eq!(info, super::info(&root, "my-cat").unwrap());
+    }
+
+    #[test]
+    fn importing_twice_gives_unique_ids() {
+        let root = temp_root("twice");
+        let src = write_source(&root, "a.png", &png_bytes(1536, 1872));
+        assert_eq!(import(&root, &src, "Cat").unwrap().id, "cat");
+        assert_eq!(import(&root, &src, "Cat").unwrap().id, "cat-2");
+    }
+
+    #[test]
+    fn import_refuses_wrong_types_and_bad_grids() {
+        let root = temp_root("refuse");
+        let txt = write_source(&root, "notes.txt", b"hello");
+        assert!(import(&root, &txt, "x").unwrap_err().contains("PNG or WebP"));
+        let bad = write_source(&root, "bad.png", &png_bytes(1000, 1000));
+        assert!(import(&root, &bad, "x").is_err());
+        assert!(list(&root).is_empty(), "nothing was stored");
+    }
+
+    #[test]
+    fn list_skips_broken_avatars_and_sheet_path_must_stay_inside() {
+        let root = temp_root("list");
+        let src = write_source(&root, "ok.png", &png_bytes(1536, 1872));
+        import(&root, &src, "Good").unwrap();
+        fs::create_dir_all(root.join("broken")).unwrap();
+        fs::write(root.join("broken").join("pet.json"), "{ nope").unwrap();
+        let listed = list(&root);
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].id, "good");
+
+        fs::write(
+            root.join("good").join("pet.json"),
+            r#"{"displayName":"Good","spritesheetPath":"../secret.png","frameWidth":192,"frameHeight":208}"#,
+        )
+        .unwrap();
+        assert!(sheet_path(&root, "good").unwrap_err().contains("inside the avatar folder"));
+    }
+
+    #[test]
+    fn unsafe_ids_never_reach_the_filesystem() {
+        let root = temp_root("unsafe");
+        assert!(info(&root, "../etc").is_err());
+        assert!(sheet_path(&root, "..").is_err());
+    }
+
+    #[test]
+    fn base64_matches_known_values() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(base64(b"foobar"), "Zm9vYmFy");
+    }
+
+    #[test]
+    fn data_url_carries_the_mime_type() {
+        let root = temp_root("url");
+        let src = write_source(&root, "s.png", &png_bytes(1536, 1872));
+        import(&root, &src, "Url Cat").unwrap();
+        assert!(data_url(&root, "url-cat").unwrap().starts_with("data:image/png;base64,"));
+    }
+}

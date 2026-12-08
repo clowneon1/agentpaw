@@ -30,6 +30,18 @@ export const SUMMARY: Partial<Record<PetState, string>> = {
 
 export const ALERT_STATES: PetState[] = ["wait", "error"];
 
+export const STATES: PetState[] = ["sleep", "idle", "success", "think", "work", "wait", "error"];
+
+/** Saved poses (from settings) over the built-in ones. A state with no saved pose keeps its default. */
+export function resolveAnims(saved: Partial<Record<PetState, Anim>> | undefined): Record<PetState, Anim> {
+  const out = { ...ANIMS };
+  for (const state of STATES) {
+    const pose = saved?.[state];
+    if (pose) out[state] = { row: pose.row, start: pose.start, frames: pose.frames, fps: pose.fps };
+  }
+  return out;
+}
+
 // What the bridge sends, one per project (see PetView in app/src-tauri/src/bridge.rs).
 export interface PetView {
   project: string; // "" for sessions with no project (the main window)

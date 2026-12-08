@@ -4,8 +4,10 @@ fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
 
+mod avatar;
 mod bridge;
 mod config;
+mod imagesize;
 mod settings;
 mod windows;
 
@@ -33,6 +35,10 @@ fn save_settings(
     settings: settings::Settings,
 ) -> Result<settings::Settings, String> {
     use tauri::Emitter;
+    // A chosen avatar must exist. Checked here because only this command knows the folder.
+    if settings.avatar != avatar::BUNDLED {
+        avatar::info(&avatars_dir()?, &settings.avatar)?;
+    }
     settings::save(&file.path, &settings)?;
     pet.set_timings(settings.timings.clone());
     *file.current.lock().unwrap() = settings.clone();
@@ -55,6 +61,40 @@ fn dev_send_state(
     bridge::dev_apply(&pet, &state, project.as_deref())
 }
 
+/// Folder that holds imported avatars.
+fn avatars_dir() -> Result<PathBuf, String> {
+    Ok(bridge::app_dir()?.join("avatars"))
+}
+
+/// Imported avatars that are readable and valid.
+#[tauri::command]
+fn list_avatars() -> Result<Vec<avatar::AvatarInfo>, String> {
+    Ok(avatar::list(&avatars_dir()?))
+}
+
+/// An avatar's sheet as a data URL, for the preview and the pet.
+#[tauri::command]
+fn avatar_sheet(id: String) -> Result<String, String> {
+    avatar::data_url(&avatars_dir()?, &id)
+}
+
+/// Asks the user for a sheet file, checks it, and copies it in. None if the user cancelled.
+#[tauri::command]
+async fn import_avatar(app: tauri::AppHandle) -> Result<Option<avatar::AvatarInfo>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog()
+        .file()
+        .set_title("Choose an animation sheet (8 columns x 9 rows)")
+        .add_filter("Sprite sheet", &["png", "webp"])
+        .pick_file(move |picked| {
+            let _ = tx.send(picked);
+        });
+    let Ok(Some(file)) = rx.recv() else { return Ok(None) };
+    let path = file.into_path().map_err(|e| e.to_string())?;
+    avatar::import(&avatars_dir()?, &path, "").map(Some)
+}
+
 /// The latest views, so a pet window that opens late shows the right state at once.
 #[tauri::command]
 fn current_views(pets: tauri::State<'_, windows::Pets>) -> Vec<bridge::PetView> {
@@ -71,12 +111,16 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .invoke_handler(tauri::generate_handler![
             greet,
             dev_send_state,
             current_views,
             get_settings,
-            save_settings
+            save_settings,
+            list_avatars,
+            avatar_sheet,
+            import_avatar
         ])
         .setup(|app| {
             use tauri::{Emitter, Manager};

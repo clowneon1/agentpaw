@@ -56,6 +56,8 @@ Status: done. Settings file, validation, get/save commands, and every timing (br
 - Tests: load defaults, reject bad values, keep unknown keys out, round-trip.
 
 ### M2 — Avatar and pose editor
+Status: data side done. Avatar import (file picker, PNG/WebP header check, 8x9 grid check, copy into the avatars folder), avatar list and sheet preview data, per-state poses validated and applied to the pet. The settings window and the preview grid come in M3. Rust 64 tests, Node 52 tests pass.
+
 - Avatar folder: `pet.json` plus a sheet image. Sheet must be 8 columns × 9 rows (frame size
   taken from the image size, must divide evenly).
 - Bundled cat is the default avatar and cannot be deleted.
