@@ -98,16 +98,12 @@ Status: Rust side done (settings file, validation, get/save commands, bridge tim
 7. Close the settings window. Settings are saved.
 8. Quit from the tray. No process remains on port 47821.
 
-## Open decisions (need your answer before M2 and M3)
-1. **Avatar import:** file picker (needs `tauri-plugin-dialog`, a new dependency) or a
-   paste-the-path field. Recommendation: file picker.
-2. **Hook install in-app:** write the settings file from Rust directly (no Node needed on the
-   user's machine), or keep calling the Node script. Recommendation: Rust, so installs work on
-   machines without Node.
-3. **Project window cap:** keep 8 by default, or make it unlimited? Recommendation: 8,
-   configurable.
-4. **Tracking storage:** plain JSON per project, or SQLite? Recommendation: JSON until volumes
-   need more.
+## Decisions (answered)
+
+1. **Avatar import:** file picker (`tauri-plugin-dialog`).
+2. **Hook install:** written from Rust, so Node is not needed on the user's machine.
+3. **Project window cap:** 8 by default, configurable in settings.
+4. **Tracking storage:** plain JSON per project.
 
 ## Not in v1
 - Store, sharing or publishing of avatars. Only local avatars for now.
