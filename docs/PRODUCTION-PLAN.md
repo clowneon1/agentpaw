@@ -48,7 +48,7 @@ Each milestone ships with tests, passes `cargo test`, `npm test` for the Node su
 `npm run build`, and is pushed to `develop`.
 
 ### M1 — Settings foundation
-Status: Rust side done (settings file, validation, get/save commands, bridge timings applied without restart; 42 Rust tests pass). Frontend timings still come from `config.ts`; wiring them to settings is next.
+Status: done. Settings file, validation, get/save commands, and every timing (bridge and UI) read from settings, applied without restart. Rust 44 tests, Node 51 tests pass.
 
 - `settings.json` in `%APPDATA%\agentpaw`, with defaults, validation, and safe fallback.
 - Timings read from settings in Rust (idle sleep, state timeouts) and the frontend.

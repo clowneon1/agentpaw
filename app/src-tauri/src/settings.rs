@@ -46,11 +46,51 @@ impl Timings {
     }
 }
 
+/// Interaction and attention settings used by the pet window (see `app/src/config.ts`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct UiTimings {
+    /// Idle and untouched for this long: one subtle hop (the nudge).
+    pub nudge_after_secs: u64,
+    /// Minimum time between two nudges.
+    pub nudge_cooldown_secs: u64,
+    /// This many clicks inside the window count as rapid; rapid clicks get no reaction.
+    pub rapid_click_count: u32,
+    pub rapid_click_window_secs: u64,
+    /// A click on an idle pet makes one small hop.
+    pub click_hop_when_idle: bool,
+    /// Wait cues slow down after no click for `slow_repeat_after_secs`.
+    pub slow_repeat_enabled: bool,
+    pub slow_repeat_after_secs: u64,
+    pub slow_repeat_secs: u64,
+    /// After this many errors inside the window, the pet stays calm.
+    pub calm_error_count: u32,
+    pub calm_error_window_secs: u64,
+}
+
+impl Default for UiTimings {
+    fn default() -> Self {
+        UiTimings {
+            nudge_after_secs: 60,
+            nudge_cooldown_secs: 300,
+            rapid_click_count: 4,
+            rapid_click_window_secs: 3,
+            click_hop_when_idle: true,
+            slow_repeat_enabled: true,
+            slow_repeat_after_secs: 600,
+            slow_repeat_secs: 300,
+            calm_error_count: 3,
+            calm_error_window_secs: 300,
+        }
+    }
+}
+
 /// Everything the user can change. Unknown keys in the file are ignored.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
     pub timings: Timings,
+    pub ui: UiTimings,
 }
 
 /// Limits for each value. Outside these, a save is refused with the reason.
@@ -62,6 +102,16 @@ pub fn validate(settings: &Settings) -> Result<(), String> {
     if t.short_state_secs >= t.stuck_state_secs {
         return Err("shortStateSecs must be less than stuckStateSecs".into());
     }
+
+    let u = &settings.ui;
+    check("nudgeAfterSecs", u.nudge_after_secs, 5, 86_400)?;
+    check("nudgeCooldownSecs", u.nudge_cooldown_secs, 10, 86_400)?;
+    check("rapidClickCount", u64::from(u.rapid_click_count), 2, 20)?;
+    check("rapidClickWindowSecs", u.rapid_click_window_secs, 1, 60)?;
+    check("slowRepeatAfterSecs", u.slow_repeat_after_secs, 60, 86_400)?;
+    check("slowRepeatSecs", u.slow_repeat_secs, 30, 86_400)?;
+    check("calmErrorCount", u64::from(u.calm_error_count), 2, 20)?;
+    check("calmErrorWindowSecs", u.calm_error_window_secs, 10, 86_400)?;
     Ok(())
 }
 
@@ -164,6 +214,22 @@ mod tests {
         s.timings.stuck_state_secs = 99_999;
         assert!(save(&path, &s).is_err());
         assert!(!path.exists());
+    }
+
+    #[test]
+    fn ui_timings_out_of_range_are_refused() {
+        let mut s = Settings::default();
+        s.ui.rapid_click_count = 1;
+        assert!(validate(&s).unwrap_err().contains("rapidClickCount must be between 2 and 20"));
+    }
+
+    #[test]
+    fn ui_defaults_match_the_frontend_defaults() {
+        let u = UiTimings::default();
+        assert_eq!((u.nudge_after_secs, u.nudge_cooldown_secs), (60, 300));
+        assert_eq!((u.rapid_click_count, u.rapid_click_window_secs), (4, 3));
+        assert_eq!((u.slow_repeat_after_secs, u.slow_repeat_secs), (600, 300));
+        assert_eq!((u.calm_error_count, u.calm_error_window_secs), (3, 300));
     }
 
     #[test]

@@ -15,7 +15,7 @@ import {
   repeatIntervalMs,
   shouldNudge,
 } from "./attention";
-import { ATTENTION_REPEAT, CALM_ERRORS, INTERACTION, NUDGE } from "./config";
+import { ATTENTION_REPEAT, CALM_ERRORS, INTERACTION, NUDGE, applyUiTimings, type UiTimings } from "./config";
 import { buildMenu, devStateFor, type MenuItem } from "./menu";
 
 const DEV_SHOWN_KEY = "agentpaw.devActionsShown";
@@ -152,8 +152,16 @@ function App() {
     const unlisten = listen<PetView[]>("pet-projects", (event) => show(event.payload));
     // A window that opens after an event may have missed it, so ask for the latest views.
     invoke<PetView[]>("current_views").then(show).catch(() => {});
+    // Timings from the settings file, now and whenever they are saved.
+    invoke<{ ui: UiTimings }>("get_settings")
+      .then((s) => applyUiTimings(s.ui))
+      .catch(() => {});
+    const unlistenSettings = listen<{ ui: UiTimings }>("settings-changed", (e) =>
+      applyUiTimings(e.payload.ui),
+    );
     return () => {
       unlisten.then((stop) => stop()).catch(() => {});
+      unlistenSettings.then((stop) => stop()).catch(() => {});
     };
   }, []);
 

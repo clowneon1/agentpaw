@@ -27,13 +27,17 @@ fn get_settings(file: tauri::State<'_, SettingsFile>) -> settings::Settings {
 /// Checks, saves and applies new settings. Returns what was saved, or the reason it was refused.
 #[tauri::command]
 fn save_settings(
+    app: tauri::AppHandle,
     file: tauri::State<'_, SettingsFile>,
     pet: tauri::State<'_, Arc<bridge::Pet>>,
     settings: settings::Settings,
 ) -> Result<settings::Settings, String> {
+    use tauri::Emitter;
     settings::save(&file.path, &settings)?;
     pet.set_timings(settings.timings.clone());
     *file.current.lock().unwrap() = settings.clone();
+    // Every window applies the new values, not only the one that saved them.
+    let _ = app.emit("settings-changed", &settings);
     Ok(settings)
 }
 

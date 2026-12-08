@@ -28,3 +28,32 @@ export const CALM_ERRORS = {
   count: 3,
   windowMs: 300_000, // 5 min
 };
+
+// The settings file (see app/src-tauri/src/settings.rs) can change the values above.
+// Times there are in seconds; here they are milliseconds.
+export interface UiTimings {
+  nudgeAfterSecs: number;
+  nudgeCooldownSecs: number;
+  rapidClickCount: number;
+  rapidClickWindowSecs: number;
+  clickHopWhenIdle: boolean;
+  slowRepeatEnabled: boolean;
+  slowRepeatAfterSecs: number;
+  slowRepeatSecs: number;
+  calmErrorCount: number;
+  calmErrorWindowSecs: number;
+}
+
+/** Copies the settings into the live objects. Readers see the change on their next check. */
+export function applyUiTimings(u: UiTimings): void {
+  NUDGE.afterIdleMs = u.nudgeAfterSecs * 1000;
+  NUDGE.cooldownMs = u.nudgeCooldownSecs * 1000;
+  INTERACTION.rapidClickCount = u.rapidClickCount;
+  INTERACTION.rapidClickWindowMs = u.rapidClickWindowSecs * 1000;
+  INTERACTION.clickHopWhenIdle = u.clickHopWhenIdle;
+  ATTENTION_REPEAT.slowingEnabled = u.slowRepeatEnabled;
+  ATTENTION_REPEAT.slowAfterMs = u.slowRepeatAfterSecs * 1000;
+  ATTENTION_REPEAT.slowIntervalMs = u.slowRepeatSecs * 1000;
+  CALM_ERRORS.count = u.calmErrorCount;
+  CALM_ERRORS.windowMs = u.calmErrorWindowSecs * 1000;
+}
