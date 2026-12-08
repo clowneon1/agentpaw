@@ -35,8 +35,9 @@ Read this first when starting a new session in this folder.
   - Wait cue repeat slows after 10 min. All of these are set in `app/src/config.ts`.
   - Cloud-shaped bubble, and a "zzz" bubble in sleep.
   - Right-click menu with test actions (dev builds only). Each test sends a real event through the bridge. Show/hide is saved in localStorage.
-- **Verified live:** the cat renders on a transparent background. Drag works. The bridge answers health and auth checks. An idle session went to sleep after 15 s. Test events move the cat between states.
-- **Not verified on screen:** the menu's window resize, the cloud bubble, the nudge hop, the 2-minute sleep, the click-to-acknowledge after the latest fix, and the new click hop, calm mode and slower repeat.
+- **Verified live:** the cat renders on a transparent background. Drag works. The bridge answers health and auth checks. An idle session went to sleep after 15 s. Test events move the cat between states. Hook JSON run through `petbridge.js` moves a session through think, work, wait and success, and `SessionEnd` removes it.
+- **Click:** a click on any busy state (work, think, wait, error, success) shows the summary and the neutral pose. The summary is `project` then the status (for example "desktop-pet" / "running Bash").
+- **Not verified on screen:** the menu's window resize, the cloud bubble, the nudge hop, the 2-minute sleep, the click calm-down and summary, the new click hop, calm mode and slower repeat, and how the wrapped bubble looks.
 
 ## Config values (test values active)
 
@@ -73,7 +74,7 @@ Stop the dev app if the port is busy: `Get-NetTCPConnection -LocalPort 1420`.
 1. **Check on screen:** the right-click menu resize (the window is non-resizable, so this may need a different approach), the cloud bubble, the idle nudge, and the 2-minute sleep.
 2. **Commit and push** `develop` when ready. Nothing is pushed yet.
 3. **Remove or keep the probe hooks** in this repo's `.claude/settings.json`. They are local and not committed.
-4. **Install the petbridge hooks** into `~/.claude/settings.json`. Not installed yet, so the pet shows fixed labels. Run `node adapters/claude-code/install-hooks.js` for a dry run, then add `--apply` after consent (it backs the file up first). `--remove --apply` undoes it. The Settings window (`docs/SETTINGS-UI.md`) will do the same later.
+4. **Install the petbridge hooks globally** into `~/.claude/settings.json`. Only this project's `.claude/settings.json` has them (installed). Run `node adapters/claude-code/install-hooks.js` for a dry run, then add `--apply` after consent (it backs the file up first). `--remove --apply` undoes it. The Settings window (`docs/SETTINGS-UI.md`) will do the same later.
 5. **Reminders** (stand-up, water, touch grass): design in `docs/ATTENTION.md`. Intervals stay configurable. Decide defaults later.
 6. **Summary counts** from the bridge (for example "3 tools ran"). Needs the bridge to count tool events per session. Fixed labels for now.
 7. **Sprite row mapping:** confirm the expression choices on a larger view, and decide whether this sheet stays as the dev pet.
