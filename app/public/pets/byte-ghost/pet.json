@@ -1,0 +1,7 @@
+{
+  "id": "byte-ghost",
+  "displayName": "Byte Ghost",
+  "spritesheetPath": "byte-ghost.png",
+  "frameWidth": 192,
+  "frameHeight": 208
+}

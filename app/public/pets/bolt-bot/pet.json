@@ -1,0 +1,7 @@
+{
+  "id": "bolt-bot",
+  "displayName": "Bolt Bot",
+  "spritesheetPath": "bolt-bot.png",
+  "frameWidth": 192,
+  "frameHeight": 208
+}

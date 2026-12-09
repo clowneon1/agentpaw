@@ -1,0 +1,7 @@
+{
+  "id": "pixel-slime",
+  "displayName": "Pixel Slime",
+  "spritesheetPath": "pixel-slime.png",
+  "frameWidth": 192,
+  "frameHeight": 208
+}
