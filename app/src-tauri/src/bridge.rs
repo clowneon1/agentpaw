@@ -731,7 +731,7 @@ mod tests {
         let t0 = Instant::now();
         pet.apply("s", "session.start", None, t0);
         let after = t0 + Duration::from_secs(100);
-        // Default idle sleep is 600 s, so 100 s of no events is still idle.
+        // Default idle sleep is 180 s, so 100 s of no events is still idle.
         assert_eq!(pet.snapshot(after).0, PetState::Idle);
         let mut quick = pet.timings();
         quick.idle_sleep_secs = 90;

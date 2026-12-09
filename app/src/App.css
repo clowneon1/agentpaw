@@ -26,6 +26,17 @@ body,
   cursor: grabbing;
 }
 
+/* Faded away after sleeping: see-through, and the app lets clicks pass the window. Coming
+   back reverses it. */
+.pet-window > * {
+  transition: opacity 0.8s ease, transform 0.8s ease;
+}
+.pet-away > * {
+  opacity: 0;
+  transform: scale(0.85);
+  pointer-events: none;
+}
+
 /* 144 x 156 sprite centred in the 256 x 256 window. */
 .pet-cat {
   position: absolute;
@@ -155,6 +166,9 @@ body,
 /* Windows "Animation effects" off: no hops, pulsing or blinking dot. The sprite still plays
    its pose, and alert bubbles keep their colour, so nothing is lost. */
 @media (prefers-reduced-motion: reduce) {
+  .pet-window > * {
+    transition: none;
+  }
   .pet-hop,
   .pet-bubble-alert,
   .pet-bubble .pet-bubble-dot {

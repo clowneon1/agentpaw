@@ -1,6 +1,10 @@
 //! No pet shows until the user hatches one with `agentpaw hatch` in a project folder. Each
 //! project has at most one pet, which shows that project's sessions. Releasing it closes it.
 //!
+//! A pet asleep for the hide time fades away: its window turns see-through and lets clicks
+//! pass (it is not hidden, so showing it again never takes the focus). It comes back when its
+//! project is active again, or from the tray's "Show sleeping pets".
+//!
 //! Windows are opened on the main thread, at most one per project, and no more than the
 //! `max_pet_windows` setting in total. Each pet remembers where it was left.
 
@@ -14,6 +18,7 @@ use crate::bridge::{PetState, PetView};
 use crate::placement::{self, Area, Spot, Store};
 
 pub const SETTINGS_LABEL: &str = "settings";
+pub const TRAY_ID: &str = "main";
 const PET_SIZE: f64 = 256.0;
 const CELL: f64 = 272.0; // pet size plus a gap
 const COLUMNS: usize = 4;
@@ -24,6 +29,8 @@ const OFF_SCREEN: i32 = -30_000;
 /// before folding), and the saved placements and hatched projects.
 pub struct Pets {
     opened: Mutex<HashSet<String>>,
+    /// Pets that have faded away: their windows let clicks pass through.
+    away: Mutex<HashSet<String>>,
     last: Mutex<Vec<PetView>>,
     store: Mutex<Store>,
     path: PathBuf,
@@ -35,6 +42,7 @@ impl Pets {
     pub fn new(path: PathBuf) -> Self {
         Pets {
             opened: Mutex::new(HashSet::new()),
+            away: Mutex::new(HashSet::new()),
             last: Mutex::new(Vec::new()),
             store: Mutex::new(placement::load(&path)),
             path,
@@ -148,14 +156,59 @@ pub fn clean_name(raw: &str) -> Option<String> {
     (!name.is_empty()).then_some(name)
 }
 
-/// Sends the folded views to every window and opens pets that are due. Main thread only.
+/// Sends the folded views to every window, opens pets that are due, brings back a faded pet
+/// whose project is active again, and updates the tray tooltip. Main thread only.
 pub fn publish(app: &AppHandle) {
     use tauri::Emitter;
-    let shown = app.state::<Pets>().shown();
+    let pets = app.state::<Pets>();
+    let shown = pets.shown();
     let _ = app.emit("pet-projects", &shown);
     for view in &shown {
         ensure_open(app, &view.project);
+        if view.state != PetState::Sleep && pets.away.lock().unwrap().remove(&view.project) {
+            pass_clicks(app, &view.project, false);
+        }
     }
+    if let Some(tray) = app.tray_by_id(TRAY_ID) {
+        let raw = pets.last.lock().unwrap().clone();
+        let _ = tray.set_tooltip(Some(tray_summary(&raw, sleeping(&shown))));
+    }
+}
+
+/// How many pets are asleep (or about to fade, or faded).
+pub fn sleeping(shown: &[PetView]) -> usize {
+    shown.iter().filter(|v| v.state == PetState::Sleep).count()
+}
+
+fn pass_clicks(app: &AppHandle, project: &str, pass: bool) {
+    if let Some(window) = app.get_webview_window(&label_for(project)) {
+        let _ = window.set_ignore_cursor_events(pass);
+    }
+}
+
+/// A pet window faded away (`away`) or came back. Main thread only.
+pub fn set_away(app: &AppHandle, project: &str, away: bool) {
+    let pets = app.state::<Pets>();
+    {
+        let mut set = pets.away.lock().unwrap();
+        if away {
+            set.insert(project.to_string());
+        } else {
+            set.remove(project);
+        }
+    }
+    pass_clicks(app, project, away);
+}
+
+/// Tray "Show sleeping pets": every faded pet comes back and starts its hide time again.
+/// Main thread only.
+pub fn wake_all(app: &AppHandle) {
+    use tauri::Emitter;
+    let faded: Vec<String> = app.state::<Pets>().away.lock().unwrap().drain().collect();
+    for project in faded {
+        pass_clicks(app, &project, false);
+    }
+    let _ = app.emit("pets-wake", ());
 }
 
 /// Opens a project's pet unless it is open already or the cap is reached. Main thread only.
@@ -206,6 +259,7 @@ fn open(app: &AppHandle, project: &str, slot: usize) {
         WindowEvent::Destroyed => {
             let pets = handle.state::<Pets>();
             pets.opened.lock().unwrap().remove(&owner);
+            pets.away.lock().unwrap().remove(&owner);
             pets.save_now();
         }
         _ => {}
@@ -339,8 +393,9 @@ pub fn release(app: &AppHandle, project: &str) {
     publish(app);
 }
 
-/// Tray tooltip: what needs you first, then what is busy. "agentpaw: all quiet" otherwise.
-pub fn tray_summary(views: &[PetView]) -> String {
+/// Tray tooltip: what needs you first, then what is busy, then how many pets are asleep.
+/// "agentpaw: all quiet" otherwise.
+pub fn tray_summary(views: &[PetView], sleeping: usize) -> String {
     let count = |states: &[PetState]| views.iter().filter(|v| states.contains(&v.state)).count();
     let parts: Vec<String> = [
         (count(&[PetState::Wait]), "waiting for you"),
@@ -350,6 +405,7 @@ pub fn tray_summary(views: &[PetView]) -> String {
     .iter()
     .filter(|(n, _)| *n > 0)
     .map(|(n, what)| format!("{n} {what}"))
+    .chain((sleeping > 0).then(|| format!("{sleeping} {} yawning or sleeping", if sleeping == 1 { "pet" } else { "pets" })))
     .collect();
     if parts.is_empty() {
         "agentpaw: all quiet".to_string()
@@ -395,10 +451,18 @@ mod tests {
 
     #[test]
     fn tray_summary_puts_what_needs_you_first() {
-        assert_eq!(tray_summary(&[]), "agentpaw: all quiet");
-        assert_eq!(tray_summary(&[view(PetState::Idle), view(PetState::Sleep)]), "agentpaw: all quiet");
+        assert_eq!(tray_summary(&[], 0), "agentpaw: all quiet");
+        assert_eq!(tray_summary(&[view(PetState::Idle), view(PetState::Sleep)], 0), "agentpaw: all quiet");
         let views = [view(PetState::Work), view(PetState::Think), view(PetState::Wait), view(PetState::Error)];
-        assert_eq!(tray_summary(&views), "agentpaw: 1 waiting for you, 1 with an error, 2 working");
+        assert_eq!(tray_summary(&views, 0), "agentpaw: 1 waiting for you, 1 with an error, 2 working");
+        assert_eq!(tray_summary(&[], 1), "agentpaw: 1 pet yawning or sleeping");
+        assert_eq!(tray_summary(&views[..1], 2), "agentpaw: 1 working, 2 pets yawning or sleeping");
+    }
+
+    #[test]
+    fn sleeping_counts_pets_asleep() {
+        let shown = [pv("a", PetState::Sleep), pv("b", PetState::Work), pv("c", PetState::Sleep)];
+        assert_eq!(sleeping(&shown), 2);
     }
 
     fn pv(project: &str, state: PetState) -> PetView {

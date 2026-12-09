@@ -51,6 +51,7 @@ const TIMING_FIELDS: { key: LimitKey; label: string }[] = [
   { key: "idleSleepSecs", label: "Sleep after this many seconds with no activity" },
   { key: "shortStateSecs", label: "Task finished or error goes back to idle after" },
   { key: "stuckStateSecs", label: "Working or thinking goes back to idle after" },
+  { key: "hideAfterSecs", label: "A sleeping pet fades away after (seconds, 0 = never)" },
 ];
 
 const UI_FIELDS: { key: LimitKey; label: string }[] = [

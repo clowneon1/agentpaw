@@ -9,6 +9,7 @@ export interface TimingsSettings {
   idleSleepSecs: number;
   shortStateSecs: number;
   stuckStateSecs: number;
+  hideAfterSecs: number; // a sleeping pet fades away after this long; 0 never
 }
 
 export interface SettingsFull {
@@ -20,10 +21,10 @@ export interface SettingsFull {
 }
 
 export const DEFAULT_SETTINGS: SettingsFull = {
-  timings: { idleSleepSecs: 600, shortStateSecs: 4, stuckStateSecs: 30 },
+  timings: { idleSleepSecs: 180, shortStateSecs: 4, stuckStateSecs: 30, hideAfterSecs: 300 },
   ui: {
-    nudgeAfterSecs: 900,
-    nudgeCooldownSecs: 1800,
+    nudgeAfterSecs: 120,
+    nudgeCooldownSecs: 600,
     rapidClickCount: 4,
     rapidClickWindowSecs: 3,
     clickHopWhenIdle: true,
@@ -43,6 +44,7 @@ export const LIMITS = {
   idleSleepSecs: [10, 86_400],
   shortStateSecs: [1, 60],
   stuckStateSecs: [5, 3_600],
+  hideAfterSecs: [0, 86_400],
   nudgeAfterSecs: [5, 86_400],
   nudgeCooldownSecs: [10, 86_400],
   rapidClickCount: [2, 20],

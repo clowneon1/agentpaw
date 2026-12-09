@@ -1,7 +1,7 @@
 // Run: node --test app/tests/attention.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { ATTENTION_MESSAGES, pickMessage, cueFor, needsAttention, shouldNudge, repeatIntervalMs, isRapidClicks, isRepeatedErrors } from "../src/attention.ts";
+import { ATTENTION_MESSAGES, pickMessage, cueFor, needsAttention, shouldNudge, nudgeAfterMs, fadeAfterMs, repeatIntervalMs, isRapidClicks, isRepeatedErrors } from "../src/attention.ts";
 
 test("message list has 10 to 20 distinct short messages", () => {
   assert.ok(ATTENTION_MESSAGES.length >= 10 && ATTENTION_MESSAGES.length <= 20);
@@ -85,4 +85,17 @@ test("repeated errors: N errors inside the window", () => {
   assert.equal(isRepeatedErrors([100_000, 200_000], now, 3, 300_000), false);
   assert.equal(isRepeatedErrors([150_000, 200_000, 300_000], now, 3, 300_000), true);
   assert.equal(isRepeatedErrors([10_000, 20_000, 30_000], now, 3, 300_000), false);
+});
+
+test("the nudge always comes before the pet falls asleep", () => {
+  assert.equal(nudgeAfterMs(120_000, 180_000), 120_000);
+  assert.equal(nudgeAfterMs(900_000, 600_000), 400_000, "an old 15 min nudge moves before a 10 min sleep");
+  assert.equal(nudgeAfterMs(30_000, 600_000), 30_000);
+});
+
+test("only a sleeping pet fades, after the hide time, and never while saying something", () => {
+  assert.equal(fadeAfterMs("sleep", 300_000, false), 300_000);
+  assert.equal(fadeAfterMs("sleep", 0, false), null, "0 never hides");
+  assert.equal(fadeAfterMs("sleep", 300_000, true), null);
+  for (const s of ["idle", "think", "work", "wait", "success", "error"]) assert.equal(fadeAfterMs(s, 300_000, false), null, s);
 });

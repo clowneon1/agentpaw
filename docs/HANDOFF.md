@@ -29,7 +29,8 @@ Read this first when starting a new session in this folder.
 - **Pet UI** (`app/src/App.tsx`):
   - Sprite animation for each state, using rows chosen by looking at the faces on the sheet (`app/src/petStates.ts`).
   - Attention cue (`app/src/attention.ts`): hops and a random message from a list of 16 when action is required. Repeats every 60 s until clicked. A click shows the summary and the neutral pose.
-  - Idle nudge: one hop after 15 min untouched while idle. Cooldown 30 min.
+  - Idle nudge: one hop after 2 min untouched while idle, always before sleep. Cooldown 10 min.
+  - A pet asleep for 5 min fades away (see-through, clicks pass) until its project is active again; tray "Show sleeping pets" brings every faded pet back. See docs/PET-LIFE-PLAN.md.
   - Click on the idle cat: one hop. Rapid clicks (4 in 3 s) get no extra reaction.
   - Calm mode: after 3 errors in 5 min, the error cue stops hopping and repeating; the message stays.
   - Wait cue repeat slows after 10 min. Defaults in `app/src/config.ts`; the Timings tab overrides them.
@@ -46,7 +47,7 @@ Read this first when starting a new session in this folder.
 
 ## Config values (production defaults)
 
-- Idle sleep 10 min (`IDLE_SLEEP_SECS` in `app/src-tauri/src/config.rs`). Nudge after 15 min idle, cooldown 30 min (`app/src/config.ts`). All can be changed in the Timings tab; saved values win.
+- Idle sleep 3 min (`IDLE_SLEEP_SECS` in `app/src-tauri/src/config.rs`), fade away after 5 min asleep (`hideAfterSecs`, 0 never). Nudge after 2 min idle, cooldown 10 min (`app/src/config.ts`). All can be changed in the Timings tab; saved values win.
 
 ## Commands
 

@@ -24,6 +24,9 @@ pub struct Timings {
     pub short_state_secs: u64,
     /// Work and think fall back to idle after this long with no new event.
     pub stuck_state_secs: u64,
+    /// A pet asleep this long fades away until its project is active again. 0 never hides it.
+    /// Used by the pet windows, not the bridge.
+    pub hide_after_secs: u64,
 }
 
 impl Default for Timings {
@@ -32,6 +35,7 @@ impl Default for Timings {
             idle_sleep_secs: config::IDLE_SLEEP_SECS,
             short_state_secs: 4,
             stuck_state_secs: 30,
+            hide_after_secs: 300,
         }
     }
 }
@@ -52,7 +56,8 @@ impl Timings {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct UiTimings {
-    /// Idle and untouched for this long: one subtle hop (the nudge).
+    /// Idle and untouched for this long: one subtle hop (the nudge). The pet window brings it
+    /// forward when the pet would fall asleep first, so a nudge always comes before sleep.
     pub nudge_after_secs: u64,
     /// Minimum time between two nudges.
     pub nudge_cooldown_secs: u64,
@@ -73,8 +78,8 @@ pub struct UiTimings {
 impl Default for UiTimings {
     fn default() -> Self {
         UiTimings {
-            nudge_after_secs: 900,
-            nudge_cooldown_secs: 1800,
+            nudge_after_secs: 120,
+            nudge_cooldown_secs: 600,
             rapid_click_count: 4,
             rapid_click_window_secs: 3,
             click_hop_when_idle: true,
@@ -170,6 +175,7 @@ fn validate_timings(settings: &Settings) -> Result<(), String> {
     check("idleSleepSecs", t.idle_sleep_secs, 10, 86_400)?;
     check("shortStateSecs", t.short_state_secs, 1, 60)?;
     check("stuckStateSecs", t.stuck_state_secs, 5, 3_600)?;
+    check("hideAfterSecs", t.hide_after_secs, 0, 86_400)?;
     if t.short_state_secs >= t.stuck_state_secs {
         return Err("shortStateSecs must be less than stuckStateSecs".into());
     }
@@ -272,6 +278,27 @@ mod tests {
     }
 
     #[test]
+    fn pets_sleep_after_3_minutes_and_hide_after_5_more() {
+        let t = Timings::default();
+        assert_eq!((t.idle_sleep_secs, t.hide_after_secs), (180, 300));
+        assert!(UiTimings::default().nudge_after_secs < t.idle_sleep_secs, "the nudge comes before sleep");
+        let mut s = Settings::default();
+        s.timings.hide_after_secs = 0;
+        assert_eq!(validate(&s), Ok(()), "0 never hides");
+        s.timings.hide_after_secs = 86_401;
+        assert!(validate(&s).unwrap_err().contains("hideAfterSecs"));
+    }
+
+    #[test]
+    fn an_old_file_without_hide_after_gets_the_default() {
+        let path = temp("old-timings");
+        fs::write(&path, r#"{"timings":{"idleSleepSecs":600,"shortStateSecs":4,"stuckStateSecs":30}}"#).unwrap();
+        let (s, warning) = load(&path);
+        assert_eq!(warning, None);
+        assert_eq!((s.timings.idle_sleep_secs, s.timings.hide_after_secs), (600, 300));
+    }
+
+    #[test]
     fn short_state_must_be_shorter_than_stuck_state() {
         let mut s = Settings::default();
         s.timings.short_state_secs = 40;
@@ -298,7 +325,7 @@ mod tests {
     #[test]
     fn ui_defaults_match_the_frontend_defaults() {
         let u = UiTimings::default();
-        assert_eq!((u.nudge_after_secs, u.nudge_cooldown_secs), (900, 1800));
+        assert_eq!((u.nudge_after_secs, u.nudge_cooldown_secs), (120, 600));
         assert_eq!((u.rapid_click_count, u.rapid_click_window_secs), (4, 3));
         assert_eq!((u.slow_repeat_after_secs, u.slow_repeat_secs), (600, 300));
         assert_eq!((u.calm_error_count, u.calm_error_window_secs), (3, 300));

@@ -3,8 +3,8 @@
 
 // Idle nudge: one subtle cue when the pet has been idle and untouched.
 export const NUDGE = {
-  afterIdleMs: 900_000, // 15 min
-  cooldownMs: 1_800_000, // 30 min between nudges
+  afterIdleMs: 120_000, // 2 min, before the pet falls asleep at 3 min
+  cooldownMs: 600_000, // 10 min between nudges
   checkEveryMs: 5_000,
 };
 

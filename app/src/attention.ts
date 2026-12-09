@@ -68,6 +68,22 @@ export function shouldNudge(
   return sinceNudgeMs === null || sinceNudgeMs >= cooldownMs;
 }
 
+/**
+ * When the nudge comes: the configured time, but never later than two thirds of the way to
+ * sleep, so an idle pet always nudges once before it falls asleep.
+ */
+export function nudgeAfterMs(configuredMs: number, idleSleepMs: number): number {
+  return Math.min(configuredMs, Math.round((idleSleepMs * 2) / 3));
+}
+
+/**
+ * How long until a sleeping pet fades away, or null if it should stay. Only sleep fades, and
+ * not while it is saying something. `hideAfterMs` 0 means never.
+ */
+export function fadeAfterMs(state: PetState, hideAfterMs: number, saying: boolean): number | null {
+  return state === "sleep" && hideAfterMs > 0 && !saying ? hideAfterMs : null;
+}
+
 /** Repeat interval for an attention cue. Slows down once the cue has gone unanswered long enough. */
 export function repeatIntervalMs(
   baseMs: number,

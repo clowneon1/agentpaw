@@ -31,6 +31,8 @@ import {
   pickMessage,
   repeatIntervalMs,
   shouldNudge,
+  nudgeAfterMs,
+  fadeAfterMs,
 } from "./attention";
 import { ATTENTION_REPEAT, CALM_ERRORS, INTERACTION, NUDGE, applyUiTimings, type UiTimings } from "./config";
 import { buildMenu, devStateFor, type MenuItem } from "./menu";
@@ -120,6 +122,7 @@ const PROJECT = projectOf((window as unknown as { __PET_PROJECT__?: unknown })._
 
 /** The parts of the settings the pet window uses. */
 interface SettingsView {
+  timings: { idleSleepSecs: number; hideAfterSecs: number };
   ui: UiTimings;
   poses: Partial<Record<PetState, Anim>>;
   avatar: string;
@@ -132,6 +135,10 @@ function App() {
   const [ownAvatar, setOwnAvatar] = useState<string | null>(null); // a hatched pet's own avatar
   const [settingsAvatar, setSettingsAvatar] = useState<string | null>(null); // the avatar setting
   const [saying, setSaying] = useState<string | null>(null); // a message from `agentpaw say`
+  const [away, setAway] = useState(false); // faded away after sleeping; clicks pass through
+  const [wakeKey, setWakeKey] = useState(0); // bumped by the tray's "Show sleeping pets"
+  const [idleSleepMs, setIdleSleepMs] = useState(180_000);
+  const [hideAfterMs, setHideAfterMs] = useState(300_000);
   const [sheet, setSheet] = useState<Sheet>(BUNDLED_SHEET);
   const [anims, setAnims] = useState<Record<PetState, Anim>>(ANIMS);
   const [acknowledged, setAcknowledged] = useState(false);
@@ -185,6 +192,8 @@ function App() {
     invoke<PetView[]>("current_views").then(show).catch(() => {});
     const applySettings = (s: SettingsView) => {
       applyUiTimings(s.ui);
+      setIdleSleepMs(s.timings.idleSleepSecs * 1000);
+      setHideAfterMs(s.timings.hideAfterSecs * 1000);
       setAnims(resolveAnims(s.poses));
       setSettingsAvatar(s.avatar);
     };
@@ -202,10 +211,16 @@ function App() {
       setCueKey((k) => k + 1);
       sayTimer = window.setTimeout(() => setSaying(null), SAY_MS);
     });
+    // Tray "Show sleeping pets": come back, and start the hide time again.
+    const unlistenWake = listen("pets-wake", () => {
+      setAway(false);
+      setWakeKey((k) => k + 1);
+    });
     return () => {
       unlisten.then((stop) => stop()).catch(() => {});
       unlistenSettings.then((stop) => stop()).catch(() => {});
       unlistenSay.then((stop) => stop()).catch(() => {});
+      unlistenWake.then((stop) => stop()).catch(() => {});
       window.clearTimeout(sayTimer);
     };
   }, []);
@@ -234,19 +249,41 @@ function App() {
     }
   }, [state]);
 
-  // Idle nudge: checked on an interval, while the pet is idle and untouched.
+  // A pet asleep for the hide time fades away; its window lets clicks pass through.
+  useEffect(() => {
+    const delay = away ? null : fadeAfterMs(state, hideAfterMs, saying !== null);
+    if (delay === null) return;
+    const timer = window.setTimeout(() => {
+      setAway(true);
+      invoke("set_pet_away", { project: PROJECT, away: true }).catch(() => {});
+    }, delay);
+    return () => window.clearTimeout(timer);
+  }, [state, hideAfterMs, saying, away, wakeKey]);
+
+  // Any activity in its project brings a faded pet back (the app also stops passing clicks).
+  useEffect(() => {
+    if (away && state !== "sleep") {
+      setAway(false);
+      invoke("set_pet_away", { project: PROJECT, away: false }).catch(() => {});
+    }
+  }, [away, state]);
+
+  // Idle nudge: checked on an interval, while the pet is idle and untouched. It always comes
+  // before the pet falls asleep.
   useEffect(() => {
     const id = window.setInterval(() => {
       const now = Date.now();
       const sinceNudge = lastNudge.current === null ? null : now - lastNudge.current;
-      if (shouldNudge(state, now - lastTouch.current, sinceNudge, NUDGE.afterIdleMs, NUDGE.cooldownMs)) {
+      const untouched = Math.min(now - lastTouch.current, now - stateSince.current);
+      const after = nudgeAfterMs(NUDGE.afterIdleMs, idleSleepMs);
+      if (shouldNudge(state, untouched, sinceNudge, after, NUDGE.cooldownMs)) {
         lastNudge.current = now;
         setNudged(true);
         setCueKey((k) => k + 1);
       }
     }, NUDGE.checkEveryMs);
     return () => window.clearInterval(id);
-  }, [state]);
+  }, [state, idleSleepMs]);
 
   const cue = cueFor(state);
   const attention = needsAttention(state, acknowledged);
@@ -319,7 +356,7 @@ function App() {
   };
 
   return (
-    <main className="pet-window" onContextMenu={openMenu}>
+    <main className={away && saying === null ? "pet-window pet-away" : "pet-window"} onContextMenu={openMenu}>
       {bubble && !menuOpen && (
         <div
           className={bubble.alert ? "pet-bubble pet-bubble-alert" : "pet-bubble"}

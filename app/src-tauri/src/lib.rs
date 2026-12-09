@@ -192,22 +192,27 @@ async fn set_autostart(enabled: bool) -> Result<bool, String> {
     Ok(autostart::is_enabled())
 }
 
+/// A pet faded away after sleeping (`away`), or came back: its window lets clicks pass while away.
+#[tauri::command]
+async fn set_pet_away(app: tauri::AppHandle, project: String, away: bool) -> Result<(), String> {
+    on_main(&app, move |app| windows::set_away(app, &project, away))
+}
+
 /// Opens the settings window. Used by the pet menu.
 #[tauri::command]
 async fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
     windows::open_settings(&app)
 }
 
-const TRAY_ID: &str = "main";
-
-/// Tray icon: Settings and Quit. Right-click the tray icon to open the menu.
+/// Tray icon: Show sleeping pets, Settings and Quit. Right-click the tray icon to open the menu.
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::TrayIconBuilder;
+    let wake = MenuItem::with_id(app, "wake", "Show sleeping pets", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit agentpaw", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&settings, &quit])?;
-    let mut tray = TrayIconBuilder::with_id(TRAY_ID)
+    let menu = Menu::with_items(app, &[&wake, &settings, &quit])?;
+    let mut tray = TrayIconBuilder::with_id(windows::TRAY_ID)
         .tooltip("agentpaw: all quiet")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -217,6 +222,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
                     let _ = windows::open_settings(&app);
                 });
             }
+            "wake" => windows::wake_all(app),
             "quit" => app.exit(0),
             _ => {}
         });
@@ -272,6 +278,7 @@ pub fn run() {
             release_pet,
             rename_pet,
             set_pet_avatar,
+            set_pet_away,
             list_pets,
             get_autostart,
             set_autostart,
@@ -308,12 +315,8 @@ pub fn run() {
             match bridge::start_default(move |views| {
                 handle.state::<windows::Pets>().remember(&views);
                 let main = handle.clone();
-                let _ = handle.run_on_main_thread(move || {
-                    if let Some(tray) = main.tray_by_id(TRAY_ID) {
-                        let _ = tray.set_tooltip(Some(windows::tray_summary(&views)));
-                    }
-                    windows::publish(&main);
-                });
+                // publish also sets the tray tooltip.
+                let _ = handle.run_on_main_thread(move || windows::publish(&main));
             }) {
                 Ok(pet) => {
                     // `agentpaw hatch` / `release` from a terminal arrive through the bridge.
