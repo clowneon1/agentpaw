@@ -303,9 +303,18 @@ function App() {
   return (
     <main className="pet-window" onContextMenu={openMenu}>
       {bubble && !menuOpen && (
-        <div className={bubble.alert ? "pet-bubble pet-bubble-alert" : "pet-bubble"} role="status">
-          {bubble.title && <span className="pet-bubble-title">{bubble.title}</span>}
-          {bubble.text}
+        <div
+          className={bubble.alert ? "pet-bubble pet-bubble-alert" : "pet-bubble"}
+          data-state={state}
+          role="status"
+        >
+          {bubble.title && (
+            <span className="pet-bubble-title">
+              <span className="pet-bubble-dot" aria-hidden="true" />
+              {bubble.title}
+            </span>
+          )}
+          <span className="pet-bubble-text">{bubble.text}</span>
           <span className="pet-bubble-tail" aria-hidden="true" />
         </div>
       )}

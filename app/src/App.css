@@ -33,75 +33,113 @@ body,
   top: 50px;
 }
 
-/* Cloud-shaped speech bubble over the cat. Never takes clicks, so dragging still works.
-   The body is a rounded box; two bumps (::before, ::after) make the cloud edge,
-   and a small trailing circle points down toward the cat. */
+/* Speech bubble over the pet: the pet's name with a status dot, then one or two lines of
+   what is happening. A rounded card with a pointed tail toward the pet. Never takes clicks,
+   so dragging still works. Colours follow the state (data-state). */
 .pet-bubble {
   --bubble-bg: #ffffff;
+  --bubble-edge: rgba(20, 25, 40, 0.12);
+  --bubble-accent: #8a90a0;
   position: absolute;
-  top: 16px;
+  top: 6px;
   left: 128px;
   transform: translateX(-50%);
+  box-sizing: border-box;
   width: max-content;
-  max-width: 200px;
-  padding: 7px 14px;
-  border-radius: 18px;
+  min-width: 72px;
+  max-width: 208px;
+  padding: 6px 11px 7px;
+  border: 1px solid var(--bubble-edge);
+  border-radius: 12px;
   background: var(--bubble-bg);
-  color: #2a2a2a;
-  font: 600 12px/1.3 system-ui, sans-serif;
-  text-align: center;
-  overflow-wrap: anywhere;
-  filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.25));
+  color: #1f2430;
+  font: 500 12px/1.3 "Segoe UI", system-ui, sans-serif;
+  text-align: left;
+  box-shadow: 0 4px 14px rgba(20, 25, 40, 0.18), 0 1px 2px rgba(20, 25, 40, 0.12);
   pointer-events: none;
 }
 
-.pet-bubble::before {
-  content: "";
-  position: absolute;
-  top: -10px;
-  left: 22px;
-  width: 22px;
-  height: 22px;
-  border-radius: 50%;
-  background: var(--bubble-bg);
-}
-
-.pet-bubble::after {
-  content: "";
-  position: absolute;
-  top: -14px;
-  right: 24px;
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  background: var(--bubble-bg);
-}
+.pet-bubble[data-state="work"] { --bubble-accent: #3b6ee6; }
+.pet-bubble[data-state="think"] { --bubble-accent: #7a5af5; }
+.pet-bubble[data-state="success"] { --bubble-accent: #2e9e5b; }
+.pet-bubble[data-state="wait"] { --bubble-accent: #d99a00; }
+.pet-bubble[data-state="error"] { --bubble-accent: #d64545; }
 
 .pet-bubble-title {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin-bottom: 1px;
+  color: var(--bubble-accent);
   font-size: 11px;
-  opacity: 0.6;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.pet-bubble-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--bubble-accent);
+}
+
+.pet-bubble[data-state="work"] .pet-bubble-dot,
+.pet-bubble[data-state="think"] .pet-bubble-dot {
+  animation: pet-dot 1.2s ease-in-out infinite;
+}
+
+@keyframes pet-dot {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.35; transform: scale(0.7); }
+}
+
+/* At most two lines; the first letter is a capital ("Editing App.tsx"). */
+.pet-bubble-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.pet-bubble-text::first-letter {
+  text-transform: uppercase;
 }
 
 .pet-bubble-tail {
   position: absolute;
-  bottom: -10px;
+  bottom: -5px;
   left: 50%;
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
   margin-left: -5px;
-  border-radius: 50%;
   background: var(--bubble-bg);
+  border-right: 1px solid var(--bubble-edge);
+  border-bottom: 1px solid var(--bubble-edge);
+  transform: rotate(45deg);
 }
 
 .pet-bubble-alert {
-  --bubble-bg: #ffe08a;
   animation: pet-pulse 1s ease-in-out infinite;
+}
+
+.pet-bubble-alert[data-state="wait"] {
+  --bubble-bg: #fff6dc;
+  --bubble-edge: rgba(217, 154, 0, 0.45);
+}
+
+.pet-bubble-alert[data-state="error"] {
+  --bubble-bg: #ffecec;
+  --bubble-edge: rgba(214, 69, 69, 0.45);
 }
 
 @keyframes pet-pulse {
   0%, 100% { transform: translateX(-50%) scale(1); }
-  50% { transform: translateX(-50%) scale(1.06); }
+  50% { transform: translateX(-50%) scale(1.05); }
 }
 
 /* Hop cue: a short lift and drop. Repeated per cue (see attention.ts). */
@@ -114,12 +152,13 @@ body,
   50% { transform: translateY(-6px); }
 }
 
-/* Windows "Animation effects" off: no hops or pulsing. The sprite still plays its pose, and
-   the alert bubble keeps its colour, so nothing is lost. */
+/* Windows "Animation effects" off: no hops, pulsing or blinking dot. The sprite still plays
+   its pose, and alert bubbles keep their colour, so nothing is lost. */
 @media (prefers-reduced-motion: reduce) {
   .pet-hop,
-  .pet-bubble-alert {
-    animation: none;
+  .pet-bubble-alert,
+  .pet-bubble .pet-bubble-dot {
+    animation: none !important;
   }
 }
 
