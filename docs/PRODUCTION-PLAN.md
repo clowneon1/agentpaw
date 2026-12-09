@@ -90,7 +90,7 @@ Status: built, not yet checked on screen. Each pet remembers its window position
 - Shown in the summary and in a small stats view. Counts only, no content.
 
 ### M7 — Release
-Status: partly built. Reduced motion follows the Windows setting (no hops or pulsing). Start with Windows is a toggle on the Pet tab (current user's Run key, no admin). Production defaults: sleep after 10 min, nudge after 15 min, at most every 30 min. Tray tooltip summarises what needs you. Still to do: release build check, installer and version, the smoke checklist run.
+Status: partly built. Reduced motion follows the Windows setting (no hops or pulsing). Start with Windows is a toggle on the Pet tab (current user's Run key, no admin). Production defaults: sleep after 10 min, nudge after 15 min, at most every 30 min. Tray tooltip summarises what needs you. Release build checked: `npm run tauri build -- --bundles nsis` builds with no warnings and makes `agentpaw_0.1.0_x64-setup.exe` (3.85 MiB); the release binary relays hook events. Version 0.1.0 shows on the About tab. Still to do: run the smoke checklist on the installed build, code signing, and a licence check for the bundled cat.
 
 - Reduced-motion setting from ANIMATION.md.
 - Release build checked on Windows. Autostart option. Installer and version number.
@@ -105,6 +105,13 @@ Status: partly built. Reduced motion follows the Windows setting (no hops or pul
 6. Swap the avatar for a valid 8×9 sheet. Invalid sheets are rejected with a reason.
 7. Close the settings window. Settings are saved.
 8. Quit from the tray. No process remains on port 47821.
+9. Install hooks from the Hooks tab (user scope). Preview lists seven events; a backup is shown. A new Claude Code session moves its pet. Uninstall Node first to prove it is not needed.
+10. Hide a project's pet, restart the app: it stays hidden. Show it from the tray or the Pet tab.
+11. Drag a pet, restart: it comes back to the same spot. Unplug its monitor: it moves back on screen within a few seconds.
+12. Hover the tray icon: the tooltip names what is waiting or working.
+13. Turn on Start with Windows, sign out and in: the pet starts. Turn it off: the Run entry is gone.
+14. Turn off Windows animation effects: no hops or pulsing bubble.
+15. About tab shows the version from the installer.
 
 ## Decisions (answered)
 

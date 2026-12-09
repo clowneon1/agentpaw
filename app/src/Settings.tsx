@@ -4,6 +4,7 @@
 
 import { useEffect, useState, type ChangeEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import "./Settings.css";
 import { STATES, type Anim, type PetState } from "./petStates";
 import { GRID_COLS, GRID_ROWS, type Sheet } from "./sheet";
@@ -593,9 +594,13 @@ function HooksTab({ onMessage }: { onMessage: (m: { ok: boolean; text: string })
 }
 
 function AboutTab() {
+  const [version, setVersion] = useState("");
+  useEffect(() => {
+    getVersion().then(setVersion).catch(() => {});
+  }, []);
   return (
     <div className="about-tab">
-      <h2>agentpaw</h2>
+      <h2>agentpaw{version ? ` ${version}` : ""}</h2>
       <p>
         The pet shows what Claude Code is doing in each project. Its seven states and the mapping from
         Claude Code hooks to those states are fixed in the app. You can change the avatar, the rows
