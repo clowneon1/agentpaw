@@ -122,6 +122,103 @@ poses, solid #00FF00 green background everywhere, no green on the character, no 
 symbols anywhere.
 ```
 
+## Page B rows
+
+| Row | Left (poses 1-8) | Right (poses 9-16) |
+|---|---|---|
+| 9 | reading | yawn and ear scratch |
+| 10 | searching | plays with a ball |
+| 11 | deep focus | daydreams |
+| 12 | gets to work | sneeze |
+| 13 | phew (relieved) | morning stretch with coffee |
+| 14 | worried | sleepy owl (late night) |
+| 15 | proud | talks |
+| 16 | big celebration | waves at a friend |
+| 17 | comforts you | love, heart hands |
+
+## Page B prompt
+
+Use the same chat as Page A if you can, and attach the same reference image.
+
+```
+Use the attached image as the exact character reference. Draw ONE sprite sheet of this
+exact character: [CHARACTER, same words as Page A]. Keep her face, fur, outfit, props,
+colours and proportions IDENTICAL in every pose, and identical to Page A.
+
+LAYOUT (strict):
+- Exactly 9 horizontal rows.
+- Exactly 16 poses in every row. 144 poses in total.
+- Each row has two halves: poses 1-8 on the left, poses 9-16 on the right. Leave a slightly
+  wider empty gap between pose 8 and pose 9 in every row.
+- Every pose is full body, the same size as on Page A, evenly spaced, never touching or
+  overlapping another pose, never cut off by the image edge.
+- Landscape image, 16:9.
+- BACKGROUND: solid flat chroma-key green (#00FF00), the exact same green everywhere, no
+  gradient, no texture, no shadow, no ground. Never use green anywhere on the character.
+- No grid lines, no borders, no frames, no labels, no text, no numbers, no watermark, no
+  extra characters.
+- No floating symbols: no hearts, no "Z" letters, no sparkles, no stars, no confetti, no
+  speech bubbles, no motion lines. Small tears or a sweat drop on the face are allowed.
+- Every pose is fully solid with a clean dark outline. No transparent, faded or ghosted
+  poses.
+- Consecutive poses in a half-row must differ visibly but gently, like real in-between
+  animation frames. Never draw two identical poses in a row.
+
+STYLE: [STYLE, same words as Page A].
+
+Each half-row is one animation of 8 poses that changes gradually from left to right.
+
+ROW 1
+  Left (1-8), reading loop: sitting, tiny round glasses on her nose, reading the laptop
+  screen closely, eyes moving left to right, one paw scrolling.
+  Right (9-16), yawn and ear scratch: a small yawn, then scratching behind one ear with a
+  back paw like a puppy, then a satisfied shake of the head.
+ROW 2
+  Left (1-8), searching loop: holding a big magnifying glass, peering through it, moving it
+  left and right, curious face.
+  Right (9-16), playing with a ball: a small pastel ball appears, she bats it with a paw,
+  chases it a little, then hugs it happily.
+ROW 3
+  Left (1-8), deep focus loop: a little sporty headband on, typing fast with a determined
+  face, tongue slightly out in concentration.
+  Right (9-16), daydreaming: sitting and swaying gently, eyes half closed, a dreamy smile,
+  head resting on one paw.
+ROW 4
+  Left (1-8), getting to work: opens the laptop lid, cracks her paws, wiggles in her seat,
+  then starts typing.
+  Right (9-16), sneeze: nose twitches, eyes squeeze, a tiny "achoo" sneeze with ears flying
+  up, then a surprised blink at herself.
+ROW 5
+  Left (1-8), phew: relieved, wipes her brow with a paw, a long happy sigh, shoulders drop,
+  small smile.
+  Right (9-16), morning stretch: holding a small cream mug, a big morning stretch with the
+  other arm up, a sip, a happy sleepy smile.
+ROW 6
+  Left (1-8), worried loop: fidgeting with her paws, glancing at the viewer and away, a
+  small worried frown, ears slightly back.
+  Right (9-16), sleepy owl: drooping eyes, head nodding, rubbing her eyes, trying to stay
+  awake at the laptop.
+ROW 7
+  Left (1-8), proud loop: chest puffed out, chin up, eyes closed in a proud smile, paws on
+  her hips.
+  Right (9-16), talking: looking at the viewer, mouth opening and closing as if chatting
+  happily, one paw gesturing.
+ROW 8
+  Left (1-8), big celebration: an excited happy dance, arms up, spinning, jumping, the
+  happiest face.
+  Right (9-16), waving at a friend: turns to her side, spots a friend, waves big and happy
+  with a wagging tail.
+ROW 9
+  Left (1-8), comforting you: offering a small cup of tea toward the viewer with both paws,
+  a gentle caring smile, then a soft hug pose with open arms.
+  Right (9-16), love: making a heart shape with her two paws in front of her chest, eyes
+  closed, blushing, a warm smile.
+
+Before finishing, check: 9 rows, 16 poses in every row, the same character as Page A in all
+144 poses, solid #00FF00 green background everywhere, no green on the character, no text or
+symbols anywhere.
+```
+
 ## Fix prompts (same chat)
 
 If a few half-rows come out wrong, ask the same chat to redo only those:
