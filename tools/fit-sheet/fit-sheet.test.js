@@ -1,7 +1,7 @@
 // Run: node --test tools/fit-sheet/fit-sheet.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { decodePng, encodePng, backgroundMask, components, poses, rowsOf, NEEDED } = require("./fit-sheet.js");
+const { decodePng, encodePng, backgroundMask, borderColour, isChroma, components, poses, rowsOf, layout, NEEDED } = require("./fit-sheet.js");
 
 /** A grey picture with outlined boxes ("poses"), each filled with lavender. */
 function picture(width, height, boxes, extra = () => {}) {
@@ -65,4 +65,56 @@ test("rows go top to bottom and left to right", () => {
 test("action rows 0-6 are filled to 8 frames; rows 7-8 are left alone", () => {
   assert.deepEqual(Object.keys(NEEDED).map(Number), [0, 1, 2, 3, 4, 5, 6]);
   assert.ok(Object.values(NEEDED).every((n) => n === 8));
+});
+
+test("a green page is keyed out everywhere, even between the legs, and edges lose the green tint", () => {
+  const img = picture(200, 200, [{ x0: 40, y0: 40, x1: 160, y1: 160 }], (set) => {
+    for (let y = 0; y < 200; y++) for (let x = 0; x < 200; x++) if (x < 40 || x > 160 || y < 40 || y > 160) set(x, y, [10, 230, 40]);
+    for (let y = 80; y < 120; y++) for (let x = 80; x < 120; x++) set(x, y, [20, 220, 50]); // green gap inside the pose
+    set(41, 100, [120, 200, 110]); // a green-tinted edge pixel (part of the outline)
+  });
+  assert.deepEqual(borderColour(img), [10, 230, 40]);
+  assert.ok(isChroma(borderColour(img)));
+  const bg = backgroundMask(img);
+  assert.equal(bg[5 * 200 + 5], 1, "page is background");
+  assert.equal(bg[100 * 200 + 100], 1, "the enclosed green gap goes too");
+  assert.equal(bg[60 * 200 + 60], 0, "lavender inside the pose stays");
+  const o = (100 * 200 + 41) * 4;
+  assert.equal(bg[100 * 200 + 41], 0);
+  assert.ok(img.rgba[o + 1] <= Math.max(img.rgba[o], img.rgba[o + 2]), "no green fringe on the edge");
+});
+
+test("a grey page is not treated as a chroma key", () => {
+  const img = picture(100, 100, [{ x0: 20, y0: 20, x1: 80, y1: 80 }]);
+  assert.equal(isChroma(borderColour(img)), false);
+});
+
+test("8 poses or fewer per row: 8 columns, action rows filled to 8", () => {
+  const p = (i) => ({ id: i, x0: i * 100, x1: i * 100 + 80, y0: 0, y1: 100 });
+  const rows = Array.from({ length: 9 }, () => [p(0), p(1), p(2)]);
+  const { cols, cells } = layout(rows, 1000);
+  assert.equal(cols, 8);
+  assert.equal(cells[0].length, 8);
+  assert.deepEqual(cells[0].map((q) => q.id), [0, 1, 2, 0, 1, 2, 0, 1]);
+  assert.equal(cells[8].length, 3, "free rows keep what they have");
+});
+
+test("16 poses in a row: 16 columns, each half filled by where its poses stand", () => {
+  const p = (i) => ({ id: i, x0: i * 100, x1: i * 100 + 80, y0: 0, y1: 100 });
+  const full = Array.from({ length: 16 }, (_, i) => p(i));
+  const missingRight = full.filter((q) => q.id !== 14); // a pale pose was not found
+  const onlyLeft = full.slice(0, 5);
+  const { cols, cells } = layout([full, missingRight, onlyLeft], 1600);
+  assert.equal(cols, 16);
+  assert.deepEqual(cells[0].map((q) => q.id), full.map((q) => q.id));
+  assert.deepEqual(cells[1].slice(0, 8).map((q) => q.id), [0, 1, 2, 3, 4, 5, 6, 7], "the left half is not shifted");
+  assert.deepEqual(cells[1].slice(8).map((q) => q.id), [8, 9, 10, 11, 12, 13, 15, 8], "the right half is filled from its start");
+  assert.deepEqual(cells[2].slice(0, 8).map((q) => q.id), [0, 1, 2, 3, 4, 0, 1, 2]);
+  assert.ok(cells[2].slice(8).every((q) => q === undefined), "an empty half stays empty");
+});
+
+test("more than 8 poses in one half is refused", () => {
+  const p = (i) => ({ id: i, x0: i * 50, x1: i * 50 + 40, y0: 0, y1: 100 });
+  const crowded = Array.from({ length: 12 }, (_, i) => p(i)); // all in the left half of 1600 px
+  assert.throws(() => layout([crowded], 1600), /more than 8 poses/);
 });

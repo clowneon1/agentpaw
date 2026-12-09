@@ -1,12 +1,15 @@
 #!/usr/bin/env node
 // Turns a loosely drawn sprite sheet (for example from an image generator) into an exact pet
-// sheet: 8 columns x 9 rows of 192 x 208 frames, 1536 x 1872, transparent background.
+// sheet of 192 x 208 frames with a transparent background: 9 rows of 8 columns (1536 x 1872),
+// or 9 rows of 16 columns (3072 x 1872) when the picture has more than 8 poses in a row.
 //
 //   node tools/fit-sheet/fit-sheet.js <input.png> <output.png>
 //
 // What it does:
-// 1. Removes the background: everything connected to the image border that is neither dark
-//    (the outline) nor strongly coloured, then the light halo just outside the outline.
+// 1. Removes the background. A chroma-key page (solid green, as the prompt asks): every pixel
+//    close to the border colour goes, also between the legs, and the green fringe on the edges
+//    is cleaned. Otherwise (a grey page): everything connected to the image border that is
+//    neither dark (the outline) nor strongly coloured, then the light halo outside the outline.
 // 2. Finds each pose (a large shape with a dark outline). Small bits near a pose (tears,
 //    motion marks) stay with it; anything else (watermarks, specks) is dropped.
 // 3. Groups poses into 9 rows from top to bottom and orders each row from left to right.
@@ -14,14 +17,17 @@
 //    within the row (so hops still hop).
 // 5. Where the app's default poses need more frames than a row has, repeats the row's frames
 //    from the start, so no default animation shows an empty cell.
+// 16 columns: each row holds two actions, left (columns 0-7) and right (8-15). A pose goes to
+// the half of the picture it stands in, so a missing pose never shifts the other half. Each
+// half is filled to 8 frames.
 //
 // Input: 8-bit RGB or RGBA PNG, not interlaced.
 
 const fs = require("fs");
 const zlib = require("zlib");
 
-const FW = 192, FH = 208, COLS = 8, ROWS = 9;
-const W = FW * COLS, H = FH * ROWS;
+const FW = 192, FH = 208, ROWS = 9, HALF = 8;
+const H = FH * ROWS;
 const MARGIN_X = 6, MARGIN_BOTTOM = 6, MARGIN_TOP = 4;
 // Frames the app's default poses read in each row (app/src/petStates.ts ANIMS).
 // One action per row, rows 0-6, all 8 frames. Rows 7-8 are free and keep what they have.
@@ -129,7 +135,68 @@ function encodePng(width, height, rgba) {
 const lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
 
 /** 1 for background pixels. */
-function backgroundMask({ width, height, rgba }) {
+/** The page colour: the median of the border pixels, channel by channel. */
+function borderColour({ width, height, rgba }) {
+  const rs = [], gs = [], bs = [];
+  const add = (x, y) => {
+    const o = (y * width + x) * 4;
+    rs.push(rgba[o]);
+    gs.push(rgba[o + 1]);
+    bs.push(rgba[o + 2]);
+  };
+  for (let x = 0; x < width; x++) {
+    add(x, 0);
+    add(x, height - 1);
+  }
+  for (let y = 0; y < height; y++) {
+    add(0, y);
+    add(width - 1, y);
+  }
+  const median = (v) => v.sort((a, b) => a - b)[v.length >> 1];
+  return [median(rs), median(gs), median(bs)];
+}
+
+/** True for a strong page colour (green or blue screen), which is keyed out by colour. */
+function isChroma([r, g, b]) {
+  return Math.max(r, g, b) - Math.min(r, g, b) >= 80;
+}
+
+const KEY_DISTANCE = 110; // how close to the page colour a pixel must be to go
+
+/**
+ * Chroma key: every pixel close to the key colour goes, wherever it is. Pixels next to the
+ * background lose the key colour's tint (the fringe), so edges don't glow green.
+ */
+function chromaMask({ width, height, rgba }, key) {
+  const bg = new Uint8Array(width * height);
+  const [kr, kg, kb] = key;
+  for (let i = 0; i < width * height; i++) {
+    const o = i * 4;
+    if (rgba[o + 3] < 16 || Math.hypot(rgba[o] - kr, rgba[o + 1] - kg, rgba[o + 2] - kb) < KEY_DISTANCE) bg[i] = 1;
+  }
+  const strongest = kg >= kr && kg >= kb ? 1 : kb >= kr ? 2 : 0; // the key's main channel
+  for (let i = 0; i < width * height; i++) {
+    if (bg[i]) continue;
+    const x = i % width, y = (i / width) | 0;
+    let edge = false;
+    for (let dy = -2; dy <= 2 && !edge; dy++) {
+      for (let dx = -2; dx <= 2 && !edge; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx >= 0 && ny >= 0 && nx < width && ny < height && bg[ny * width + nx]) edge = true;
+      }
+    }
+    if (!edge) continue;
+    const o = i * 4;
+    const others = [0, 1, 2].filter((c) => c !== strongest).map((c) => rgba[o + c]);
+    rgba[o + strongest] = Math.min(rgba[o + strongest], Math.max(...others));
+  }
+  return bg;
+}
+
+function backgroundMask(img) {
+  const key = borderColour(img);
+  if (isChroma(key)) return chromaMask(img, key);
+  const { width, height, rgba } = img;
   const bg = new Uint8Array(width * height);
   const looksLikeBackground = (i) => {
     const o = i * 4;
@@ -261,6 +328,35 @@ function rowsOf(list) {
   return rows.map((row) => row.sort((a, b) => a.x0 - b.x0));
 }
 
+// ---------- layout ----------
+
+/** Repeats a list from the start until it has `n` items (or returns it as is if empty or long enough). */
+function fill(list, n) {
+  const out = [...list];
+  for (let k = 0; list.length > 0 && out.length < n; k++) out.push(list[k % list.length]);
+  return out;
+}
+
+/**
+ * Which pose goes in which cell. 8 columns when no row has more than 8 poses, else 16.
+ * Returns { cols, cells }: cells[row][col] is a pose or undefined.
+ */
+function layout(rows, srcWidth) {
+  const wide = rows.some((row) => row.length > HALF);
+  if (!wide) {
+    return { cols: HALF, cells: rows.map((row, r) => fill(row, NEEDED[r] ?? 0).slice(0, HALF)) };
+  }
+  const mid = srcWidth / 2;
+  const cells = rows.map((row) => {
+    const left = row.filter((p) => (p.x0 + p.x1) / 2 < mid);
+    const right = row.filter((p) => (p.x0 + p.x1) / 2 >= mid);
+    if (left.length > HALF || right.length > HALF) throw new Error(`a half-row has more than ${HALF} poses`);
+    const half = (list) => [...fill(list, HALF), ...Array(HALF).fill(undefined)].slice(0, HALF);
+    return [...half(left), ...half(right)];
+  });
+  return { cols: 2 * HALF, cells };
+}
+
 // ---------- placing ----------
 
 /** Area-averaged, alpha-weighted sample of the source pose at a destination pixel. */
@@ -289,7 +385,8 @@ function samplePose(src, label, pose, sx0, sy0, sx1, sy1) {
   return [r / a, g / a, b / a, (a / n) * 255];
 }
 
-function fit(src, label, rows) {
+function fit(src, label, rows, { cols, cells }) {
+  const W = FW * cols;
   const out = Buffer.alloc(W * H * 4);
   const all = rows.flat();
   const maxW = Math.max(...all.map((p) => p.x1 - p.x0 + 1));
@@ -297,10 +394,8 @@ function fit(src, label, rows) {
   const scale = Math.min((FW - 2 * MARGIN_X) / maxW, (FH - MARGIN_TOP - MARGIN_BOTTOM) / maxH, 1);
   rows.forEach((row, r) => {
     const baseline = Math.max(...row.map((p) => p.y1));
-    const cells = [...row];
-    const needed = NEEDED[r] ?? 0;
-    for (let k = 0; cells.length < needed && cells.length < COLS; k++) cells.push(row[k % row.length]);
-    cells.slice(0, COLS).forEach((pose, c) => {
+    cells[r].forEach((pose, c) => {
+      if (!pose) return;
       const w = Math.round((pose.x1 - pose.x0 + 1) * scale);
       const h = Math.round((pose.y1 - pose.y0 + 1) * scale);
       const left = c * FW + Math.round((FW - w) / 2);
@@ -321,7 +416,7 @@ function fit(src, label, rows) {
       }
     });
   });
-  return { out, scale };
+  return { out, scale, width: W };
 }
 
 function main() {
@@ -336,12 +431,13 @@ function main() {
   const rows = rowsOf(poses(shapes));
   console.log(`input ${src.width}x${src.height}; rows found: ${rows.length}; frames per row: ${rows.map((r) => r.length).join(", ")}`);
   if (rows.length !== ROWS) throw new Error(`expected ${ROWS} rows of poses, found ${rows.length}`);
-  if (rows.some((r) => r.length > COLS)) throw new Error(`a row has more than ${COLS} poses`);
-  const { out, scale } = fit(src, label, rows);
-  fs.writeFileSync(output, encodePng(W, H, out));
-  console.log(`wrote ${output}: ${W}x${H}, scale ${scale.toFixed(3)}`);
+  if (rows.some((r) => r.length > 2 * HALF)) throw new Error(`a row has more than ${2 * HALF} poses`);
+  const grid = layout(rows, src.width);
+  const { out, scale, width } = fit(src, label, rows, grid);
+  fs.writeFileSync(output, encodePng(width, H, out));
+  console.log(`wrote ${output}: ${width}x${H} (${grid.cols} columns), scale ${scale.toFixed(3)}`);
 }
 
 if (require.main === module) main();
 
-module.exports = { decodePng, encodePng, backgroundMask, components, poses, rowsOf, NEEDED };
+module.exports = { decodePng, encodePng, backgroundMask, borderColour, isChroma, components, poses, rowsOf, layout, NEEDED };
