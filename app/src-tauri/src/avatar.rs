@@ -26,6 +26,7 @@ const WIDE_GRIDS: [(u32, u32); 2] = [(16, 18), (16, 9)];
 const MIN_FRAME: u32 = 16;
 const MAX_SHEET_BYTES: u64 = 20 * 1024 * 1024;
 const MAX_ID_LEN: usize = 40;
+const MAX_DESCRIPTION: usize = 400;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -36,6 +37,8 @@ pub struct AvatarInfo {
     pub frame_height: u32,
     pub columns: u32,
     pub rows: u32,
+    /// What the character looks like, in the user's words (for the sheet prompts).
+    pub description: String,
 }
 
 /// A sheet's layout: frame size, columns and rows.
@@ -155,38 +158,40 @@ fn unique_id(root: &Path, base: &str) -> String {
         .expect("an unused name always exists")
 }
 
-/// Copies a sheet into the avatars folder as a new avatar. Returns its info.
-pub fn import(root: &Path, source: &Path, display_name: &str) -> Result<AvatarInfo, String> {
-    let ext = source
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.to_ascii_lowercase())
-        .unwrap_or_default();
-    if ext != "png" && ext != "webp" {
-        return Err("the sheet must be a PNG or WebP file".into());
-    }
-    let len = fs::metadata(source).map_err(|e| e.to_string())?.len();
-    if len > MAX_SHEET_BYTES {
+/// Saves a character made in the Character window: a PNG sheet, its name and description.
+/// `existing` keeps that character's id (an edit); None makes a new one with a free id.
+pub fn save(root: &Path, existing: Option<&str>, display_name: &str, description: &str, png: &[u8]) -> Result<AvatarInfo, String> {
+    if png.len() as u64 > MAX_SHEET_BYTES {
         return Err("the sheet is larger than 20 MB".into());
     }
-    let bytes = fs::read(source).map_err(|e| e.to_string())?;
-    let size = imagesize::size_of(&bytes).ok_or("the file is not a readable PNG or WebP image")?;
+    if !png.starts_with(&[0x89, b'P', b'N', b'G']) {
+        return Err("the sheet must be a PNG image".into());
+    }
+    let size = imagesize::size_of(png).ok_or("the sheet is not a readable PNG image")?;
     let grid = grid_of(size)?;
-
-    let name = match display_name.trim() {
-        "" => source.file_stem().and_then(|s| s.to_str()).unwrap_or("avatar").trim().to_string(),
-        n => n.to_string(),
+    let name: String = display_name.trim().chars().filter(|c| !c.is_control()).take(MAX_ID_LEN).collect();
+    if name.is_empty() {
+        return Err("a character needs a name".into());
+    }
+    let description: String = description.trim().chars().filter(|c| *c == '\n' || !c.is_control()).take(MAX_DESCRIPTION).collect();
+    let id = match existing {
+        Some(id) if is_shipped(id) => return Err("a built-in character can't be changed".into()),
+        Some(id) => {
+            info(root, id)?; // must already exist
+            id.to_string()
+        }
+        None => unique_id(root, &slug(&name)),
     };
-    let name: String = name.chars().take(MAX_ID_LEN).collect();
-    let id = unique_id(root, &slug(&name));
     let dir = root.join(&id);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
-
-    let sheet_file = format!("spritesheet.{ext}");
-    fs::write(dir.join(&sheet_file), &bytes).map_err(|e| e.to_string())?;
+    let sheet_file = "spritesheet.png";
+    let tmp = dir.join("spritesheet.png.tmp");
+    fs::write(&tmp, png).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, dir.join(sheet_file)).map_err(|e| e.to_string())?;
     let manifest = json!({
         "id": id,
         "displayName": name,
+        "description": description,
         "spritesheetPath": sheet_file,
         "frameWidth": grid.frame_width,
         "frameHeight": grid.frame_height,
@@ -195,15 +200,7 @@ pub fn import(root: &Path, source: &Path, display_name: &str) -> Result<AvatarIn
     });
     let text = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())? + "\n";
     fs::write(dir.join("pet.json"), text).map_err(|e| e.to_string())?;
-
-    Ok(AvatarInfo {
-        id,
-        display_name: name,
-        frame_width: grid.frame_width,
-        frame_height: grid.frame_height,
-        columns: grid.columns,
-        rows: grid.rows,
-    })
+    info(root, &id)
 }
 
 /// Reads an avatar's info. Fails if the id is unsafe, or the folder or its manifest is missing
@@ -241,6 +238,7 @@ fn parse_info(id: &str, manifest: &Value) -> Result<AvatarInfo, String> {
     if !known_grid(columns, rows) {
         return Err(format!("pet.json grid {columns}x{rows} is not 8x9, 16x9 or 16x18"));
     }
+    let description = manifest.get("description").and_then(Value::as_str).unwrap_or("").to_string();
     Ok(AvatarInfo {
         id: id.to_string(),
         display_name: name,
@@ -248,6 +246,7 @@ fn parse_info(id: &str, manifest: &Value) -> Result<AvatarInfo, String> {
         frame_height: num("frameHeight")?,
         columns,
         rows,
+        description,
     })
 }
 
@@ -294,6 +293,24 @@ pub fn data_url(root: &Path, id: &str) -> Result<String, String> {
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
+/// Decodes standard base64 (padding optional). None if it is not base64.
+pub fn base64_decode(text: &str) -> Option<Vec<u8>> {
+    let text = text.trim_end_matches('=');
+    let mut out = Vec::with_capacity(text.len() * 3 / 4);
+    let (mut acc, mut bits) = (0u32, 0u32);
+    for c in text.bytes() {
+        let v = ALPHABET.iter().position(|&a| a == c)? as u32;
+        acc = (acc << 6) | v;
+        bits += 6;
+        if bits >= 8 {
+            bits -= 8;
+            out.push((acc >> bits) as u8);
+            acc &= (1 << bits) - 1;
+        }
+    }
+    Some(out)
+}
+
 /// Standard base64 with padding.
 pub fn base64(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
@@ -331,6 +348,11 @@ mod tests {
         v.extend_from_slice(&height.to_be_bytes());
         v.extend_from_slice(&[8, 6, 0, 0, 0, 0, 0, 0, 0]);
         v
+    }
+
+    /// Saves a sheet file as a new character, like the Character window does.
+    fn import(root: &Path, source: &Path, name: &str) -> Result<AvatarInfo, String> {
+        save(root, None, name, "", &fs::read(source).unwrap())
     }
 
     fn write_source(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
@@ -461,7 +483,7 @@ mod tests {
     fn import_refuses_wrong_types_and_bad_grids() {
         let root = temp_root("refuse");
         let txt = write_source(&root, "notes.txt", b"hello");
-        assert!(import(&root, &txt, "x").unwrap_err().contains("PNG or WebP"));
+        assert!(import(&root, &txt, "x").unwrap_err().contains("must be a PNG"));
         let bad = write_source(&root, "bad.png", &png_bytes(1000, 1000));
         assert!(import(&root, &bad, "x").is_err());
         assert!(list(&root).is_empty(), "nothing was stored");
@@ -491,6 +513,29 @@ mod tests {
         let root = temp_root("unsafe");
         assert!(info(&root, "../etc").is_err());
         assert!(sheet_path(&root, "..").is_err());
+    }
+
+    #[test]
+    fn saving_again_keeps_the_id_and_updates_name_description_and_sheet() {
+        let root = temp_root("edit");
+        let made = save(&root, None, "Snow Pup", "a white puppy", &png_bytes(1536, 1872)).unwrap();
+        assert_eq!((made.id.as_str(), made.description.as_str(), made.columns), ("snow-pup", "a white puppy", 8));
+        let edited = save(&root, Some("snow-pup"), "Snowy", "a white puppy with a bow", &png_bytes(3072, 3744)).unwrap();
+        assert_eq!(edited.id, "snow-pup", "an edit keeps the id");
+        assert_eq!((edited.display_name.as_str(), edited.columns, edited.rows), ("Snowy", 16, 18));
+        assert_eq!(edited.description, "a white puppy with a bow");
+        assert!(save(&root, Some("pip-penguin"), "x", "", &png_bytes(1536, 1872)).unwrap_err().contains("built-in"));
+        assert!(save(&root, Some("nobody"), "x", "", &png_bytes(1536, 1872)).is_err(), "an edit needs a character");
+        assert!(save(&root, None, "  ", "", &png_bytes(1536, 1872)).unwrap_err().contains("needs a name"));
+    }
+
+    #[test]
+    fn base64_decodes_what_it_encodes() {
+        for sample in [&b""[..], b"f", b"fo", b"foo", b"foobar", &[0u8, 255, 128, 7, 9]] {
+            assert_eq!(base64_decode(&base64(sample)).as_deref(), Some(sample));
+        }
+        assert_eq!(base64_decode("Zm9v"), Some(b"foo".to_vec()));
+        assert_eq!(base64_decode("no!"), None);
     }
 
     #[test]

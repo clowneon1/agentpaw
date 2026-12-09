@@ -67,7 +67,14 @@ eggshell hat on the newborn matches (golden is the rare exception).
 - Effects drawn in code, not sprites: hearts, Zzz, sparkles, sweat drop, confetti.
 - Dragged: the whole sprite lifts a little; release plays landing.
 
-## Avatar creator (Settings > Pet)
+## Avatar creator (Settings > Pet > New character / Edit)
+Built: a Character window with name, description, Copy prompt for the reference and both
+pages, Choose image per page (fitted in the app, found counts, problems, Copy fix prompt),
+and a preview that plays any of the 36 actions before saving. Edit reopens a saved
+character in the same window. Not yet: half-page uploads, per-generator prompts,
+`.agentpaw` files, storing the reference image.
+
+
 - Step 0, character reference: an image. Either the user's own (a drawing, or a photo of
   their real pet, with a "turn this photo into a sticker character" prompt) or one generated
   from their description with Copy prompt. Stored with the avatar; the app never reads it.
@@ -87,5 +94,6 @@ eggshell hat on the newborn matches (golden is the rare exception).
 3. Page A right-half triggers (life and touch), hatch with eggs, walk-left mirroring.
 4. Page B triggers (work feelings, rhythm and personality).
 5. Avatar creator, prompts per generator, checks with fix prompts, `.agentpaw` files.
+   **Character window done;** per-generator prompts and `.agentpaw` files still to do.
 6. Built-in characters redrawn with both pages. Poses tab grouped by page.
 7. Later: wandering with the walk rows.

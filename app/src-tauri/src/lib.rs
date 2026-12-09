@@ -76,21 +76,27 @@ fn avatar_sheet(id: String) -> Result<String, String> {
     avatar::data_url(&avatars_dir()?, &id)
 }
 
-/// Asks the user for a sheet file, checks it, and copies it in. None if the user cancelled.
+/// Saves a character from the Character window: the sheet as base64 PNG. `id` edits that
+/// character; None makes a new one. Every window hears "avatars-changed".
 #[tauri::command]
-async fn import_avatar(app: tauri::AppHandle) -> Result<Option<avatar::AvatarInfo>, String> {
-    use tauri_plugin_dialog::DialogExt;
-    let (tx, rx) = std::sync::mpsc::channel();
-    app.dialog()
-        .file()
-        .set_title("Choose an animation sheet (8 columns x 9 rows)")
-        .add_filter("Sprite sheet", &["png", "webp"])
-        .pick_file(move |picked| {
-            let _ = tx.send(picked);
-        });
-    let Ok(Some(file)) = rx.recv() else { return Ok(None) };
-    let path = file.into_path().map_err(|e| e.to_string())?;
-    avatar::import(&avatars_dir()?, &path, "").map(Some)
+async fn save_character(
+    app: tauri::AppHandle,
+    id: Option<String>,
+    name: String,
+    description: String,
+    sheet: String,
+) -> Result<avatar::AvatarInfo, String> {
+    use tauri::Emitter;
+    let png = avatar::base64_decode(&sheet).ok_or("the sheet did not arrive intact")?;
+    let saved = avatar::save(&avatars_dir()?, id.as_deref(), &name, &description, &png)?;
+    let _ = app.emit("avatars-changed", &saved.id);
+    Ok(saved)
+}
+
+/// Opens the Character window: for a new character, or to edit an imported one.
+#[tauri::command]
+async fn open_character(app: tauri::AppHandle, id: Option<String>) -> Result<(), String> {
+    windows::open_character(&app, id.as_deref())
 }
 
 /// Asks the user for a folder. None if cancelled.
@@ -272,7 +278,8 @@ pub fn run() {
             save_settings,
             list_avatars,
             avatar_sheet,
-            import_avatar,
+            save_character,
+            open_character,
             open_settings,
             hatch_pet,
             release_pet,

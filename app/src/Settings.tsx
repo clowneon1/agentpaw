@@ -5,6 +5,7 @@
 import { useEffect, useState, type ChangeEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
+import { listen } from "@tauri-apps/api/event";
 import "./Settings.css";
 import { STATES, type Anim, type PetState } from "./petStates";
 import { BUILTIN_AVATARS, fitsSheet, GRID_COLS, GRID_ROWS, type Sheet } from "./sheet";
@@ -94,7 +95,12 @@ export function SettingsWindow() {
       })
       .catch((e) => setLoadError(String(e)));
     refreshAvatars();
-    return () => document.body.classList.remove("settings-view");
+    // The character window saved a character: show it in the list.
+    const unlisten = listen("avatars-changed", refreshAvatars);
+    return () => {
+      document.body.classList.remove("settings-view");
+      unlisten.then((stop) => stop());
+    };
   }, []);
 
   if (loadError) return <div className="settings">Could not load settings: {loadError}</div>;
@@ -137,11 +143,6 @@ export function SettingsWindow() {
             draft={draft}
             setDraft={setDraft}
             avatars={avatars}
-            onImported={(info) => {
-              refreshAvatars();
-              setDraft({ ...draft, avatar: info.id });
-              setMessage({ ok: true, text: `Imported "${info.displayName}". Save to use it.` });
-            }}
             onError={(text) => setMessage({ ok: false, text })}
           />
         )}
@@ -179,13 +180,11 @@ function PetTab({
   draft,
   setDraft,
   avatars,
-  onImported,
   onError,
 }: {
   draft: SettingsFull;
   setDraft: (s: SettingsFull) => void;
   avatars: AvatarInfo[];
-  onImported: (info: AvatarInfo) => void;
   onError: (text: string) => void;
 }) {
   const [sheet, setSheet] = useState<Sheet | null>(null);
@@ -197,14 +196,10 @@ function PetTab({
     };
   }, [draft.avatar]);
 
-  const importSheet = async () => {
-    try {
-      const info = await invoke<AvatarInfo | null>("import_avatar");
-      if (info) onImported(info);
-    } catch (e) {
-      onError(String(e));
-    }
-  };
+  // New and edit both open the character window; it saves on its own.
+  const openCharacter = (id: string | null) =>
+    invoke("open_character", { id }).catch((e) => onError(String(e)));
+  const editable = avatars.some((a) => a.id === draft.avatar);
 
   const options: AvatarInfo[] = [
     { id: "bundled", displayName: "Fluffy Dog (default)", frameWidth: 0, frameHeight: 0 },
@@ -216,7 +211,10 @@ function PetTab({
   return (
     <div className="pet-tab">
       <h2>Avatar</h2>
-      <p className="hint">The animation sheet is 8 columns by 9 rows of equal frames, as a PNG or WebP.</p>
+      <p className="hint">
+        New character walks you through it: copy a prompt, generate each page, and preview every action before saving.
+        Built-in characters can't be edited.
+      </p>
       <div className="avatar-picker">
         <label className="field">
           Character
@@ -239,7 +237,14 @@ function PetTab({
             )}
           </select>
         </label>
-        <button onClick={importSheet}>Import animation sheet…</button>
+        <button onClick={() => openCharacter(null)}>New character…</button>
+        <button
+          onClick={() => openCharacter(draft.avatar)}
+          disabled={!editable}
+          title={editable ? "Change the name, description or sheets" : "Built-in characters can't be edited"}
+        >
+          Edit…
+        </button>
       </div>
       {sheet && <SheetGrid sheet={sheet} displayScale={0.22} />}
       <h2>Project pets</h2>

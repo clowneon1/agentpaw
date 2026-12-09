@@ -1,0 +1,84 @@
+/* Character window: builds on Settings.css. */
+.character .settings-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.character-fields {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 12px;
+}
+
+.character .field input,
+.character .field textarea {
+  font: inherit;
+  padding: 4px 6px;
+  border: 1px solid #d0d0da;
+  border-radius: 6px;
+  background: #fff;
+  resize: vertical;
+}
+
+.page-box {
+  background: #fff;
+  border: 1px solid #dcdce2;
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.page-box-problem {
+  border-color: #e3a0ab;
+}
+
+.page-box p {
+  margin: 4px 0;
+}
+
+.page-box .error {
+  color: #b00020;
+  font-size: 12px;
+}
+
+.page-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.page-head .hint {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-buttons {
+  display: flex;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.character-preview .preview-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.preview-stage {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border: 1px dashed #bbb;
+  border-radius: 8px;
+  background: repeating-conic-gradient(#f0f0f4 0% 25%, #fff 0% 50%) 50% / 16px 16px;
+}
+
+.character-preview .sheet-grid {
+  margin-top: 0;
+  background-color: transparent;
+}

@@ -414,6 +414,35 @@ pub fn tray_summary(views: &[PetView], sleeping: usize) -> String {
     }
 }
 
+/// Opens the Character window for a new character (None) or an imported one, or brings that
+/// one to the front if it is open already.
+pub fn open_character(app: &AppHandle, id: Option<&str>) -> Result<(), String> {
+    let label = character_label(id);
+    if let Some(window) = app.get_webview_window(&label) {
+        let _ = window.unminimize();
+        window.show().map_err(|e| e.to_string())?;
+        return window.set_focus().map_err(|e| e.to_string());
+    }
+    let id_json = serde_json::to_string(&id).unwrap_or_else(|_| "null".to_string());
+    WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
+        .title(if id.is_some() { "Edit character" } else { "New character" })
+        .initialization_script(&format!("window.__PET_VIEW__ = \"character\"; window.__CHARACTER_ID__ = {id_json};"))
+        .inner_size(760.0, 760.0)
+        .min_inner_size(600.0, 560.0)
+        .resizable(true)
+        .build()
+        .map(|_| ())
+        .map_err(|e| e.to_string())
+}
+
+/// Window label for the Character window: one per character, one for a new character.
+pub fn character_label(id: Option<&str>) -> String {
+    match id {
+        Some(id) => format!("character-{}", label_for(id).trim_start_matches("pet-")),
+        None => "character-new".to_string(),
+    }
+}
+
 /// Opens the settings window, or brings it to the front if it is already open.
 pub fn open_settings(app: &AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(SETTINGS_LABEL) {
@@ -529,6 +558,14 @@ mod tests {
         assert_eq!(clean_name("   "), None);
         assert_eq!(clean_name(&"x".repeat(50)).unwrap().chars().count(), MAX_NAME);
         assert_eq!(name_of(&Store::default(), "old"), "old", "a pet from before names uses its project");
+    }
+
+    #[test]
+    fn character_windows_have_one_label_each() {
+        assert_eq!(character_label(None), "character-new");
+        assert_eq!(character_label(Some("snow-pup")), character_label(Some("snow-pup")));
+        assert_ne!(character_label(Some("snow-pup")), character_label(Some("other")));
+        assert!(character_label(Some("snow-pup")).starts_with("character-"));
     }
 
     #[test]
