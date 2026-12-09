@@ -4,6 +4,7 @@ fn greet(name: &str) -> String {
     format!("Hello, {}! You've been greeted from Rust!", name)
 }
 
+mod autostart;
 mod avatar;
 mod bridge;
 mod config;
@@ -140,6 +141,19 @@ async fn hide_pet(app: tauri::AppHandle, project: String) -> Result<(), String> 
     windows::hide(&app, &project)
 }
 
+/// True if agentpaw starts when the user signs in to Windows.
+#[tauri::command]
+async fn get_autostart() -> bool {
+    autostart::is_enabled()
+}
+
+/// Turns starting with Windows on or off. Applies at once.
+#[tauri::command]
+async fn set_autostart(enabled: bool) -> Result<bool, String> {
+    autostart::set(enabled)?;
+    Ok(autostart::is_enabled())
+}
+
 /// Projects whose pet is hidden, for the Settings list.
 #[tauri::command]
 fn list_hidden_pets(app: tauri::AppHandle) -> Vec<String> {
@@ -233,6 +247,8 @@ pub fn run() {
             open_settings,
             hide_pet,
             list_hidden_pets,
+            get_autostart,
+            set_autostart,
             show_pet,
             pick_folder,
             hooks_preview,

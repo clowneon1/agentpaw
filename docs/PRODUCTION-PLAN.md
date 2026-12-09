@@ -90,6 +90,8 @@ Status: built, not yet checked on screen. Each pet remembers its window position
 - Shown in the summary and in a small stats view. Counts only, no content.
 
 ### M7 — Release
+Status: partly built. Reduced motion follows the Windows setting (no hops or pulsing). Start with Windows is a toggle on the Pet tab (current user's Run key, no admin). Production defaults: sleep after 10 min, nudge after 15 min, at most every 30 min. Tray tooltip summarises what needs you. Still to do: release build check, installer and version, the smoke checklist run.
+
 - Reduced-motion setting from ANIMATION.md.
 - Release build checked on Windows. Autostart option. Installer and version number.
 - Manual smoke checklist (below), run before each release.

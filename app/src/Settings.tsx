@@ -244,7 +244,33 @@ function PetTab({
         </small>
       </label>
       <HiddenPets />
+      <StartWithWindows />
     </div>
+  );
+}
+
+/// Start with Windows. Applies at once; it is not part of Save.
+function StartWithWindows() {
+  const [on, setOn] = useState<boolean | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    invoke<boolean>("get_autostart").then(setOn).catch(() => setOn(false));
+  }, []);
+  const toggle = (enabled: boolean) => {
+    setError(null);
+    invoke<boolean>("set_autostart", { enabled })
+      .then(setOn)
+      .catch((e) => setError(String(e)));
+  };
+  return (
+    <>
+      <h2>Startup</h2>
+      <label className="flag">
+        <input type="checkbox" disabled={on === null} checked={on === true} onChange={(e) => toggle(e.target.checked)} />
+        Start agentpaw when I sign in to Windows
+      </label>
+      <p className="hint">Applies at once.{error ? ` ${error}` : ""}</p>
+    </>
   );
 }
 
