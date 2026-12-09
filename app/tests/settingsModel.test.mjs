@@ -70,3 +70,14 @@ test("the most pet windows is 1 to 16, default 8", () => {
   assert.match(firstProblem({ ...DEFAULT_SETTINGS, maxPetWindows: 17 }) ?? "", /maxPetWindows/);
   assert.equal(firstProblem({ ...DEFAULT_SETTINGS, maxPetWindows: 16 }), null);
 });
+
+test("built-in characters load from their own folder at the cat's frame size", async () => {
+  const { BUILTIN_AVATARS, builtinSheet, BUNDLED_SHEET } = await import("../src/sheet.ts");
+  assert.equal(BUILTIN_AVATARS.length, 3);
+  for (const a of BUILTIN_AVATARS) {
+    const s = builtinSheet(a.id);
+    assert.equal(s.src, `/pets/${a.id}/${a.id}.png`);
+    assert.equal(s.frameW, BUNDLED_SHEET.frameW);
+  }
+  assert.equal(builtinSheet("not-a-character"), null);
+});

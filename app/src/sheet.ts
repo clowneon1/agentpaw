@@ -18,6 +18,19 @@ export const BUNDLED_SHEET: Sheet = {
   scale: 0.75,
 };
 
+/** Characters that ship with the app, drawn by tools/make-sheets. Same frame size as the cat. */
+export const BUILTIN_AVATARS: { id: string; displayName: string }[] = [
+  { id: "pixel-slime", displayName: "Pixel Slime" },
+  { id: "byte-ghost", displayName: "Byte Ghost" },
+  { id: "bolt-bot", displayName: "Bolt Bot" },
+];
+
+/** The sheet for a built-in character, or null if `id` is not one. */
+export function builtinSheet(id: string): Sheet | null {
+  if (!BUILTIN_AVATARS.some((a) => a.id === id)) return null;
+  return { ...BUNDLED_SHEET, src: `/pets/${id}/${id}.png` };
+}
+
 /** Sheet for an imported avatar, from its frame size. */
 export function sheetFor(src: string, frameW: number, frameH: number): Sheet {
   return { src, frameW, frameH, scale: BUNDLED_SHEET.scale };

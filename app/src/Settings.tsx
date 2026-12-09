@@ -7,7 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import "./Settings.css";
 import { STATES, type Anim, type PetState } from "./petStates";
-import { GRID_COLS, GRID_ROWS, type Sheet } from "./sheet";
+import { BUILTIN_AVATARS, GRID_COLS, GRID_ROWS, type Sheet } from "./sheet";
 import { loadSheet } from "./sheetLoader";
 import {
   DEFAULT_SETTINGS,
@@ -205,7 +205,11 @@ function PetTab({
     }
   };
 
-  const options: AvatarInfo[] = [{ id: "bundled", displayName: "Code Frenzy Cat (bundled)", frameWidth: 0, frameHeight: 0 }, ...avatars];
+  const options: AvatarInfo[] = [
+    { id: "bundled", displayName: "Code Frenzy Cat (bundled)", frameWidth: 0, frameHeight: 0 },
+    ...BUILTIN_AVATARS.map((a) => ({ ...a, frameWidth: 0, frameHeight: 0 })),
+    ...avatars,
+  ];
 
   return (
     <div className="pet-tab">

@@ -44,6 +44,9 @@ pub fn frame_size(size: Size) -> Result<(u32, u32), String> {
     Ok((fw, fh))
 }
 
+/// Characters that ship with the app (app/public/pets). Chosen without an import.
+pub const BUILTIN: [&str; 3] = ["pixel-slime", "byte-ghost", "bolt-bot"];
+
 /// An id is safe as a folder name: lowercase letters, digits and single dashes, not empty.
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty()
@@ -350,4 +353,19 @@ mod tests {
         import(&root, &src, "Url Cat").unwrap();
         assert!(data_url(&root, "url-cat").unwrap().starts_with("data:image/png;base64,"));
     }
+
+    #[test]
+    fn builtin_characters_have_valid_ids_and_ship_their_sheets() {
+        for id in BUILTIN {
+            assert!(valid_id(id), "{id}");
+            let sheet = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../public/pets")
+                .join(id)
+                .join(format!("{id}.png"));
+            let bytes = std::fs::read(&sheet).unwrap_or_else(|_| panic!("missing {}", sheet.display()));
+            let size = crate::imagesize::size_of(&bytes).expect("a PNG");
+            assert_eq!(frame_size(size), Ok((192, 208)));
+        }
+    }
+
 }

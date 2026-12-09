@@ -34,7 +34,7 @@ fn save_settings(
 ) -> Result<settings::Settings, String> {
     use tauri::Emitter;
     // A chosen avatar must exist. Checked here because only this command knows the folder.
-    if settings.avatar != avatar::BUNDLED {
+    if settings.avatar != avatar::BUNDLED && !avatar::BUILTIN.contains(&settings.avatar.as_str()) {
         avatar::info(&avatars_dir()?, &settings.avatar)?;
     }
     settings::save(&file.path, &settings)?;
