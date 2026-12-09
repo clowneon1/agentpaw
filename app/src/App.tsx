@@ -78,7 +78,7 @@ function SpritePet({
   return (
     <div
       role="button"
-      aria-label={`Code Frenzy Cat: ${state}`}
+      aria-label={`Pet: ${state}`}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         press.current = { x: e.clientX, y: e.clientY, dragging: false };

@@ -18,7 +18,7 @@ user controls is the look (which sheet and which rows show each state) and the b
 | --- | --- | --- |
 | Pet states | 7 fixed in Rust (`PetState`) | Same 7, fixed |
 | Hook → state | Fixed in `hook.rs` and `effect_for` | Same, fixed. Install/remove from the app |
-| Avatar | One bundled cat (`app/public/pets/code-frenzy-cat/`) | Choose an avatar folder: `pet.json` + 8×9 sheet, checked on import |
+| Avatar | One bundled pet (Fluffy Dog, `app/public/pets/fluffy-dog/`) | Choose an avatar folder: `pet.json` + 8×9 sheet, checked on import |
 | Rows per state | Hardcoded in `petStates.ts` (`ANIMS`) | Per-state row, start, frames, fps, edited in a settings window with a sheet preview |
 | Timings | Constants in `config.ts`, `config.rs`, `bridge.rs`; rebuild to change | `settings.json`, validated, editable in the app, with reset to defaults |
 | Windows | Main window plus one per project (max 8); no close | One main pet for every session; hatch a pet per project on request; remember positions; keep on screen across monitors |

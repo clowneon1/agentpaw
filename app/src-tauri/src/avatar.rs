@@ -49,7 +49,7 @@ pub const BUILTIN: [&str; 4] = ["pixel-slime", "byte-ghost", "bolt-bot", "pip-pe
 
 /// Avatars that ship with the app, with their display names: the bundled cat, then BUILTIN.
 const SHIPPED: [(&str, &str); 5] = [
-    (BUNDLED, "Code Frenzy Cat"),
+    (BUNDLED, "Fluffy Dog"),
     ("pixel-slime", "Pixel Slime"),
     ("byte-ghost", "Byte Ghost"),
     ("bolt-bot", "Bolt Bot"),
@@ -348,34 +348,34 @@ mod tests {
     fn avatars_resolve_by_id_name_or_one_word() {
         let root = temp_root("resolve");
         let src = write_source(&root, "dog.png", &png_bytes(1536, 1872));
-        import(&root, &src, "White Dog").unwrap();
+        import(&root, &src, "Snow Wolf").unwrap();
         for (typed, want) in [
-            ("cat", BUNDLED),
-            ("Code Frenzy Cat", BUNDLED),
+            ("dog", BUNDLED),
+            ("Fluffy Dog", BUNDLED),
             ("bundled", BUNDLED),
             ("penguin", "pip-penguin"),
             ("PIP", "pip-penguin"),
             ("bot", "bolt-bot"),
             ("byte-ghost", "byte-ghost"),
             ("slime", "pixel-slime"),
-            ("dog", "white-dog"),
-            ("White Dog", "white-dog"),
+            ("wolf", "snow-wolf"),
+            ("Snow Wolf", "snow-wolf"),
         ] {
             assert_eq!(resolve(&root, typed), Ok(want.to_string()), "{typed}");
         }
         let unknown = resolve(&root, "dragon").unwrap_err();
-        assert!(unknown.contains("dragon") && unknown.contains("Pip Penguin") && unknown.contains("White Dog"), "{unknown}");
+        assert!(unknown.contains("dragon") && unknown.contains("Pip Penguin") && unknown.contains("Snow Wolf"), "{unknown}");
     }
 
     #[test]
     fn an_ambiguous_word_is_refused_but_an_exact_name_wins() {
         let root = temp_root("ambiguous");
         let src = write_source(&root, "c.png", &png_bytes(1536, 1872));
-        import(&root, &src, "Space Cat").unwrap();
-        let err = resolve(&root, "cat").unwrap_err();
-        assert!(err.contains("Code Frenzy Cat") && err.contains("Space Cat"), "{err}");
-        assert_eq!(resolve(&root, "space cat"), Ok("space-cat".to_string()));
-        assert!(is_shipped(BUNDLED) && is_shipped("pip-penguin") && !is_shipped("space-cat"));
+        import(&root, &src, "Space Dog").unwrap();
+        let err = resolve(&root, "dog").unwrap_err();
+        assert!(err.contains("Fluffy Dog") && err.contains("Space Dog"), "{err}");
+        assert_eq!(resolve(&root, "space dog"), Ok("space-dog".to_string()));
+        assert!(is_shipped(BUNDLED) && is_shipped("pip-penguin") && !is_shipped("space-dog"));
     }
 
     #[test]
@@ -449,6 +449,14 @@ mod tests {
             let size = crate::imagesize::size_of(&bytes).expect("a PNG");
             assert_eq!(frame_size(size), Ok((192, 208)));
         }
+    }
+
+    #[test]
+    fn the_default_dog_ships_an_exact_sheet() {
+        let sheet = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/pets/fluffy-dog/fluffy-dog.png");
+        let bytes = std::fs::read(&sheet).expect("the default sheet ships with the app");
+        let size = crate::imagesize::size_of(&bytes).expect("a PNG");
+        assert_eq!((size.width, size.height), (1536, 1872));
     }
 
 }

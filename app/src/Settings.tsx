@@ -206,7 +206,7 @@ function PetTab({
   };
 
   const options: AvatarInfo[] = [
-    { id: "bundled", displayName: "Code Frenzy Cat (bundled)", frameWidth: 0, frameHeight: 0 },
+    { id: "bundled", displayName: "Fluffy Dog (default)", frameWidth: 0, frameHeight: 0 },
     ...BUILTIN_AVATARS.map((a) => ({ ...a, frameWidth: 0, frameHeight: 0 })),
     ...avatars,
   ];

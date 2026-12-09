@@ -3,13 +3,13 @@
 export type PetState = "sleep" | "idle" | "success" | "think" | "work" | "wait" | "error";
 
 export interface Anim {
-  row: number; // row in the Code Frenzy Cat sheet (8 columns x 9 rows)
+  row: number; // row in the sheet (8 columns x 9 rows)
   start: number; // first column in that row
   frames: number; // frames to play, from start
   fps: number;
 }
 
-// Rows were chosen by looking at the faces on the sheet (see dev-assets/code-frenzy-cat).
+// Rows follow the shared sheet layout (see the prompt in docs and dev-assets/fluffy-dog).
 export const ANIMS: Record<PetState, Anim> = {
   idle: { row: 0, start: 0, frames: 3, fps: 4 }, // calm, open eyes
   think: { row: 6, start: 0, frames: 2, fps: 1.5 }, // slow switch between laptop and hand to chin

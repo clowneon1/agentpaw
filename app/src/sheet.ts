@@ -10,15 +10,15 @@ export interface Sheet {
   scale: number; // how large to draw each frame on screen
 }
 
-// The bundled cat. Its frame size is 192 x 208 (1536 x 1872 sheet).
+// The default pet, Fluffy Dog. Its frame size is 192 x 208 (1536 x 1872 sheet).
 export const BUNDLED_SHEET: Sheet = {
-  src: "/pets/code-frenzy-cat/spritesheet.webp",
+  src: "/pets/fluffy-dog/fluffy-dog.png",
   frameW: 192,
   frameH: 208,
   scale: 0.75,
 };
 
-/** Characters that ship with the app, drawn by tools/make-sheets. Same frame size as the cat. */
+/** Characters that ship with the app, drawn by tools/make-sheets. Same frame size as the default dog. */
 export const BUILTIN_AVATARS: { id: string; displayName: string }[] = [
   { id: "pixel-slime", displayName: "Pixel Slime" },
   { id: "byte-ghost", displayName: "Byte Ghost" },
