@@ -8,7 +8,7 @@ Page A is needed for a working pet.
 Attach a reference image of the character to every prompt. Replace the text in [brackets].
 Then fit the result:
 
-    node tools/fit-sheet/fit-sheet.js generated.png app/public/pets/<id>/<id>.png
+    node tools/fit-sheet/fit-sheet.mjs page-a.png app/public/pets/<id>/<id>.png [page-b.png]
 
 fit-sheet keys out the green page colour it finds on the border (also between the legs),
 cleans the green fringe, finds the 9 rows, puts each pose in the half it stands in, fills each

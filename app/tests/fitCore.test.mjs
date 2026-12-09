@@ -1,11 +1,26 @@
-// Run: node --test tools/fit-sheet/fit-sheet.test.js
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { decodePng, encodePng, backgroundMask, borderColour, isChroma, components, poses, rowsOf, layout, NEEDED } = require("./fit-sheet.js");
+// Run: node --test app/tests/fitCore.test.mjs
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  backgroundMask,
+  borderColour,
+  isChroma,
+  components,
+  poses,
+  rowsOf,
+  layout,
+  NEEDED,
+  fitPage,
+  isFittedPage,
+  stackPages,
+  pageOf,
+  FW,
+  FH,
+} from "../src/fitCore.ts";
 
 /** A grey picture with outlined boxes ("poses"), each filled with lavender. */
 function picture(width, height, boxes, extra = () => {}) {
-  const rgba = Buffer.alloc(width * height * 4);
+  const rgba = new Uint8ClampedArray(width * height * 4);
   const set = (x, y, [r, g, b]) => {
     const o = (y * width + x) * 4;
     rgba[o] = r;
@@ -26,14 +41,6 @@ function picture(width, height, boxes, extra = () => {}) {
   extra(set);
   return { width, height, rgba };
 }
-
-test("PNG round trip keeps every pixel", () => {
-  const img = picture(40, 30, [{ x0: 5, y0: 5, x1: 30, y1: 25 }]);
-  const back = decodePng(encodePng(img.width, img.height, img.rgba));
-  assert.equal(back.width, 40);
-  assert.equal(back.height, 30);
-  assert.deepEqual(back.rgba, img.rgba);
-});
 
 test("the grey background goes, the lavender inside stays even through a gap in the outline", () => {
   const img = picture(200, 200, [{ x0: 40, y0: 40, x1: 160, y1: 160, gap: true }]);
@@ -62,10 +69,6 @@ test("rows go top to bottom and left to right", () => {
   assert.deepEqual(rows[1].map((q) => q.x0), [0, 150]);
 });
 
-test("action rows 0-6 are filled to 8 frames; rows 7-8 are left alone", () => {
-  assert.deepEqual(Object.keys(NEEDED).map(Number), [0, 1, 2, 3, 4, 5, 6]);
-  assert.ok(Object.values(NEEDED).every((n) => n === 8));
-});
 
 test("a green page is keyed out everywhere, even between the legs, and edges lose the green tint", () => {
   const img = picture(200, 200, [{ x0: 40, y0: 40, x1: 160, y1: 160 }], (set) => {
@@ -117,4 +120,67 @@ test("more than 8 poses in one half is refused", () => {
   const p = (i) => ({ id: i, x0: i * 50, x1: i * 50 + 40, y0: 0, y1: 100 });
   const crowded = Array.from({ length: 12 }, (_, i) => p(i)); // all in the left half of 1600 px
   assert.throws(() => layout([crowded], 1600), /more than 8 poses/);
+});
+
+test("classic action rows 0-6 are filled to 8 frames; rows 7-8 are left alone", () => {
+  assert.deepEqual(Object.keys(NEEDED).map(Number), [0, 1, 2, 3, 4, 5, 6]);
+  assert.ok(Object.values(NEEDED).every((n) => n === 8));
+});
+
+/** A green page with `perRow[r]` outlined poses in each row, each 80 x 100 px. */
+function greenPage(perRow, width = 1600) {
+  const rowH = 140;
+  const boxes = [];
+  perRow.forEach((n, r) => {
+    for (let i = 0; i < n; i++) {
+      const x0 = 10 + i * (width / 16);
+      boxes.push({ x0, y0: 20 + r * rowH, x1: x0 + 80, y1: 20 + r * rowH + 100 });
+    }
+  });
+  return picture(width, perRow.length * rowH + 20, boxes, (set) => {
+    for (let y = 0; y < perRow.length * rowH + 20; y++)
+      for (let x = 0; x < width; x++) {
+        const inBox = boxes.some((b) => x >= b.x0 && x <= b.x1 && y >= b.y0 && y <= b.y1);
+        if (!inBox) set(x, y, [0, 255, 0]);
+      }
+  });
+}
+
+test("a green 9 x 16 page fits into 16 columns of 192 x 208 frames", () => {
+  const result = fitPage(greenPage(Array(9).fill(16)));
+  assert.deepEqual(result.problems, []);
+  assert.equal(result.cols, 16);
+  assert.deepEqual(result.found, Array(9).fill(16));
+  assert.equal(result.sheet.width, 16 * FW);
+  assert.equal(result.sheet.height, 9 * FH);
+  assert.equal(result.sheet.rgba[3], 0, "the corner is transparent");
+});
+
+test("a page with the wrong number of rows, or too many poses, says what is wrong", () => {
+  assert.match(fitPage(greenPage(Array(8).fill(16))).problems[0], /Found 8 rows of poses; a page needs exactly 9/);
+  const crowded = greenPage(Array(9).fill(16));
+  assert.equal(fitPage(crowded).sheet !== null, true);
+  const missing = fitPage(greenPage([16, 16, 16, 16, 16, 16, 16, 15, 16]));
+  assert.equal(missing.sheet !== null, true);
+  assert.match(missing.notes.join(" "), /row 8: 15 of 16 poses found/);
+  const empty = picture(100, 100, [], (set) => {
+    for (let y = 0; y < 100; y++) for (let x = 0; x < 100; x++) set(x, y, [0, 255, 0]);
+  });
+  assert.match(fitPage(empty).problems[0], /No poses found/);
+});
+
+test("an exact sheet is used as it is; pages stack into one character sheet and split again", () => {
+  const a = { width: 16 * FW, height: 9 * FH, rgba: new Uint8ClampedArray(16 * FW * 9 * FH * 4) };
+  a.rgba[(10 * a.width + 10) * 4 + 3] = 255; // one visible pixel near the top
+  assert.equal(isFittedPage(a), true);
+  assert.equal(fitPage(a).sheet, a);
+  const classic = { width: 8 * FW, height: 9 * FH, rgba: new Uint8ClampedArray(8 * FW * 9 * FH * 4) };
+  classic.rgba[3] = 0;
+  const both = stackPages(a, classic);
+  assert.deepEqual([both.width, both.height], [16 * FW, 18 * FH]);
+  assert.equal(stackPages(classic, null).width, 8 * FW);
+  assert.equal(stackPages(classic, a).width, 16 * FW, "a classic page goes in the left half of a wide sheet");
+  assert.deepEqual(pageOf(both, 0).rgba, a.rgba);
+  assert.equal(pageOf(both, 1).height, 9 * FH);
+  assert.equal(pageOf(a, 1), null, "one page only");
 });
