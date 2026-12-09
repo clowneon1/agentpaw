@@ -302,8 +302,8 @@ pub fn run_hatch(args: &[String], hatch: bool) -> i32 {
     }
 }
 
-/// `say <text...> [--project P]`: the plain words are the message; the main pet says it
-/// unless `--project` names a hatched pet.
+/// `say <text...> [--project P]`: the plain words are the message; every pet says it
+/// unless `--project` names one.
 pub fn parse_say(args: &[String]) -> (String, String) {
     let mut project = String::new();
     let mut words = Vec::new();

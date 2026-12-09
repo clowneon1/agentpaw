@@ -32,27 +32,15 @@ const DEV_LABELS: Record<PetState, string> = {
 export interface MenuOptions {
   devAvailable: boolean; // true in development builds only
   devActionsShown: boolean; // user's show/hide choice
-  inProject?: boolean; // true for a hatched project's pet, which can be released
-  hatchable?: readonly string[]; // main pet only: active projects that could get their own pet
 }
 
-/** At most this many "Hatch a pet for …" entries, so the menu fits its window. */
-export const MAX_HATCH_ITEMS = 4;
-const HATCH_PREFIX = "hatch:";
-
-/** Returns the menu items. Settings is always there; test actions only in dev builds. */
+/** Returns the menu items. Settings and Release are always there; test actions only in dev builds. */
 export function buildMenu(opts: MenuOptions): MenuItem[] {
   const items: MenuItem[] = [
     { kind: "header", label: "Pet" },
     { kind: "action", label: "Settings…", action: "open-settings" },
+    { kind: "action", label: "Release this pet", action: "release-pet" },
   ];
-  if (opts.inProject) {
-    items.push({ kind: "action", label: "Release this pet", action: "release-pet" });
-  } else {
-    for (const project of (opts.hatchable ?? []).slice(0, MAX_HATCH_ITEMS)) {
-      items.push({ kind: "action", label: `Hatch a pet for ${project}`, action: HATCH_PREFIX + project });
-    }
-  }
 
   if (!opts.devAvailable) return items;
 
@@ -72,11 +60,6 @@ export function buildMenu(opts: MenuOptions): MenuItem[] {
   }
 
   return items;
-}
-
-/** The project a hatch action names ("hatch:api" -> "api"). Null for other actions. */
-export function hatchProjectFor(action: string): string | null {
-  return action.startsWith(HATCH_PREFIX) ? action.slice(HATCH_PREFIX.length) : null;
 }
 
 /** The bridge state name for a dev action ("dev:work" -> "work"). Null for other actions. */

@@ -98,6 +98,13 @@ test("every bridge state has an animation", () => {
   }
 });
 
+test("by default each action has its own row, rows 0 to 6 in order, all 8 frames", () => {
+  const order = ["idle", "sleep", "think", "work", "wait", "success", "error"];
+  assert.deepEqual(order.map((s) => ANIMS[s].row), [0, 1, 2, 3, 4, 5, 6]);
+  for (const s of order) assert.deepEqual([ANIMS[s].start, ANIMS[s].frames], [0, COLS], s);
+  assert.equal(order.length, STATES.length, "every state is in the order");
+});
+
 test("animations stay inside the 8x9 sheet", () => {
   for (const s of STATES) {
     const a = ANIMS[s];
@@ -128,11 +135,12 @@ test("saved poses replace the defaults for their states only", async () => {
   assert.deepEqual(resolveAnims(undefined), ANIMS);
 });
 
-test("say: a calm bubble under the pet's name, only in the window it is for", async () => {
+test("say: a calm bubble under the pet's name, in the window it is for or in every pet", async () => {
   const { sayBubble, saidTo, SAY_POSE } = await import("../src/petStates.ts");
   assert.deepEqual(sayBubble("Hi Bhavishya!", "Flora"), { title: "Flora", text: "Hi Bhavishya!", alert: false });
   assert.equal(sayBubble("hi").title, null);
-  assert.equal(saidTo({ project: "" }, ""), true);
-  assert.equal(saidTo({ project: "api" }, ""), false);
+  assert.equal(saidTo({ project: "api" }, "api"), true);
+  assert.equal(saidTo({ project: "api" }, "web"), false);
+  assert.equal(saidTo({ project: "" }, "web"), true, "no project: every pet");
   assert.equal(SAY_POSE, "wait", "the paw-raised wave");
 });

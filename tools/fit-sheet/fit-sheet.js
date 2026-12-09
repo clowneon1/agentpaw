@@ -24,7 +24,8 @@ const FW = 192, FH = 208, COLS = 8, ROWS = 9;
 const W = FW * COLS, H = FH * ROWS;
 const MARGIN_X = 6, MARGIN_BOTTOM = 6, MARGIN_TOP = 4;
 // Frames the app's default poses read in each row (app/src/petStates.ts ANIMS).
-const NEEDED = { 0: 3, 2: 8, 3: 4, 5: 8, 6: 2, 7: 6 };
+// One action per row, rows 0-6, all 8 frames. Rows 7-8 are free and keep what they have.
+const NEEDED = { 0: 8, 1: 8, 2: 8, 3: 8, 4: 8, 5: 8, 6: 8 };
 
 // ---------- PNG ----------
 
@@ -343,4 +344,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { decodePng, encodePng, backgroundMask, components, poses, rowsOf };
+module.exports = { decodePng, encodePng, backgroundMask, components, poses, rowsOf, NEEDED };

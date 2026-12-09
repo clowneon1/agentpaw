@@ -21,7 +21,7 @@ user controls is the look (which sheet and which rows show each state) and the b
 | Avatar | One bundled pet (Fluffy Dog, `app/public/pets/fluffy-dog/`) | Choose an avatar folder: `pet.json` + 8×9 sheet, checked on import |
 | Rows per state | Hardcoded in `petStates.ts` (`ANIMS`) | Per-state row, start, frames, fps, edited in a settings window with a sheet preview |
 | Timings | Constants in `config.ts`, `config.rs`, `bridge.rs`; rebuild to change | `settings.json`, validated, editable in the app, with reset to defaults |
-| Windows | Main window plus one per project (max 8); no close | One main pet for every session; hatch a pet per project on request; remember positions; keep on screen across monitors |
+| Windows | One window per hatched project (max 8); no close | No pet until hatched; one pet per project, hatched with `agentpaw hatch`; remember positions; keep on screen across monitors |
 | Menus | Right-click on the pet (test actions in debug builds only) | Tray icon menu (Settings, Quit) and pet menu (Settings, Hatch / Release) |
 | Settings window | None | Tabs: Pet (avatar), Poses, Timings, Hooks, About |
 | Summary text | `project: status`, tool name only | Keep. Add per-session counts for the summary |
@@ -75,7 +75,7 @@ Status: built, not yet checked on screen. Tray icon (Settings, Quit), Settings i
   that shows the backup path.
 
 ### M4 — Project windows
-Status: built, not yet checked on screen. Each pet remembers its window position (placements.json, written when a pet is hatched, released, closed or on app exit). A saved spot that is no longer on a monitor moves to the first monitor. The layout is checked every 3 seconds; when a monitor is added, removed or moved, pets that are off screen are moved back. The main pet shows every session; a project gets its own pet only when hatched (main pet menu or `agentpaw hatch`). Settings lists every pet with its name (editable) and a Release button for hatched pets. The cap is the Pet tab setting Most project pets (1 to 16, default 8). Rust 83 tests, Node 62 tests pass; npm run build passes.
+Status: built, not yet checked on screen. Each pet remembers its window position (placements.json, written when a pet is hatched, released, closed or on app exit). A saved spot that is no longer on a monitor moves to the first monitor. The layout is checked every 3 seconds; when a monitor is added, removed or moved, pets that are off screen are moved back. No pet shows until one is hatched with `agentpaw hatch` (one per project, named Flora unless named). Settings lists every pet with its name (editable) and a Release button for hatched pets. The cap is the Pet tab setting Most project pets (1 to 16, default 8). Rust 83 tests, Node 62 tests pass; npm run build passes.
 
 - Hide and restore a project's pet. Remember each window's position per project.
 - Clamp positions to a visible monitor after display changes. (Built: checked every 3 seconds.)
@@ -97,7 +97,7 @@ Status: partly built. Reduced motion follows the Windows setting (no hops or pul
 - Manual smoke checklist (below), run before each release.
 
 ## Smoke checklist (manual, per release)
-1. Start the app once. One main pet window, no errors in the terminal.
+1. Start the app once. No pet window, the tray icon is there, no errors in the terminal.
 2. Start a second copy. It exits without a second window.
 3. Run a prompt in a project. Its pet appears, shows think then work, and goes idle.
 4. Click the pet during work. It relaxes and shows the summary.
@@ -106,7 +106,7 @@ Status: partly built. Reduced motion follows the Windows setting (no hops or pul
 7. Close the settings window. Settings are saved.
 8. Quit from the tray. No process remains on port 47821.
 9. Install hooks from the Hooks tab (user scope). Preview lists seven events; a backup is shown. A new Claude Code session moves its pet. Uninstall Node first to prove it is not needed.
-10. Work in a project: only the main pet reacts. Hatch a pet for it from the main pet's menu (and once with `agentpaw hatch` in a terminal): a project pet opens and takes over that project's sessions. Restart: it is still hatched. Release it: the main pet takes over again.
+10. Work in a project: no pet reacts. Run `agentpaw hatch` in the project folder: a pet named Flora opens and shows that project's sessions. Restart: it is still hatched. Release it: it closes, and the app keeps running in the tray.
 11. Drag a pet, restart: it comes back to the same spot. Unplug its monitor: it moves back on screen within a few seconds.
 12. Hover the tray icon: the tooltip names what is waiting or working.
 13. Turn on Start with Windows, sign out and in: the pet starts. Turn it off: the Run entry is gone.

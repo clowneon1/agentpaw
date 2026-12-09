@@ -9,15 +9,16 @@ export interface Anim {
   fps: number;
 }
 
-// Rows follow the shared sheet layout (see the prompt in docs and dev-assets/fluffy-dog).
+// Default sheet layout (docs/SHEET-PROMPT.md): one row per action, rows 0-6, 8 frames each.
+// Rows 7 and 8 are free. Users can point any action at any cells in Settings > Poses.
 export const ANIMS: Record<PetState, Anim> = {
-  idle: { row: 0, start: 0, frames: 3, fps: 4 }, // calm, open eyes
-  think: { row: 6, start: 0, frames: 2, fps: 1.5 }, // slow switch between laptop and hand to chin
-  work: { row: 7, start: 0, frames: 6, fps: 6 }, // focused on the laptop
-  wait: { row: 3, start: 0, frames: 4, fps: 3 }, // paw raised, attention
-  success: { row: 2, start: 0, frames: 8, fps: 6 }, // smiling
-  error: { row: 5, start: 0, frames: 8, fps: 3 }, // crying
-  sleep: { row: 5, start: 5, frames: 2, fps: 0.5 }, // droopy to closed eyes, slow breathing
+  idle: { row: 0, start: 0, frames: 8, fps: 4 }, // calm, breathing, blinking
+  sleep: { row: 1, start: 0, frames: 8, fps: 2 }, // eyes closed, slow breathing
+  think: { row: 2, start: 0, frames: 8, fps: 3 }, // paw on chin, looking up
+  work: { row: 3, start: 0, frames: 8, fps: 8 }, // typing on the laptop
+  wait: { row: 4, start: 0, frames: 8, fps: 4 }, // paw raised, waving for attention
+  success: { row: 5, start: 0, frames: 8, fps: 8 }, // happy, celebrating
+  error: { row: 6, start: 0, frames: 8, fps: 4 }, // upset, teary
 };
 
 // Summary text shown once the user has acknowledged, or for states without an attention message.
@@ -46,7 +47,7 @@ export function resolveAnims(saved: Partial<Record<PetState, Anim>> | undefined)
 
 // What the bridge sends, one per project (see PetView in app/src-tauri/src/bridge.rs).
 export interface PetView {
-  project: string; // "" for sessions with no project (the main window)
+  project: string; // the hatched project this pet belongs to
   state: PetState;
   text: string | null; // for example "editing App.tsx"; null when unknown
   name?: string | null; // the pet's name, for example "Mochi"
@@ -79,9 +80,9 @@ export function sayBubble(text: string, name: string | null = null): Bubble {
   return { title: name || null, text, alert: false };
 }
 
-/** True if a message is for this window ("" is the main pet). */
+/** True if a message is for this window. A message with no project is for every pet. */
 export function saidTo(said: { project: string }, project: string): boolean {
-  return said.project === project;
+  return said.project === "" || said.project === project;
 }
 
 /** Any state that a click calms down: everything except idle and sleep. */

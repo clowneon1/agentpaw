@@ -25,9 +25,9 @@ pub struct Spot {
 pub struct Store {
     /// Last position per project.
     pub spots: BTreeMap<String, Spot>,
-    /// Projects the user hatched a pet for. Every other project's sessions show on the main pet.
+    /// Projects the user hatched a pet for. Other projects have no pet.
     pub hatched: BTreeSet<String>,
-    /// Each pet's name, by project ("" is the main pet). Kept after a release, so a pet
+    /// Each pet's name, by project. Kept after a release, so a pet
     /// hatched again gets its old name back.
     pub names: BTreeMap<String, String>,
     /// A hatched pet's own avatar id, by project. Missing means the avatar setting.

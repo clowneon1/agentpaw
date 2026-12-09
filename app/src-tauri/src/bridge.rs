@@ -64,7 +64,7 @@ pub struct PbpEvent {
 
 /// What one pet shows: the project it belongs to, its state, a line about the session behind
 /// that state ("editing App.tsx"), and the pet's name. Sessions with no project belong to the
-/// project "" (the main window). The bridge leaves `name` empty; the window layer fills it in.
+/// project "", which has no pet. The bridge leaves `name` empty; the window layer fills it in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PetView {
     pub project: String,
@@ -114,8 +114,8 @@ pub fn stage(tool: Option<&str>, target: Option<&str>) -> String {
     }
 }
 
-/// The line for a session's state, for example "editing App.tsx". The pet's name and, on the
-/// main pet, the project are added by the window layer. None for idle and sleep.
+/// The line for a session's state, for example "editing App.tsx". The pet's name is added by
+/// the window layer. None for idle and sleep.
 pub fn summary_text(state: PetState, tool: Option<&str>, target: Option<&str>) -> Option<String> {
     let line = match state {
         PetState::Wait => "needs your input".to_string(),
@@ -189,7 +189,7 @@ pub struct Hatch {
     pub avatar: Option<String>,
 }
 
-/// A message for a pet to say, from `agentpaw say`. `project` "" is the main pet.
+/// A message for a pet to say, from `agentpaw say`. `project` "" is every pet.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Say {
     pub project: String,

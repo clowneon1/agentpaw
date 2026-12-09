@@ -1,6 +1,6 @@
 // Draws the default character sheets: 8 columns x 9 rows of 192x208 frames, PNG with alpha.
-// Rows follow the default poses in app/src/petStates.ts: 0 idle, 2 success, 3 wait,
-// 5 error (sleep at columns 5-6), 6 think, 7 work. Other rows repeat idle.
+// Rows follow the default poses in app/src/petStates.ts, one action per row, 8 frames each:
+// 0 idle, 1 sleep, 2 think, 3 work, 4 wait, 5 success, 6 error. Rows 7-8 repeat idle.
 // Run: node tools/make-sheets/make-sheets.js   (writes app/public/pets/<id>/<id>.png; import it from Settings, Pet tab)
 const fs = require("fs");
 const path = require("path");
@@ -198,16 +198,16 @@ function drawFrame(c, ch, col, row, state, t) {
   }
 }
 
-function rowState(row, col) {
-  if (row === 5) return col >= 5 ? "sleep" : "error";
-  return { 0: "idle", 2: "success", 3: "wait", 6: "think", 7: "work" }[row] || "idle";
+const ROW_STATES = ["idle", "sleep", "think", "work", "wait", "success", "error"];
+function rowState(row) {
+  return ROW_STATES[row] || "idle";
 }
 
 const outRoot = path.join(__dirname, "..", "..", "app", "public", "pets");
 for (const ch of CHARACTERS) {
   const c = makeCanvas();
   for (let row = 0; row < ROWS; row++)
-    for (let col = 0; col < COLS; col++) drawFrame(c, ch, col, row, rowState(row, col), col / COLS);
+    for (let col = 0; col < COLS; col++) drawFrame(c, ch, col, row, rowState(row), col / COLS);
   const dir = path.join(outRoot, ch.id);
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, `${ch.id}.png`), png(c.buf));

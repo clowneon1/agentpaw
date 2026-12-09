@@ -14,13 +14,13 @@ Status: design. Builds on `docs/ATTENTION.md`. The current build is noted where 
 
 | Moment | Signal (source) | Pose and motion | Bubble | Feeling it should leave |
 |---|---|---|---|---|
-| Focused work | `work`, `think` | Row 7 (focused) or row 6 (slow switch). No hop. | None | Company |
-| Task finished | `success` | Row 2 (smile), one hop, then settles to neutral | "Task finished" | Brief delight |
-| One error | `error` | Row 5 (sad), one soft hop | "Error: check Claude Code" | Noticed, not alarmed |
-| Repeated errors | 3 or more `error` events in 5 min, same session (proposed) | Row 5, no hop, slower frame rate | Same text | Steady, not nagged |
-| Action required | `wait` | Row 3 (paw raised), two hops, repeat every 60 s until clicked | Random message from the list | Attention without panic |
+| Focused work | `work`, `think` | Row 3 (`work`, typing) or row 2 (`think`). No hop. | None | Company |
+| Task finished | `success` | Row 5 (happy), one hop, then settles to neutral | "Task finished" | Brief delight |
+| One error | `error` | Row 6 (upset), one soft hop | "Error: check Claude Code" | Noticed, not alarmed |
+| Repeated errors | 3 or more `error` events in 5 min, same session (proposed) | Row 6, no hop, slower frame rate | Same text | Steady, not nagged |
+| Action required | `wait` | Row 4 (paw raised, waving), two hops, repeat every 60 s until clicked | Random message from the list | Attention without panic |
 | Long idle | `idle` for 60 s with no click (current: 60 s) | One hop, once per 5 min at most (current cooldown) | None | Invited, not nagged |
-| Rest | `sleep` (no events for the idle time) | Row 5 frames 5–6, 0.5 fps, slow breathing | "zzz" | Permission to rest |
+| Rest | `sleep` (no events for the idle time) | Row 1 (eyes closed), 2 fps, slow breathing | "zzz" | Permission to rest |
 
 ## Interactions
 

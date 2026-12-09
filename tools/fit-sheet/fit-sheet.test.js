@@ -1,7 +1,7 @@
 // Run: node --test tools/fit-sheet/fit-sheet.test.js
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { decodePng, encodePng, backgroundMask, components, poses, rowsOf } = require("./fit-sheet.js");
+const { decodePng, encodePng, backgroundMask, components, poses, rowsOf, NEEDED } = require("./fit-sheet.js");
 
 /** A grey picture with outlined boxes ("poses"), each filled with lavender. */
 function picture(width, height, boxes, extra = () => {}) {
@@ -60,4 +60,9 @@ test("rows go top to bottom and left to right", () => {
   assert.equal(rows.length, 2);
   assert.deepEqual(rows[0].map((q) => q.x0), [0, 300]);
   assert.deepEqual(rows[1].map((q) => q.x0), [0, 150]);
+});
+
+test("action rows 0-6 are filled to 8 frames; rows 7-8 are left alone", () => {
+  assert.deepEqual(Object.keys(NEEDED).map(Number), [0, 1, 2, 3, 4, 5, 6]);
+  assert.ok(Object.values(NEEDED).every((n) => n === 8));
 });

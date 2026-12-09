@@ -157,7 +157,7 @@ async fn set_pet_avatar(app: tauri::AppHandle, project: String, avatar: Option<S
     on_main(&app, move |app| windows::set_avatar(app, &project, avatar.as_deref()))
 }
 
-/// Renames a pet ("" is the main pet). Returns the name as saved.
+/// Renames a pet. Returns the name as saved.
 #[tauri::command]
 async fn rename_pet(app: tauri::AppHandle, project: String, name: String) -> Result<String, String> {
     let (tx, rx) = std::sync::mpsc::channel();
@@ -167,22 +167,16 @@ async fn rename_pet(app: tauri::AppHandle, project: String, name: String) -> Res
     rx.recv().map_err(|e| e.to_string())?
 }
 
-/// Closes a project's pet; its sessions go back to the main pet.
+/// Closes a project's pet.
 #[tauri::command]
 async fn release_pet(app: tauri::AppHandle, project: String) -> Result<(), String> {
     on_main(&app, move |app| windows::release(app, &project))
 }
 
-/// Every pet with its name (main pet first, project ""), for the Settings list.
+/// Every hatched pet with its name, for the Settings list.
 #[tauri::command]
 fn list_pets(pets: tauri::State<'_, windows::Pets>) -> Vec<windows::NamedPet> {
     pets.named()
-}
-
-/// Active projects without their own pet, for the main pet's menu.
-#[tauri::command]
-fn hatchable_projects(pets: tauri::State<'_, windows::Pets>) -> Vec<String> {
-    pets.hatchable()
 }
 
 /// True if agentpaw starts when the user signs in to Windows.
@@ -279,7 +273,6 @@ pub fn run() {
             rename_pet,
             set_pet_avatar,
             list_pets,
-            hatchable_projects,
             get_autostart,
             set_autostart,
             pick_folder,
@@ -356,10 +349,11 @@ pub fn run() {
         })
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
-        .run(|app, event| {
+        .run(|app, event| match event {
+            // There may be no pet window at all: the app lives in the tray until Quit.
+            tauri::RunEvent::ExitRequested { code: None, api, .. } => api.prevent_exit(),
             // Positions are saved as they change in memory; write them once more on exit.
-            if let tauri::RunEvent::Exit = event {
-                tauri::Manager::state::<windows::Pets>(app).save_now();
-            }
+            tauri::RunEvent::Exit => tauri::Manager::state::<windows::Pets>(app).save_now(),
+            _ => {}
         });
 }
