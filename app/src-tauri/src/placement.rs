@@ -1,7 +1,7 @@
-//! Where each project's pet window was last left, and which pets the user hid.
+//! Where each project's pet window was last left, and which projects have their own pet.
 //!
 //! Kept in `placements.json` next to the settings. A missing or broken file means no saved
-//! positions and nothing hidden. Positions are physical pixels, as the OS reports them.
+//! positions and no hatched pets. Positions are physical pixels, as the OS reports them.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -25,8 +25,8 @@ pub struct Spot {
 pub struct Store {
     /// Last position per project.
     pub spots: BTreeMap<String, Spot>,
-    /// Projects whose pet the user hid. They are not reopened until shown again.
-    pub hidden: BTreeSet<String>,
+    /// Projects the user hatched a pet for. Every other project's sessions show on the main pet.
+    pub hatched: BTreeSet<String>,
 }
 
 /// A monitor's work area, or a window's rectangle, in physical pixels.
@@ -149,13 +149,19 @@ mod tests {
 
         let mut store = Store::default();
         store.spots.insert("app".into(), Spot { x: 12, y: -4 });
-        store.hidden.insert("docs".into());
+        store.hatched.insert("docs".into());
         save(&path, &store).unwrap();
         assert_eq!(load(&path), store);
 
         fs::write(&path, "{ not json").unwrap();
         assert_eq!(load(&path), Store::default());
         assert_eq!(load(&dir.join("missing.json")), Store::default());
+
+        // A file from before hatching (with a "hidden" list) keeps its spots.
+        fs::write(&path, r#"{"spots":{"app":{"x":1,"y":2}},"hidden":["docs"]}"#).unwrap();
+        let old = load(&path);
+        assert_eq!(old.spots.get("app"), Some(&Spot { x: 1, y: 2 }));
+        assert!(old.hatched.is_empty());
         let _ = fs::remove_dir_all(&dir);
     }
 }

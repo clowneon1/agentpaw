@@ -143,13 +143,22 @@ struct SessionEntry {
     tool: Option<String>,
 }
 
+/// Called with a project name and true to hatch its pet, false to release it.
+type HatchHandler = Box<dyn Fn(String, bool) + Send>;
+
 #[derive(Default)]
 pub struct Pet {
     sessions: Mutex<HashMap<String, SessionEntry>>,
     timings: Mutex<Timings>,
+    on_hatch: Mutex<Option<HatchHandler>>,
 }
 
 impl Pet {
+    /// Sets what POST /v1/hatch does. Until set, hatch requests are accepted and dropped.
+    pub fn set_on_hatch(&self, handler: impl Fn(String, bool) + Send + 'static) {
+        *self.on_hatch.lock().unwrap() = Some(Box::new(handler));
+    }
+
     /// Applies an event without a project. Used by tests; the bridge itself uses `apply_detail`.
     #[allow(dead_code)]
     pub fn apply(&self, session: &str, event: &str, status: Option<&str>, now: Instant) {
@@ -372,13 +381,47 @@ fn handle_events(pet: &Pet, bucket: &mut Bucket, req: &mut Request, batch: bool)
     json_reply(202, json!({ "accepted": accepted }))
 }
 
+/// Body of POST /v1/hatch. `hatch: false` releases the project's pet instead.
+#[derive(Deserialize)]
+struct HatchRequest {
+    project: String,
+    #[serde(default = "yes")]
+    hatch: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+fn handle_hatch(pet: &Pet, bucket: &mut Bucket, req: &mut Request) -> Reply {
+    let body = match read_body(req, MAX_EVENT_BODY) {
+        Ok(b) => b,
+        Err(413) => return json_reply(413, json!({ "error": "body too large" })),
+        Err(_) => return json_reply(400, json!({ "error": "bad request" })),
+    };
+    let Ok(request) = serde_json::from_str::<HatchRequest>(&body) else {
+        return json_reply(400, json!({ "error": "invalid hatch request" }));
+    };
+    let project = clean_label(&request.project);
+    if project.is_empty() {
+        return json_reply(400, json!({ "error": "project is required" }));
+    }
+    if !bucket.take(Instant::now()) {
+        return json_reply(429, json!({ "error": "rate limited" }));
+    }
+    if let Some(handler) = pet.on_hatch.lock().unwrap().as_ref() {
+        handler(project.clone(), request.hatch);
+    }
+    json_reply(202, json!({ "project": project, "hatch": request.hatch }))
+}
+
 fn route(pet: &Pet, token: &str, bucket: &mut Bucket, req: &mut Request) -> Reply {
     let path = req.url().split('?').next().unwrap_or("").to_string();
     let method = req.method().clone();
 
     let expected = match path.as_str() {
         "/v1/health" | "/v1/state" => Method::Get,
-        "/v1/event" | "/v1/events" => Method::Post,
+        "/v1/event" | "/v1/events" | "/v1/hatch" => Method::Post,
         _ => return json_reply(404, json!({ "error": "not found" })),
     };
     if method != expected {
@@ -395,6 +438,7 @@ fn route(pet: &Pet, token: &str, bucket: &mut Bucket, req: &mut Request) -> Repl
             json_reply(200, json!({ "overall": overall, "sessions": sessions }))
         }
         "/v1/event" => handle_events(pet, bucket, req, false),
+        "/v1/hatch" => handle_hatch(pet, bucket, req),
         _ => handle_events(pet, bucket, req, true),
     }
 }
@@ -864,6 +908,30 @@ mod tests {
         assert_eq!(status, 200);
         assert!(body.contains("\"overall\":\"work\""), "{body}");
         assert!(body.contains("\"s1\":\"work\""), "{body}");
+    }
+
+    #[test]
+    fn hatch_requests_reach_the_handler() {
+        let dir = std::env::temp_dir().join(format!("agentpaw-test-{}-hatch", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let pet = start(&dir, 0, |_| {}).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        pet.set_on_hatch(move |project, hatch| tx.send((project, hatch)).unwrap());
+        let info: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(dir.join("bridge.json")).unwrap()).unwrap();
+        let port = info["port"].as_u64().unwrap() as u16;
+        let token = fs::read_to_string(dir.join("token")).unwrap().trim().to_string();
+
+        assert_eq!(request(port, "POST", "/v1/hatch", None, r#"{"project":"app"}"#).0, 401);
+        assert_eq!(request(port, "POST", "/v1/hatch", Some(&token), r#"{"project":"app"}"#).0, 202);
+        assert_eq!(rx.recv().unwrap(), ("app".to_string(), true));
+        let release = r#"{"project":"app","hatch":false}"#;
+        assert_eq!(request(port, "POST", "/v1/hatch", Some(&token), release).0, 202);
+        assert_eq!(rx.recv().unwrap(), ("app".to_string(), false));
+        assert_eq!(request(port, "POST", "/v1/hatch", Some(&token), r#"{"project":" "}"#).0, 400);
+        assert_eq!(request(port, "POST", "/v1/hatch", Some(&token), "nope").0, 400);
+        assert_eq!(request(port, "GET", "/v1/hatch", Some(&token), "").0, 405);
+        assert!(rx.try_recv().is_err(), "bad requests never reach the handler");
     }
 
     #[test]

@@ -1,11 +1,11 @@
-//! One pet window per project. Windows are opened on the main thread, at most one per
-//! project per run, and no more than the `max_pet_windows` setting in total. The main window
-//! handles sessions that have no project.
+//! The main pet shows every session. The user can hatch a pet for a project, from the main
+//! pet's menu or with `agentpaw hatch` in the project folder; that project's sessions then show
+//! on its own pet instead. Releasing the pet hands them back to the main pet.
 //!
-//! Each pet remembers where it was left. The user can hide a pet; hidden pets stay closed
-//! until the tray's "Show hidden pets" brings them back.
+//! Windows are opened on the main thread, at most one per project, and no more than the
+//! `max_pet_windows` setting in total. Each pet remembers where it was left.
 
-use std::collections::HashSet;
+use std::collections::{BTreeSet, HashSet};
 use std::path::PathBuf;
 use std::sync::Mutex;
 
@@ -21,8 +21,8 @@ const COLUMNS: usize = 4;
 /// Minimized windows report a position far off screen; that is not a place to remember.
 const OFF_SCREEN: i32 = -30_000;
 
-/// Project pets that have a window this run, the last views sent (so a window that opens
-/// late can ask for them), and the saved placements.
+/// Project pets that have a window this run, the last views from the bridge (one per project,
+/// before folding), and the saved placements and hatched projects.
 pub struct Pets {
     opened: Mutex<HashSet<String>>,
     last: Mutex<Vec<PetView>>,
@@ -47,8 +47,24 @@ impl Pets {
         *self.last.lock().unwrap() = views.to_vec();
     }
 
-    pub fn last_views(&self) -> Vec<PetView> {
-        self.last.lock().unwrap().clone()
+    /// What the pet windows show: the last views folded onto the main pet and hatched pets.
+    pub fn shown(&self) -> Vec<PetView> {
+        let hatched = self.store.lock().unwrap().hatched.clone();
+        fold(&self.last.lock().unwrap(), &hatched)
+    }
+
+    /// Active projects that don't have their own pet yet, in name order.
+    pub fn hatchable(&self) -> Vec<String> {
+        let store = self.store.lock().unwrap();
+        let last = self.last.lock().unwrap();
+        last.iter()
+            .map(|v| v.project.clone())
+            .filter(|p| !p.is_empty() && !store.hatched.contains(p))
+            .collect()
+    }
+
+    pub fn hatched(&self) -> Vec<String> {
+        self.store.lock().unwrap().hatched.iter().cloned().collect()
     }
 
     /// Writes the placements to disk. A failure is logged; the pets keep working.
@@ -82,27 +98,46 @@ fn cap(app: &AppHandle) -> usize {
     max as usize
 }
 
-/// Opens a window for each project in `views` that doesn't have one yet and isn't hidden.
-/// Main thread only.
-pub fn sync(app: &AppHandle, views: &[PetView]) {
+/// Folds per-project views into what the windows show. A hatched project keeps its own view.
+/// Every other project goes onto the main pet (project ""), which shows the most urgent of
+/// them; a tie keeps the first in name order. No main view when nothing is left for it.
+pub fn fold(views: &[PetView], hatched: &BTreeSet<String>) -> Vec<PetView> {
+    let mut main: Option<PetView> = None;
+    let mut own = Vec::new();
+    for view in views {
+        if !view.project.is_empty() && hatched.contains(&view.project) {
+            own.push(view.clone());
+        } else if main.as_ref().is_none_or(|m| view.state > m.state) {
+            main = Some(PetView { project: String::new(), ..view.clone() });
+        }
+    }
+    main.into_iter().chain(own).collect()
+}
+
+/// Sends the folded views to every window and opens pets that are due. Main thread only.
+pub fn publish(app: &AppHandle) {
+    use tauri::Emitter;
+    let shown = app.state::<Pets>().shown();
+    let _ = app.emit("pet-projects", &shown);
+    for view in &shown {
+        if !view.project.is_empty() {
+            ensure_open(app, &view.project);
+        }
+    }
+}
+
+/// Opens a project's pet unless it is open already or the cap is reached. Main thread only.
+fn ensure_open(app: &AppHandle, project: &str) {
     let pets = app.state::<Pets>();
     let cap = cap(app);
-    for view in views {
-        if view.project.is_empty() {
-            continue; // the main window
-        }
-        if pets.store.lock().unwrap().hidden.contains(&view.project) {
-            continue;
-        }
-        let mut opened = pets.opened.lock().unwrap();
-        if opened.contains(&view.project) || opened.len() >= cap {
-            continue;
-        }
-        let slot = opened.len();
-        opened.insert(view.project.clone());
-        drop(opened);
-        open(app, &view.project, slot);
+    let mut opened = pets.opened.lock().unwrap();
+    if opened.contains(project) || opened.len() >= cap {
+        return;
     }
+    let slot = opened.len();
+    opened.insert(project.to_string());
+    drop(opened);
+    open(app, project, slot);
 }
 
 fn open(app: &AppHandle, project: &str, slot: usize) {
@@ -203,38 +238,28 @@ pub fn relayout(app: &AppHandle) {
     }
 }
 
-/// Projects whose pet the user hid, in name order.
-pub fn hidden_projects(app: &AppHandle) -> Vec<String> {
-    app.state::<Pets>().store.lock().unwrap().hidden.iter().cloned().collect()
-}
-
-/// Shows a hidden project's pet again, if it has a session. Main thread only.
-pub fn unhide(app: &AppHandle, project: &str) {
-    let pets = app.state::<Pets>();
-    pets.store.lock().unwrap().hidden.remove(project);
-    pets.save_now();
-    let views = pets.last_views();
-    sync(app, &views);
-}
-
-/// Hides a project's pet: remembers that, and closes its window.
-pub fn hide(app: &AppHandle, project: &str) -> Result<(), String> {
-    let pets = app.state::<Pets>();
-    pets.store.lock().unwrap().hidden.insert(project.to_string());
-    pets.save_now();
-    match app.get_webview_window(&label_for(project)) {
-        Some(window) => window.close().map_err(|e| e.to_string()),
-        None => Ok(()),
+/// Gives a project its own pet and opens it at once, even before the project has a session.
+/// Main thread only.
+pub fn hatch(app: &AppHandle, project: &str) {
+    if project.is_empty() {
+        return;
     }
+    let pets = app.state::<Pets>();
+    pets.store.lock().unwrap().hatched.insert(project.to_string());
+    pets.save_now();
+    ensure_open(app, project);
+    publish(app);
 }
 
-/// Shows every hidden pet again and opens the ones that are due. Main thread only.
-pub fn show_hidden(app: &AppHandle) {
+/// Closes a project's pet and hands its sessions back to the main pet. Main thread only.
+pub fn release(app: &AppHandle, project: &str) {
     let pets = app.state::<Pets>();
-    pets.store.lock().unwrap().hidden.clear();
+    pets.store.lock().unwrap().hatched.remove(project);
     pets.save_now();
-    let views = pets.last_views();
-    sync(app, &views);
+    if let Some(window) = app.get_webview_window(&label_for(project)) {
+        let _ = window.close();
+    }
+    publish(app);
 }
 
 /// Tray tooltip: what needs you first, then what is busy. "agentpaw: all quiet" otherwise.
@@ -297,6 +322,40 @@ mod tests {
         assert_eq!(tray_summary(&[view(PetState::Idle), view(PetState::Sleep)]), "agentpaw: all quiet");
         let views = [view(PetState::Work), view(PetState::Think), view(PetState::Wait), view(PetState::Error)];
         assert_eq!(tray_summary(&views), "agentpaw: 1 waiting for you, 1 with an error, 2 working");
+    }
+
+    fn pv(project: &str, state: PetState) -> PetView {
+        PetView { project: project.into(), state, text: Some(format!("{project}: x")) }
+    }
+
+    #[test]
+    fn main_pet_shows_the_most_urgent_unhatched_session() {
+        let views = [pv("api", PetState::Work), pv("docs", PetState::Wait), pv("web", PetState::Idle)];
+        let shown = fold(&views, &BTreeSet::new());
+        assert_eq!(shown, vec![PetView { project: String::new(), ..pv("docs", PetState::Wait) }]);
+        assert_eq!(shown[0].text.as_deref(), Some("docs: x"), "the line still names the project");
+    }
+
+    #[test]
+    fn hatched_projects_keep_their_own_view() {
+        let hatched: BTreeSet<String> = ["docs".to_string()].into();
+        let views = [pv("api", PetState::Work), pv("docs", PetState::Wait)];
+        let shown = fold(&views, &hatched);
+        assert_eq!(shown.len(), 2);
+        assert_eq!(shown[0].project, "");
+        assert_eq!(shown[0].state, PetState::Work, "a hatched pet's state is not on the main pet");
+        assert_eq!(shown[1], pv("docs", PetState::Wait));
+    }
+
+    #[test]
+    fn fold_ties_and_empty_cases() {
+        assert!(fold(&[], &BTreeSet::new()).is_empty());
+        let tie = [pv("a", PetState::Work), pv("b", PetState::Work)];
+        assert_eq!(fold(&tie, &BTreeSet::new())[0].text.as_deref(), Some("a: x"));
+        let all: BTreeSet<String> = ["a".to_string(), "b".to_string()].into();
+        assert!(fold(&tie, &all).iter().all(|v| !v.project.is_empty()), "no main view left");
+        let no_project = [pv("", PetState::Think)];
+        assert_eq!(fold(&no_project, &all)[0].state, PetState::Think);
     }
 
     #[test]

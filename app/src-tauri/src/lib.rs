@@ -128,11 +128,40 @@ fn hooks_apply(
     hooks::apply(&path, remove)
 }
 
-/// Hides a project's pet until the tray brings it back. Async so closing the window
-/// does not wait on the main thread it is called from.
+/// Runs `f` on the main thread and waits for it. Window changes must happen there.
+fn on_main(app: &tauri::AppHandle, f: impl FnOnce(&tauri::AppHandle) + Send + 'static) -> Result<(), String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    let main = app.clone();
+    app.run_on_main_thread(move || {
+        f(&main);
+        let _ = tx.send(());
+    })
+    .map_err(|e| e.to_string())?;
+    rx.recv().map_err(|e| e.to_string())
+}
+
+/// Gives a project its own pet. Async so it can wait for the main thread.
 #[tauri::command]
-async fn hide_pet(app: tauri::AppHandle, project: String) -> Result<(), String> {
-    windows::hide(&app, &project)
+async fn hatch_pet(app: tauri::AppHandle, project: String) -> Result<(), String> {
+    on_main(&app, move |app| windows::hatch(app, &project))
+}
+
+/// Closes a project's pet; its sessions go back to the main pet.
+#[tauri::command]
+async fn release_pet(app: tauri::AppHandle, project: String) -> Result<(), String> {
+    on_main(&app, move |app| windows::release(app, &project))
+}
+
+/// Projects with their own pet, for the Settings list.
+#[tauri::command]
+fn list_hatched_pets(pets: tauri::State<'_, windows::Pets>) -> Vec<String> {
+    pets.hatched()
+}
+
+/// Active projects without their own pet, for the main pet's menu.
+#[tauri::command]
+fn hatchable_projects(pets: tauri::State<'_, windows::Pets>) -> Vec<String> {
+    pets.hatchable()
 }
 
 /// True if agentpaw starts when the user signs in to Windows.
@@ -146,25 +175,6 @@ async fn get_autostart() -> bool {
 async fn set_autostart(enabled: bool) -> Result<bool, String> {
     autostart::set(enabled)?;
     Ok(autostart::is_enabled())
-}
-
-/// Projects whose pet is hidden, for the Settings list.
-#[tauri::command]
-fn list_hidden_pets(app: tauri::AppHandle) -> Vec<String> {
-    windows::hidden_projects(&app)
-}
-
-/// Shows a hidden project's pet again. Waits until the window is open or decided.
-#[tauri::command]
-async fn show_pet(app: tauri::AppHandle, project: String) -> Result<(), String> {
-    let (tx, rx) = std::sync::mpsc::channel();
-    let main = app.clone();
-    app.run_on_main_thread(move || {
-        windows::unhide(&main, &project);
-        let _ = tx.send(());
-    })
-    .map_err(|e| e.to_string())?;
-    rx.recv().map_err(|e| e.to_string())
 }
 
 /// Opens the settings window. Used by the pet menu.
@@ -181,8 +191,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::tray::TrayIconBuilder;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit agentpaw", true, None::<&str>)?;
-    let show_hidden = MenuItem::with_id(app, "show-hidden", "Show hidden pets", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&settings, &show_hidden, &quit])?;
+    let menu = Menu::with_items(app, &[&settings, &quit])?;
     let mut tray = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("agentpaw: all quiet")
         .menu(&menu)
@@ -192,10 +201,6 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
                 tauri::async_runtime::spawn(async move {
                     let _ = windows::open_settings(&app);
                 });
-            }
-            "show-hidden" => {
-                let main = app.clone();
-                let _ = app.run_on_main_thread(move || windows::show_hidden(&main));
             }
             "quit" => app.exit(0),
             _ => {}
@@ -210,12 +215,17 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
 /// The latest views, so a pet window that opens late shows the right state at once.
 #[tauri::command]
 fn current_views(pets: tauri::State<'_, windows::Pets>) -> Vec<bridge::PetView> {
-    pets.last_views()
+    pets.shown()
 }
 
 /// Relay mode for Claude Code hooks: `agentpaw hook --source claude-code`. Returns the exit code.
 pub fn run_hook(args: &[String]) -> i32 {
     hook::run(args)
+}
+
+/// `agentpaw hatch [project]` (or `release`): asks the running pet to change a project's pet.
+pub fn run_hatch(args: &[String], hatch: bool) -> i32 {
+    hook::run_hatch(args, hatch)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -238,17 +248,18 @@ pub fn run() {
             avatar_sheet,
             import_avatar,
             open_settings,
-            hide_pet,
-            list_hidden_pets,
+            hatch_pet,
+            release_pet,
+            list_hatched_pets,
+            hatchable_projects,
             get_autostart,
             set_autostart,
-            show_pet,
             pick_folder,
             hooks_preview,
             hooks_apply
         ])
         .setup(|app| {
-            use tauri::{Emitter, Manager};
+            use tauri::Manager;
             app.manage(windows::Pets::new(
                 bridge::app_dir().map(|dir| dir.join("placements.json")).unwrap_or_default(),
             ));
@@ -274,17 +285,28 @@ pub fn run() {
             let handle = app.handle().clone();
             // Fail open: if the bridge can't start, the pet still runs.
             match bridge::start_default(move |views| {
-                let _ = handle.emit("pet-projects", &views);
                 handle.state::<windows::Pets>().remember(&views);
                 let main = handle.clone();
                 let _ = handle.run_on_main_thread(move || {
                     if let Some(tray) = main.tray_by_id(TRAY_ID) {
                         let _ = tray.set_tooltip(Some(windows::tray_summary(&views)));
                     }
-                    windows::sync(&main, &views);
+                    windows::publish(&main);
                 });
             }) {
                 Ok(pet) => {
+                    // `agentpaw hatch` / `release` from a terminal arrive through the bridge.
+                    let hatcher = app.handle().clone();
+                    pet.set_on_hatch(move |project, hatch| {
+                        let main = hatcher.clone();
+                        let _ = hatcher.run_on_main_thread(move || {
+                            if hatch {
+                                windows::hatch(&main, &project);
+                            } else {
+                                windows::release(&main, &project);
+                            }
+                        });
+                    });
                     pet.set_timings(loaded.timings.clone());
                     app.manage(pet);
                 }

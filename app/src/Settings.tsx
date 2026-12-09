@@ -245,10 +245,11 @@ function PetTab({
           }
         />
         <small>
-          {LIMITS.maxPetWindows[0]} to {LIMITS.maxPetWindows[1]}. One pet per project; hide one from its right-click menu.
+          {LIMITS.maxPetWindows[0]} to {LIMITS.maxPetWindows[1]}. The main pet shows every session until you hatch a
+          pet for a project.
         </small>
       </label>
-      <HiddenPets />
+      <HatchedPets />
       <StartWithWindows />
     </div>
   );
@@ -279,30 +280,33 @@ function StartWithWindows() {
   );
 }
 
-/// Pets the user hid from their right-click menu. Each can be shown again here.
-function HiddenPets() {
-  const [hidden, setHidden] = useState<string[]>([]);
+/// Projects with their own pet. Releasing one hands its sessions back to the main pet.
+function HatchedPets() {
+  const [hatched, setHatched] = useState<string[]>([]);
   const load = () => {
-    invoke<string[]>("list_hidden_pets")
-      .then(setHidden)
-      .catch(() => setHidden([]));
+    invoke<string[]>("list_hatched_pets")
+      .then(setHatched)
+      .catch(() => setHatched([]));
   };
   useEffect(load, []);
 
-  const show = (project: string) => {
-    invoke("show_pet", { project }).then(load).catch(load);
+  const release = (project: string) => {
+    invoke("release_pet", { project }).then(load).catch(load);
   };
 
   return (
     <>
-      <h2>Hidden pets</h2>
-      {hidden.length === 0 ? (
-        <p className="hint">No pets are hidden.</p>
+      <h2>Hatched pets</h2>
+      {hatched.length === 0 ? (
+        <p className="hint">
+          None yet. Right-click the main pet and choose "Hatch a pet for …", or run <code>agentpaw hatch</code> in a
+          project folder.
+        </p>
       ) : (
         <ul className="avatar-list">
-          {hidden.map((project) => (
+          {hatched.map((project) => (
             <li key={project}>
-              <button onClick={() => show(project)}>Show {project}</button>
+              <button onClick={() => release(project)}>Release {project}</button>
             </li>
           ))}
         </ul>

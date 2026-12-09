@@ -106,14 +106,19 @@ pub fn read_discovery(dir: &Path) -> Option<(u16, String)> {
 
 /// POSTs one event to the pet on 127.0.0.1. True only if the pet answers 202.
 pub fn send(port: u16, token: &str, body: &str) -> bool {
+    post(port, token, "/v1/event", body, STEP_TIMEOUT)
+}
+
+/// POSTs `body` to `path` on the pet. True only if the pet answers 202.
+fn post(port: u16, token: &str, path: &str, body: &str, step: Duration) -> bool {
     let addr = SocketAddr::from(([127, 0, 0, 1], port));
-    let Ok(mut stream) = TcpStream::connect_timeout(&addr, STEP_TIMEOUT) else {
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, step) else {
         return false;
     };
-    let _ = stream.set_write_timeout(Some(STEP_TIMEOUT));
-    let _ = stream.set_read_timeout(Some(STEP_TIMEOUT));
+    let _ = stream.set_write_timeout(Some(step));
+    let _ = stream.set_read_timeout(Some(step));
     let request = format!(
-        "POST /v1/event HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\n\
+        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\n\
          Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
         body.len()
     );
@@ -137,6 +142,41 @@ pub fn relay(hook_text: &str, source: &str, dir: &Path, now_secs: u64) -> bool {
         return false;
     };
     send(port, &token, &pbp.to_string())
+}
+
+/// The project a hatch command names: the argument that isn't a flag, else the folder it runs in.
+pub fn hatch_project(args: &[String], cwd: &str) -> String {
+    match args.iter().find(|a| !a.starts_with("--")) {
+        Some(name) => name.trim().chars().take(MAX_PROJECT).collect(),
+        None => project_name(cwd),
+    }
+}
+
+/// Asks the running pet to hatch (or release) a project's pet. True if it agreed.
+pub fn request_hatch(dir: &Path, project: &str, hatch: bool) -> bool {
+    let Some((port, token)) = read_discovery(dir) else {
+        return false;
+    };
+    let body = json!({ "project": project, "hatch": hatch }).to_string();
+    post(port, &token, "/v1/hatch", &body, Duration::from_secs(2))
+}
+
+/// Entry point for `agentpaw.exe hatch [project]` and `agentpaw.exe release [project]`.
+/// With no project, uses the current folder's name, the same name the hooks send.
+/// Returns 0 if the pet agreed, 1 otherwise (for example, the pet isn't running).
+pub fn run_hatch(args: &[String], hatch: bool) -> i32 {
+    let cwd = std::env::current_dir().map(|d| d.display().to_string()).unwrap_or_default();
+    let project = hatch_project(args, &cwd);
+    let done = !project.is_empty()
+        && crate::bridge::app_dir().is_ok_and(|dir| request_hatch(&dir, &project, hatch));
+    let verb = if hatch { "hatch" } else { "release" };
+    if done {
+        println!("agentpaw: asked the pet to {verb} {project}");
+        0
+    } else {
+        eprintln!("agentpaw: could not {verb} a pet for '{project}'. Is agentpaw running?");
+        1
+    }
 }
 
 /// Entry point for `agentpaw.exe hook ...`. Always returns 0: a hook must never block or
@@ -290,6 +330,35 @@ mod tests {
         assert!(request.contains(&format!("Authorization: Bearer {token}")));
         assert!(request.contains(r#""event":"task.end""#), "{request}");
         assert!(request.contains(r#""ts":"2001-09-09T01:46:40Z""#), "{request}");
+    }
+
+    #[test]
+    fn hatch_names_the_argument_or_the_current_folder() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        assert_eq!(hatch_project(&args(&[]), "D:\\work\\desktop-pet"), "desktop-pet");
+        assert_eq!(hatch_project(&args(&["api"]), "D:\\work\\desktop-pet"), "api");
+        assert_eq!(hatch_project(&args(&["--quiet"]), "/home/me/web"), "web");
+    }
+
+    #[test]
+    fn hatch_request_posts_to_the_hatch_route() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = vec![0u8; 4096];
+            let n = stream.read(&mut buf).unwrap();
+            stream.write_all(b"HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\n\r\n").unwrap();
+            String::from_utf8_lossy(&buf[..n]).to_string()
+        });
+        let dir = temp_dir("hatch");
+        std::fs::write(dir.join("bridge.json"), format!(r#"{{"port": {port}}}"#)).unwrap();
+        std::fs::write(dir.join("token"), "c".repeat(64)).unwrap();
+        assert!(request_hatch(&dir, "api", false));
+        let request = server.join().unwrap();
+        assert!(request.starts_with("POST /v1/hatch HTTP/1.1"), "{request}");
+        assert!(request.contains(r#""project":"api""#) && request.contains(r#""hatch":false"#), "{request}");
+        assert!(!request_hatch(&temp_dir("hatch-absent"), "api", true), "no pet running");
     }
 
     #[test]

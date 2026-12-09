@@ -29,7 +29,7 @@ import {
   shouldNudge,
 } from "./attention";
 import { ATTENTION_REPEAT, CALM_ERRORS, INTERACTION, NUDGE, applyUiTimings, type UiTimings } from "./config";
-import { buildMenu, devStateFor, type MenuItem } from "./menu";
+import { buildMenu, devStateFor, hatchProjectFor, type MenuItem } from "./menu";
 
 const DEV_SHOWN_KEY = "agentpaw.devActionsShown";
 
@@ -124,6 +124,7 @@ interface SettingsView {
 function App() {
   const [state, setState] = useState<PetState>("idle");
   const [detail, setDetail] = useState<string | null>(null); // session text from the bridge
+  const [hatchable, setHatchable] = useState<string[]>([]); // main pet: projects that can get a pet
   const [sheet, setSheet] = useState<Sheet>(BUNDLED_SHEET);
   const [anims, setAnims] = useState<Record<PetState, Anim>>(ANIMS);
   const [acknowledged, setAcknowledged] = useState(false);
@@ -169,6 +170,9 @@ function App() {
       const mine = viewFor(views, PROJECT);
       setState(mine.state);
       setDetail(mine.text);
+      if (PROJECT === "") {
+        invoke<string[]>("hatchable_projects").then(setHatchable).catch(() => {});
+      }
     };
     const unlisten = listen<PetView[]>("pet-projects", (event) => show(event.payload));
     // A window that opens after an event may have missed it, so ask for the latest views.
@@ -255,6 +259,7 @@ function App() {
     devAvailable: import.meta.env.DEV,
     devActionsShown,
     inProject: PROJECT !== "",
+    hatchable,
   });
   const openMenu = (e: ReactMouseEvent) => {
     e.preventDefault();
@@ -274,9 +279,15 @@ function App() {
       closeMenu();
       return;
     }
-    if (item.action === "hide-pet") {
-      // Closes this window; the tray's "Show hidden pets" brings it back.
-      invoke("hide_pet", { project: PROJECT }).catch(() => {});
+    if (item.action === "release-pet") {
+      // Closes this window; the project's sessions go back to the main pet.
+      invoke("release_pet", { project: PROJECT }).catch(() => {});
+      return;
+    }
+    const hatch = hatchProjectFor(item.action);
+    if (hatch) {
+      invoke("hatch_pet", { project: hatch }).catch(() => {});
+      closeMenu();
       return;
     }
     const stateName = devStateFor(item.action);

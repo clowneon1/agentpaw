@@ -21,8 +21,8 @@ user controls is the look (which sheet and which rows show each state) and the b
 | Avatar | One bundled cat (`app/public/pets/code-frenzy-cat/`) | Choose an avatar folder: `pet.json` + 8×9 sheet, checked on import |
 | Rows per state | Hardcoded in `petStates.ts` (`ANIMS`) | Per-state row, start, frames, fps, edited in a settings window with a sheet preview |
 | Timings | Constants in `config.ts`, `config.rs`, `bridge.rs`; rebuild to change | `settings.json`, validated, editable in the app, with reset to defaults |
-| Windows | Main window plus one per project (max 8); no close | Close or hide a project's pet; remember positions; keep on screen across monitors |
-| Menus | Right-click on the pet (test actions in debug builds only) | Tray icon menu (Settings, Quit) and pet menu (Settings, Hide this pet) |
+| Windows | Main window plus one per project (max 8); no close | One main pet for every session; hatch a pet per project on request; remember positions; keep on screen across monitors |
+| Menus | Right-click on the pet (test actions in debug builds only) | Tray icon menu (Settings, Quit) and pet menu (Settings, Hatch / Release) |
 | Settings window | None | Tabs: Pet (avatar), Poses, Timings, Hooks, About |
 | Summary text | `project: status`, tool name only | Keep. Add per-session counts for the summary |
 | Reminders | Designed in ATTENTION.md, not built | Stand-up, water, touch grass, each configurable and off by default until chosen |
@@ -68,14 +68,14 @@ Status: data side done. Avatar import (file picker, PNG/WebP header check, 8x9 g
 ### M3 — Tray and settings window
 Status: built, not yet checked on screen. Tray icon (Settings, Quit), Settings item in the pet menu in every build, settings window with Pet (avatar list, import, preview), Poses (state list, row/start/frames/speed, sheet grid click-to-pick, live pose preview, reset), Timings and About tabs. Hooks tab: install or remove the seven hooks for the user account or one project folder. Preview first, consent tick, backup kept. The hook command is now the app itself (`agentpaw.exe hook --source claude-code`), so Node is not needed on the user machine. Older installs that ran petbridge.js are replaced on the next install. Rust 74 tests, Node 60 tests pass; npm run build passes.
 
-- Tray icon: Settings, Quit. Pet menu: Settings, Hide this pet (debug test actions stay in
+- Tray icon: Settings, Quit. Pet menu: Settings, Hatch a pet for <project> / Release this pet (debug test actions stay in
   debug builds).
 - Settings window with tabs: Pet, Poses, Timings, Hooks, About.
 - Hooks tab shows install status and runs the same install/remove logic, after a confirm step
   that shows the backup path.
 
 ### M4 — Project windows
-Status: built, not yet checked on screen. Each pet remembers its window position (placements.json, written when a pet is hidden, closed or on app exit). A saved spot that is no longer on a monitor moves to the first monitor. The layout is checked every 3 seconds; when a monitor is added, removed or moved, pets that are off screen are moved back. Settings lists hidden pets with a Show button. Hide this pet from its right-click menu; tray "Show hidden pets" brings them back. The cap is the Pet tab setting Most project pets (1 to 16, default 8). Rust 83 tests, Node 62 tests pass; npm run build passes.
+Status: built, not yet checked on screen. Each pet remembers its window position (placements.json, written when a pet is hatched, released, closed or on app exit). A saved spot that is no longer on a monitor moves to the first monitor. The layout is checked every 3 seconds; when a monitor is added, removed or moved, pets that are off screen are moved back. The main pet shows every session; a project gets its own pet only when hatched (main pet menu or `agentpaw hatch`). Settings lists hatched pets with a Release button. The cap is the Pet tab setting Most project pets (1 to 16, default 8). Rust 83 tests, Node 62 tests pass; npm run build passes.
 
 - Hide and restore a project's pet. Remember each window's position per project.
 - Clamp positions to a visible monitor after display changes. (Built: checked every 3 seconds.)
@@ -106,7 +106,7 @@ Status: partly built. Reduced motion follows the Windows setting (no hops or pul
 7. Close the settings window. Settings are saved.
 8. Quit from the tray. No process remains on port 47821.
 9. Install hooks from the Hooks tab (user scope). Preview lists seven events; a backup is shown. A new Claude Code session moves its pet. Uninstall Node first to prove it is not needed.
-10. Hide a project's pet, restart the app: it stays hidden. Show it from the tray or the Pet tab.
+10. Work in a project: only the main pet reacts. Hatch a pet for it from the main pet's menu (and once with `agentpaw hatch` in a terminal): a project pet opens and takes over that project's sessions. Restart: it is still hatched. Release it: the main pet takes over again.
 11. Drag a pet, restart: it comes back to the same spot. Unplug its monitor: it moves back on screen within a few seconds.
 12. Hover the tray icon: the tooltip names what is waiting or working.
 13. Turn on Start with Windows, sign out and in: the pet starts. Turn it off: the Run entry is gone.

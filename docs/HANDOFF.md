@@ -35,11 +35,11 @@ Read this first when starting a new session in this folder.
   - Wait cue repeat slows after 10 min. Defaults in `app/src/config.ts`; the Timings tab overrides them.
   - With Windows animation effects off (reduced motion), no hops and no pulsing bubble.
   - Cloud-shaped bubble, and a "zzz" bubble in sleep.
-  - One pet window per project: sessions are grouped by the project folder name. Sessions with no project use the main window. Up to 8 by default (Pet tab, 1 to 16). Each pet remembers its position (`placements.json`) and is moved back on screen after a monitor change. "Hide this pet" in its menu; tray "Show hidden pets" or the Pet tab list brings it back.
+  - The main pet shows every session (the most urgent one wins). A project gets its own pet only when hatched: "Hatch a pet for <project>" in the main pet's right-click menu, or `agentpaw hatch [project]` in a terminal (`agentpaw release` undoes it). "Release this pet" in a project pet's menu hands its sessions back. Hatched projects are saved in `placements.json`. Up to 8 project pets (Pet tab, 1 to 16). Each pet remembers its position and is moved back on screen after a monitor change.
   - Single instance: a second copy checks the bridge health endpoint and exits if one is running.
-  - Tray icon: Settings, Show hidden pets, Quit. Its tooltip summarises what needs you ("1 waiting for you, 2 working").
-  - Settings window (tray or pet menu): Pet (avatar import, cap, hidden pets, start with Windows), Poses, Timings, Hooks (install/remove with preview, consent, backup), About.
-  - Right-click menu: Settings, Hide this pet, and test actions (dev builds only). Each test sends a real event through the bridge. Show/hide is saved in localStorage.
+  - Tray icon: Settings, Quit. Its tooltip summarises what needs you ("1 waiting for you, 2 working").
+  - Settings window (tray or pet menu): Pet (avatar import, cap, hatched pets with Release, start with Windows), Poses, Timings, Hooks (install/remove with preview, consent, backup), About.
+  - Right-click menu: Settings, Hatch a pet for <project> (main pet) or Release this pet (project pet), and test actions (dev builds only). Each test sends a real event through the bridge. Show/hide is saved in localStorage.
 - **Verified live:** the cat renders on a transparent background. Drag works. The bridge answers health and auth checks. An idle session went to sleep after 15 s. Test events move the cat between states. Hook JSON run through the relay moves a session through think, work, wait and success, and `SessionEnd` removes it.
 - **Click:** a click on any busy state (work, think, wait, error, success) shows the summary and the neutral pose. The summary is `project` then the status (for example "desktop-pet" / "running Bash").
 - **Not verified on screen:** the menu's window resize, the cloud bubble, the nudge hop, the 2-minute sleep, the click calm-down and summary, the new click hop, calm mode and slower repeat, and how the wrapped bubble looks.

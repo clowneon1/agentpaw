@@ -1,7 +1,7 @@
 // Run: node --test app/tests/menu.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildMenu, devStateFor, DEV_STATES } from "../src/menu.ts";
+import { buildMenu, devStateFor, hatchProjectFor, DEV_STATES, MAX_HATCH_ITEMS } from "../src/menu.ts";
 
 const actions = (items) => items.filter((i) => i.kind === "action").map((i) => i.action);
 
@@ -51,9 +51,19 @@ test("every state action maps back to a bridge state name", () => {
   assert.equal(devStateFor("toggle-dev-actions"), null);
 });
 
-test("a project's pet can be hidden from its menu; the main window cannot", () => {
-  const inProject = buildMenu({ devAvailable: false, devActionsShown: false, inProject: true });
-  assert.deepEqual(actions(inProject), ["open-settings", "hide-pet"]);
+test("a hatched pet can be released; the main pet cannot", () => {
+  const inProject = buildMenu({ devAvailable: false, devActionsShown: false, inProject: true, hatchable: ["x"] });
+  assert.deepEqual(actions(inProject), ["open-settings", "release-pet"]);
   const main = buildMenu({ devAvailable: false, devActionsShown: false, inProject: false });
   assert.deepEqual(actions(main), ["open-settings"]);
+});
+
+test("the main pet offers to hatch a pet for each active project, up to a limit", () => {
+  const main = buildMenu({ devAvailable: false, devActionsShown: false, hatchable: ["api", "web"] });
+  assert.deepEqual(actions(main), ["open-settings", "hatch:api", "hatch:web"]);
+  assert.equal(main.find((i) => i.action === "hatch:api").label, "Hatch a pet for api");
+  const many = buildMenu({ devAvailable: false, devActionsShown: false, hatchable: ["a", "b", "c", "d", "e", "f"] });
+  assert.equal(actions(many).filter((a) => a.startsWith("hatch:")).length, MAX_HATCH_ITEMS);
+  assert.equal(hatchProjectFor("hatch:my app"), "my app");
+  assert.equal(hatchProjectFor("open-settings"), null);
 });
