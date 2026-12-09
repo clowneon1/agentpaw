@@ -124,6 +124,7 @@ interface SettingsView {
 function App() {
   const [state, setState] = useState<PetState>("idle");
   const [detail, setDetail] = useState<string | null>(null); // session text from the bridge
+  const [name, setName] = useState<string | null>(null); // this pet's name
   const [hatchable, setHatchable] = useState<string[]>([]); // main pet: projects that can get a pet
   const [sheet, setSheet] = useState<Sheet>(BUNDLED_SHEET);
   const [anims, setAnims] = useState<Record<PetState, Anim>>(ANIMS);
@@ -170,6 +171,7 @@ function App() {
       const mine = viewFor(views, PROJECT);
       setState(mine.state);
       setDetail(mine.text);
+      if (mine.name) setName(mine.name); // kept while asleep, when the bridge sends no view
       if (PROJECT === "") {
         invoke<string[]>("hatchable_projects").then(setHatchable).catch(() => {});
       }
@@ -253,7 +255,7 @@ function App() {
 
   // After a click, the cat relaxes into the neutral pose and shows the summary.
   const shownState = poseFor(state, acknowledged);
-  const bubble = bubbleFor(state, acknowledged, message, detail);
+  const bubble = bubbleFor(state, acknowledged, message, detail, name);
 
   const menuItems = buildMenu({
     devAvailable: import.meta.env.DEV,

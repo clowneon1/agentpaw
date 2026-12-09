@@ -75,7 +75,7 @@ Status: built, not yet checked on screen. Tray icon (Settings, Quit), Settings i
   that shows the backup path.
 
 ### M4 — Project windows
-Status: built, not yet checked on screen. Each pet remembers its window position (placements.json, written when a pet is hatched, released, closed or on app exit). A saved spot that is no longer on a monitor moves to the first monitor. The layout is checked every 3 seconds; when a monitor is added, removed or moved, pets that are off screen are moved back. The main pet shows every session; a project gets its own pet only when hatched (main pet menu or `agentpaw hatch`). Settings lists hatched pets with a Release button. The cap is the Pet tab setting Most project pets (1 to 16, default 8). Rust 83 tests, Node 62 tests pass; npm run build passes.
+Status: built, not yet checked on screen. Each pet remembers its window position (placements.json, written when a pet is hatched, released, closed or on app exit). A saved spot that is no longer on a monitor moves to the first monitor. The layout is checked every 3 seconds; when a monitor is added, removed or moved, pets that are off screen are moved back. The main pet shows every session; a project gets its own pet only when hatched (main pet menu or `agentpaw hatch`). Settings lists every pet with its name (editable) and a Release button for hatched pets. The cap is the Pet tab setting Most project pets (1 to 16, default 8). Rust 83 tests, Node 62 tests pass; npm run build passes.
 
 - Hide and restore a project's pet. Remember each window's position per project.
 - Clamp positions to a visible monitor after display changes. (Built: checked every 3 seconds.)

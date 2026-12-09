@@ -43,25 +43,29 @@ test("a click calms any busy state into idle; sleep stays asleep", () => {
   assert.equal(poseFor("sleep", true), "sleep");
 });
 
-test("bubble: wait shows the cue until clicked, then the project summary", () => {
-  assert.deepEqual(bubbleFor("wait", false, "Psst", "app: needs your input"), {
-    title: null,
+test("bubble: wait shows the cue until clicked, then the summary, under the pet's name", () => {
+  assert.deepEqual(bubbleFor("wait", false, "Psst", "needs your input", "Mochi"), {
+    title: "Mochi",
     text: "Psst",
     alert: true,
   });
-  assert.deepEqual(bubbleFor("wait", true, "Psst", "app: needs your input"), {
-    title: "app",
+  assert.deepEqual(bubbleFor("wait", true, "Psst", "needs your input", "Mochi"), {
+    title: "Mochi",
     text: "needs your input",
     alert: false,
   });
 });
 
+test("bubble text with a colon is not split, and no name means no title", () => {
+  assert.deepEqual(bubbleFor("success", false, "x", "note: done"), { title: null, text: "note: done", alert: false });
+});
+
 test("bubble: work and think are quiet until clicked, then show the summary", () => {
-  assert.equal(bubbleFor("work", false, "x", "app: running Bash"), null);
-  assert.equal(bubbleFor("think", false, "x", "app: thinking"), null);
-  assert.deepEqual(bubbleFor("work", true, "x", "app: running Bash"), {
-    title: "app",
-    text: "running Bash",
+  assert.equal(bubbleFor("work", false, "x", "editing App.tsx", "Paw"), null);
+  assert.equal(bubbleFor("think", false, "x", "thinking", "Paw"), null);
+  assert.deepEqual(bubbleFor("work", true, "x", "editing App.tsx", "Paw"), {
+    title: "Paw",
+    text: "editing App.tsx",
     alert: false,
   });
 });
@@ -82,7 +86,7 @@ test("bubble without session text uses the fixed label and no title", () => {
 });
 
 test("summaryFor prefers the session text and falls back to the fixed label", () => {
-  assert.equal(summaryFor("wait", "app: needs your input"), "app: needs your input");
+  assert.equal(summaryFor("wait", "needs your input in api"), "needs your input in api");
   assert.equal(summaryFor("wait", null), SUMMARY.wait);
   assert.equal(summaryFor("sleep", null), "zzz");
   assert.equal(summaryFor("idle", null), undefined);

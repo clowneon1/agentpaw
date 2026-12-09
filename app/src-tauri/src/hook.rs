@@ -169,31 +169,45 @@ pub fn relay(hook_text: &str, source: &str, dir: &Path, now_secs: u64) -> bool {
     send(port, &token, &pbp.to_string())
 }
 
-/// The project a hatch command names: the argument that isn't a flag, else the folder it runs in.
+/// The value after `--name`, if any.
+pub fn hatch_name(args: &[String]) -> Option<String> {
+    let at = args.iter().position(|a| a == "--name")?;
+    args.get(at + 1).map(|n| n.trim().to_string()).filter(|n| !n.is_empty())
+}
+
+/// The project a hatch command names: the first argument that isn't a flag or the value of
+/// `--name`, else the folder it runs in.
 pub fn hatch_project(args: &[String], cwd: &str) -> String {
-    match args.iter().find(|a| !a.starts_with("--")) {
-        Some(name) => name.trim().chars().take(MAX_PROJECT).collect(),
+    let name_at = args.iter().position(|a| a == "--name").map(|i| i + 1);
+    let named = args.iter().enumerate().find(|(i, a)| !a.starts_with("--") && Some(*i) != name_at);
+    match named {
+        Some((_, project)) => project.trim().chars().take(MAX_PROJECT).collect(),
         None => project_name(cwd),
     }
 }
 
 /// Asks the running pet to hatch (or release) a project's pet. True if it agreed.
-pub fn request_hatch(dir: &Path, project: &str, hatch: bool) -> bool {
+pub fn request_hatch(dir: &Path, project: &str, hatch: bool, name: Option<&str>) -> bool {
     let Some((port, token)) = read_discovery(dir) else {
         return false;
     };
-    let body = json!({ "project": project, "hatch": hatch }).to_string();
+    let mut body = json!({ "project": project, "hatch": hatch });
+    if let Some(name) = name {
+        body["name"] = json!(name);
+    }
+    let body = body.to_string();
     post(port, &token, "/v1/hatch", &body, Duration::from_secs(2))
 }
 
-/// Entry point for `agentpaw.exe hatch [project]` and `agentpaw.exe release [project]`.
+/// Entry point for `agentpaw.exe hatch [project] [--name Mochi]` and `agentpaw.exe release [project]`.
 /// With no project, uses the current folder's name, the same name the hooks send.
 /// Returns 0 if the pet agreed, 1 otherwise (for example, the pet isn't running).
 pub fn run_hatch(args: &[String], hatch: bool) -> i32 {
     let cwd = std::env::current_dir().map(|d| d.display().to_string()).unwrap_or_default();
     let project = hatch_project(args, &cwd);
+    let name = hatch_name(args);
     let done = !project.is_empty()
-        && crate::bridge::app_dir().is_ok_and(|dir| request_hatch(&dir, &project, hatch));
+        && crate::bridge::app_dir().is_ok_and(|dir| request_hatch(&dir, &project, hatch, name.as_deref()));
     let verb = if hatch { "hatch" } else { "release" };
     if done {
         println!("agentpaw: asked the pet to {verb} {project}");
@@ -399,6 +413,10 @@ mod tests {
         assert_eq!(hatch_project(&args(&[]), "D:\\work\\desktop-pet"), "desktop-pet");
         assert_eq!(hatch_project(&args(&["api"]), "D:\\work\\desktop-pet"), "api");
         assert_eq!(hatch_project(&args(&["--quiet"]), "/home/me/web"), "web");
+        assert_eq!(hatch_project(&args(&["--name", "Mochi"]), "/home/me/web"), "web");
+        assert_eq!(hatch_project(&args(&["--name", "Mochi", "api"]), "/home/me/web"), "api");
+        assert_eq!(hatch_name(&args(&["api", "--name", " Mochi "])), Some("Mochi".into()));
+        assert_eq!(hatch_name(&args(&["--name"])), None);
     }
 
     #[test]
@@ -415,11 +433,12 @@ mod tests {
         let dir = temp_dir("hatch");
         std::fs::write(dir.join("bridge.json"), format!(r#"{{"port": {port}}}"#)).unwrap();
         std::fs::write(dir.join("token"), "c".repeat(64)).unwrap();
-        assert!(request_hatch(&dir, "api", false));
+        assert!(request_hatch(&dir, "api", false, Some("Rex")));
         let request = server.join().unwrap();
         assert!(request.starts_with("POST /v1/hatch HTTP/1.1"), "{request}");
         assert!(request.contains(r#""project":"api""#) && request.contains(r#""hatch":false"#), "{request}");
-        assert!(!request_hatch(&temp_dir("hatch-absent"), "api", true), "no pet running");
+        assert!(request.contains(r#""name":"Rex""#), "{request}");
+        assert!(!request_hatch(&temp_dir("hatch-absent"), "api", true, None), "no pet running");
     }
 
     #[test]

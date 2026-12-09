@@ -49,8 +49,8 @@ impl Pets {
 
     /// What the pet windows show: the last views folded onto the main pet and hatched pets.
     pub fn shown(&self) -> Vec<PetView> {
-        let hatched = self.store.lock().unwrap().hatched.clone();
-        fold(&self.last.lock().unwrap(), &hatched)
+        let store = self.store.lock().unwrap().clone();
+        fold(&self.last.lock().unwrap(), &store)
     }
 
     /// Active projects that don't have their own pet yet, in name order.
@@ -63,8 +63,13 @@ impl Pets {
             .collect()
     }
 
-    pub fn hatched(&self) -> Vec<String> {
-        self.store.lock().unwrap().hatched.iter().cloned().collect()
+    /// Every pet with its name: the main pet first (project ""), then hatched pets.
+    pub fn named(&self) -> Vec<NamedPet> {
+        let store = self.store.lock().unwrap();
+        std::iter::once(String::new())
+            .chain(store.hatched.iter().cloned())
+            .map(|project| NamedPet { name: name_of(&store, &project), project })
+            .collect()
     }
 
     /// Writes the placements to disk. A failure is logged; the pets keep working.
@@ -74,6 +79,13 @@ impl Pets {
             eprintln!("agentpaw: could not save pet positions: {e}");
         }
     }
+}
+
+/// A pet and its name, for the Settings list. `project` is "" for the main pet.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct NamedPet {
+    pub project: String,
+    pub name: String,
 }
 
 /// Window label for a project. Stable for the same name, and only letters, digits and dashes.
@@ -98,20 +110,97 @@ fn cap(app: &AppHandle) -> usize {
     max as usize
 }
 
-/// Folds per-project views into what the windows show. A hatched project keeps its own view.
-/// Every other project goes onto the main pet (project ""), which shows the most urgent of
-/// them; a tie keeps the first in name order. No main view when nothing is left for it.
-pub fn fold(views: &[PetView], hatched: &BTreeSet<String>) -> Vec<PetView> {
-    let mut main: Option<PetView> = None;
+/// Folds per-project views into what the windows show, and names each pet. A hatched project
+/// keeps its own view. Every other project goes onto the main pet (project ""), which shows the
+/// most urgent of them; a tie keeps the first in name order. When the main pet covers more than
+/// one project, its line says which one ("editing App.tsx in api"). The main pet and every
+/// hatched pet always get a view, asleep when they have no sessions, so each knows its name.
+pub fn fold(views: &[PetView], store: &Store) -> Vec<PetView> {
+    let mut main: Option<&PetView> = None;
+    let mut main_projects = 0;
     let mut own = Vec::new();
     for view in views {
-        if !view.project.is_empty() && hatched.contains(&view.project) {
-            own.push(view.clone());
-        } else if main.as_ref().is_none_or(|m| view.state > m.state) {
-            main = Some(PetView { project: String::new(), ..view.clone() });
+        if !view.project.is_empty() && store.hatched.contains(&view.project) {
+            own.push(PetView { name: Some(name_of(store, &view.project)), ..view.clone() });
+            continue;
+        }
+        if !view.project.is_empty() {
+            main_projects += 1;
+        }
+        if main.is_none_or(|m| view.state > m.state) {
+            main = Some(view);
         }
     }
-    main.into_iter().chain(own).collect()
+    let asleep = |project: &str| PetView {
+        project: project.to_string(),
+        state: PetState::Sleep,
+        text: None,
+        name: Some(name_of(store, project)),
+    };
+    let main = match main {
+        Some(view) => {
+            let text = match &view.text {
+                Some(line) if main_projects > 1 && !view.project.is_empty() => {
+                    Some(format!("{line} in {}", view.project))
+                }
+                other => other.clone(),
+            };
+            PetView { project: String::new(), state: view.state, text, name: Some(name_of(store, "")) }
+        }
+        None => asleep(""),
+    };
+    for project in &store.hatched {
+        if !own.iter().any(|v| &v.project == project) {
+            own.push(asleep(project));
+        }
+    }
+    std::iter::once(main).chain(own).collect()
+}
+
+/// The main pet's name until the user picks one.
+pub const MAIN_NAME: &str = "Paw";
+/// Names for hatched pets, in the order they are offered.
+const NAMES: [&str; 16] = [
+    "Mochi", "Biscuit", "Pixel", "Nova", "Pip", "Ziggy", "Luna", "Toast", "Bean", "Kiwi", "Sprout", "Waffle",
+    "Nugget", "Pebble", "Miso", "Comet",
+];
+const MAX_NAME: usize = 24;
+
+/// A pet's name: the one the user gave, else the default (Paw for the main pet, the project's
+/// name for a hatched pet from before names).
+pub fn name_of(store: &Store, project: &str) -> String {
+    match store.names.get(project) {
+        Some(name) => name.clone(),
+        None if project.is_empty() => MAIN_NAME.to_string(),
+        None => project.to_string(),
+    }
+}
+
+/// A name typed by the user, cleaned: no control characters, trimmed, at most 24 characters.
+/// None if nothing is left.
+pub fn clean_name(raw: &str) -> Option<String> {
+    let visible: String = raw.chars().filter(|c| !c.is_control()).collect();
+    let name: String = visible.trim().chars().take(MAX_NAME).collect();
+    let name = name.trim_end().to_string();
+    (!name.is_empty()).then_some(name)
+}
+
+/// A default name no other pet is using. Where the list starts depends on the project, so a
+/// project tends to get the same name each time.
+pub fn default_name(project: &str, store: &Store) -> String {
+    let taken: BTreeSet<String> = store
+        .hatched
+        .iter()
+        .filter(|p| p.as_str() != project)
+        .map(|p| name_of(store, p).to_lowercase())
+        .chain(std::iter::once(name_of(store, "").to_lowercase()))
+        .collect();
+    let start = project.bytes().fold(0usize, |h, b| h.wrapping_mul(31).wrapping_add(b as usize)) % NAMES.len();
+    let free = (0..NAMES.len()).map(|i| NAMES[(start + i) % NAMES.len()]).find(|n| !taken.contains(&n.to_lowercase()));
+    match free {
+        Some(name) => name.to_string(),
+        None => format!("{} {}", NAMES[start], taken.len() + 1),
+    }
 }
 
 /// Sends the folded views to every window and opens pets that are due. Main thread only.
@@ -240,15 +329,39 @@ pub fn relayout(app: &AppHandle) {
 
 /// Gives a project its own pet and opens it at once, even before the project has a session.
 /// Main thread only.
-pub fn hatch(app: &AppHandle, project: &str) {
+pub fn hatch(app: &AppHandle, project: &str, name: Option<&str>) {
     if project.is_empty() {
         return;
     }
     let pets = app.state::<Pets>();
-    pets.store.lock().unwrap().hatched.insert(project.to_string());
+    hatch_in(&mut pets.store.lock().unwrap(), project, name);
     pets.save_now();
     ensure_open(app, project);
     publish(app);
+}
+
+/// Marks a project hatched and names its pet: the given name if any, else the name it had
+/// before, else a free default name.
+pub fn hatch_in(store: &mut Store, project: &str, name: Option<&str>) {
+    store.hatched.insert(project.to_string());
+    let name = match name.and_then(clean_name) {
+        Some(name) => name,
+        None => match store.names.get(project) {
+            Some(old) => old.clone(),
+            None => default_name(project, store),
+        },
+    };
+    store.names.insert(project.to_string(), name);
+}
+
+/// Renames a pet ("" is the main pet). Refuses an empty name. Main thread only.
+pub fn rename(app: &AppHandle, project: &str, name: &str) -> Result<String, String> {
+    let name = clean_name(name).ok_or("A pet needs a name.")?;
+    let pets = app.state::<Pets>();
+    pets.store.lock().unwrap().names.insert(project.to_string(), name.clone());
+    pets.save_now();
+    publish(app);
+    Ok(name)
 }
 
 /// Closes a project's pet and hands its sessions back to the main pet. Main thread only.
@@ -313,7 +426,7 @@ mod tests {
     }
 
     fn view(state: PetState) -> PetView {
-        PetView { project: "p".into(), state, text: None }
+        PetView { project: "p".into(), state, text: None, name: None }
     }
 
     #[test]
@@ -325,37 +438,100 @@ mod tests {
     }
 
     fn pv(project: &str, state: PetState) -> PetView {
-        PetView { project: project.into(), state, text: Some(format!("{project}: x")) }
+        PetView { project: project.into(), state, text: Some(format!("line {project}")), name: None }
+    }
+
+    fn store_with(hatched: &[&str]) -> Store {
+        let mut store = Store::default();
+        for p in hatched {
+            hatch_in(&mut store, p, None);
+        }
+        store
     }
 
     #[test]
     fn main_pet_shows_the_most_urgent_unhatched_session() {
         let views = [pv("api", PetState::Work), pv("docs", PetState::Wait), pv("web", PetState::Idle)];
-        let shown = fold(&views, &BTreeSet::new());
-        assert_eq!(shown, vec![PetView { project: String::new(), ..pv("docs", PetState::Wait) }]);
-        assert_eq!(shown[0].text.as_deref(), Some("docs: x"), "the line still names the project");
+        let shown = fold(&views, &Store::default());
+        assert_eq!(shown.len(), 1);
+        assert_eq!(shown[0].project, "");
+        assert_eq!(shown[0].state, PetState::Wait);
+        assert_eq!(shown[0].name.as_deref(), Some(MAIN_NAME));
+        assert_eq!(shown[0].text.as_deref(), Some("line docs in docs"), "several projects: say which");
     }
 
     #[test]
-    fn hatched_projects_keep_their_own_view() {
-        let hatched: BTreeSet<String> = ["docs".to_string()].into();
+    fn with_one_project_the_main_pet_does_not_repeat_its_name() {
+        let shown = fold(&[pv("api", PetState::Work)], &Store::default());
+        assert_eq!(shown[0].text.as_deref(), Some("line api"));
+    }
+
+    #[test]
+    fn hatched_projects_keep_their_own_view_and_name() {
+        let mut store = store_with(&[]);
+        hatch_in(&mut store, "docs", Some(" Mochi "));
         let views = [pv("api", PetState::Work), pv("docs", PetState::Wait)];
-        let shown = fold(&views, &hatched);
+        let shown = fold(&views, &store);
         assert_eq!(shown.len(), 2);
         assert_eq!(shown[0].project, "");
         assert_eq!(shown[0].state, PetState::Work, "a hatched pet's state is not on the main pet");
-        assert_eq!(shown[1], pv("docs", PetState::Wait));
+        assert_eq!(shown[0].text.as_deref(), Some("line api"), "only one project left on the main pet");
+        assert_eq!(shown[1], PetView { name: Some("Mochi".into()), ..pv("docs", PetState::Wait) });
     }
 
     #[test]
     fn fold_ties_and_empty_cases() {
-        assert!(fold(&[], &BTreeSet::new()).is_empty());
+        let empty = fold(&[], &Store::default());
+        assert_eq!(empty.len(), 1, "the main pet always has a view");
+        assert_eq!((empty[0].state, empty[0].name.as_deref()), (PetState::Sleep, Some(MAIN_NAME)));
         let tie = [pv("a", PetState::Work), pv("b", PetState::Work)];
-        assert_eq!(fold(&tie, &BTreeSet::new())[0].text.as_deref(), Some("a: x"));
-        let all: BTreeSet<String> = ["a".to_string(), "b".to_string()].into();
-        assert!(fold(&tie, &all).iter().all(|v| !v.project.is_empty()), "no main view left");
+        assert_eq!(fold(&tie, &Store::default())[0].text.as_deref(), Some("line a in a"));
+        let all = store_with(&["a", "b"]);
+        let shown = fold(&tie, &all);
+        assert_eq!(shown[0].state, PetState::Sleep, "nothing left for the main pet");
+        assert_eq!(shown.len(), 3);
         let no_project = [pv("", PetState::Think)];
-        assert_eq!(fold(&no_project, &all)[0].state, PetState::Think);
+        assert_eq!(fold(&no_project, &all)[0].text.as_deref(), Some("line "));
+    }
+
+    #[test]
+    fn a_hatched_pet_with_no_sessions_sleeps_under_its_name() {
+        let mut store = Store::default();
+        hatch_in(&mut store, "quiet", Some("Nap"));
+        let shown = fold(&[], &store);
+        assert_eq!(shown[1], PetView { project: "quiet".into(), state: PetState::Sleep, text: None, name: Some("Nap".into()) });
+    }
+
+    #[test]
+    fn hatched_pets_get_free_default_names_and_keep_them() {
+        let mut store = store_with(&["api", "web", "docs"]);
+        let names: BTreeSet<String> = ["api", "web", "docs"].iter().map(|p| name_of(&store, p)).collect();
+        assert_eq!(names.len(), 3, "no two pets share a default name");
+        assert!(!names.contains(MAIN_NAME));
+        let api = name_of(&store, "api");
+        store.hatched.remove("api");
+        hatch_in(&mut store, "api", None);
+        assert_eq!(name_of(&store, "api"), api, "hatched again: same name");
+        hatch_in(&mut store, "api", Some("Rex"));
+        assert_eq!(name_of(&store, "api"), "Rex");
+    }
+
+    #[test]
+    fn default_names_never_run_out() {
+        let projects: Vec<String> = (0..40).map(|i| format!("p{i}")).collect();
+        let refs: Vec<&str> = projects.iter().map(String::as_str).collect();
+        let store = store_with(&refs);
+        let names: BTreeSet<String> = refs.iter().map(|p| name_of(&store, p)).collect();
+        assert_eq!(names.len(), 40);
+    }
+
+    #[test]
+    fn names_are_cleaned() {
+        assert_eq!(clean_name("  Mochi\u{7} "), Some("Mochi".into()));
+        assert_eq!(clean_name("   "), None);
+        assert_eq!(clean_name(&"x".repeat(50)).unwrap().chars().count(), MAX_NAME);
+        assert_eq!(name_of(&Store::default(), ""), MAIN_NAME);
+        assert_eq!(name_of(&Store::default(), "old"), "old", "a pet from before names uses its project");
     }
 
     #[test]

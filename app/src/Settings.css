@@ -294,3 +294,20 @@ button.primary {
 .settings-footer {
   box-shadow: 0 -1px 4px rgba(0, 0, 0, 0.04);
 }
+
+.pet-names {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 8px;
+  display: grid;
+  gap: 8px;
+}
+.pet-names li {
+  display: grid;
+  grid-template-columns: 180px 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+.pet-names .hint {
+  margin: 0;
+}

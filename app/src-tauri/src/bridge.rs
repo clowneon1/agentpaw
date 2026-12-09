@@ -62,13 +62,15 @@ pub struct PbpEvent {
     pub target: Option<String>,
 }
 
-/// What one pet shows: the project it belongs to, its state, and a line about the session
-/// behind that state. Sessions with no project belong to the project "" (the main window).
+/// What one pet shows: the project it belongs to, its state, a line about the session behind
+/// that state ("editing App.tsx"), and the pet's name. Sessions with no project belong to the
+/// project "" (the main window). The bridge leaves `name` empty; the window layer fills it in.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct PetView {
     pub project: String,
     pub state: PetState,
     pub text: Option<String>,
+    pub name: Option<String>,
 }
 
 const MAX_LABEL: usize = 40;
@@ -110,15 +112,9 @@ pub fn stage(tool: Option<&str>, target: Option<&str>) -> String {
     }
 }
 
-/// The line for a session's state, for example "desktop-pet: editing App.tsx".
-/// None when there is no project name, or the state has no line (idle, sleep).
-pub fn summary_text(
-    state: PetState,
-    project: Option<&str>,
-    tool: Option<&str>,
-    target: Option<&str>,
-) -> Option<String> {
-    let project = project.filter(|p| !p.is_empty())?;
+/// The line for a session's state, for example "editing App.tsx". The pet's name and, on the
+/// main pet, the project are added by the window layer. None for idle and sleep.
+pub fn summary_text(state: PetState, tool: Option<&str>, target: Option<&str>) -> Option<String> {
     let line = match state {
         PetState::Wait => "needs your input".to_string(),
         PetState::Error => "hit an error".to_string(),
@@ -127,7 +123,7 @@ pub fn summary_text(
         PetState::Work => stage(tool, target),
         PetState::Idle | PetState::Sleep => return None,
     };
-    Some(format!("{project}: {line}"))
+    Some(line)
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -180,8 +176,8 @@ struct SessionEntry {
     target: Option<String>,
 }
 
-/// Called with a project name and true to hatch its pet, false to release it.
-type HatchHandler = Box<dyn Fn(String, bool) + Send>;
+/// Called with a project name, true to hatch its pet (false to release it), and a name for the new pet.
+type HatchHandler = Box<dyn Fn(String, bool, Option<String>) + Send>;
 
 #[derive(Default)]
 pub struct Pet {
@@ -192,7 +188,7 @@ pub struct Pet {
 
 impl Pet {
     /// Sets what POST /v1/hatch does. Until set, hatch requests are accepted and dropped.
-    pub fn set_on_hatch(&self, handler: impl Fn(String, bool) + Send + 'static) {
+    pub fn set_on_hatch(&self, handler: impl Fn(String, bool, Option<String>) + Send + 'static) {
         *self.on_hatch.lock().unwrap() = Some(Box::new(handler));
     }
 
@@ -288,8 +284,8 @@ impl Pet {
         }
         top.into_iter()
             .map(|(project, (state, _, e))| {
-                let text = summary_text(state, e.project.as_deref(), e.tool.as_deref(), e.target.as_deref());
-                PetView { project, state, text }
+                let text = summary_text(state, e.tool.as_deref(), e.target.as_deref());
+                PetView { project, state, text, name: None }
             })
             .collect()
     }
@@ -439,6 +435,9 @@ struct HatchRequest {
     project: String,
     #[serde(default = "yes")]
     hatch: bool,
+    /// Name for the new pet. Optional; the pet picks one when missing.
+    #[serde(default)]
+    name: Option<String>,
 }
 
 fn yes() -> bool {
@@ -462,7 +461,8 @@ fn handle_hatch(pet: &Pet, bucket: &mut Bucket, req: &mut Request) -> Reply {
         return json_reply(429, json!({ "error": "rate limited" }));
     }
     if let Some(handler) = pet.on_hatch.lock().unwrap().as_ref() {
-        handler(project.clone(), request.hatch);
+        let name = request.name.as_deref().map(clean_label).filter(|n| !n.is_empty());
+        handler(project.clone(), request.hatch, name);
     }
     json_reply(202, json!({ "project": project, "hatch": request.hatch }))
 }
@@ -665,7 +665,7 @@ mod tests {
         pet.views(now)
             .into_iter()
             .next()
-            .unwrap_or(PetView { project: String::new(), state: PetState::Sleep, text: None })
+            .unwrap_or(PetView { project: String::new(), state: PetState::Sleep, text: None, name: None })
     }
 
     #[test]
@@ -679,8 +679,8 @@ mod tests {
         let projects: Vec<&str> = views.iter().map(|v| v.project.as_str()).collect();
         assert_eq!(projects, vec!["", "alpha", "zeta"]);
         assert_eq!(views[2].state, PetState::Wait);
-        assert_eq!(views[2].text.as_deref(), Some("zeta: needs your input"));
-        assert_eq!(views[1].text.as_deref(), Some("alpha: editing files"));
+        assert_eq!(views[2].text.as_deref(), Some("needs your input"));
+        assert_eq!(views[1].text.as_deref(), Some("editing files"));
     }
 
     #[test]
@@ -692,7 +692,7 @@ mod tests {
         let views = pet.views(now);
         assert_eq!(views.len(), 1, "two sessions in one project make one pet");
         assert_eq!(views[0].state, PetState::Work);
-        assert_eq!(views[0].text.as_deref(), Some("app: running commands"));
+        assert_eq!(views[0].text.as_deref(), Some("running commands"));
     }
 
     #[test]
@@ -718,18 +718,18 @@ mod tests {
         pet.apply_detail("b", "tool.start", None, Some("app-b"), Some("Edit"), now);
         let view = view_of(&pet, now);
         assert_eq!(view.state, PetState::Wait);
-        assert_eq!(view.text.as_deref(), Some("app-a: needs your input"));
+        assert_eq!(view.text.as_deref(), Some("needs your input"));
     }
 
     #[test]
     fn view_text_per_state() {
         let now = Instant::now();
         let cases = [
-            ("tool.start", Some("Bash"), "p: running commands"),
-            ("tool.start", None, "p: working"),
-            ("prompt.submit", None, "p: thinking"),
-            ("task.end", Some("ok"), "p: task finished"),
-            ("error", None, "p: hit an error"),
+            ("tool.start", Some("Bash"), "running commands"),
+            ("tool.start", None, "working"),
+            ("prompt.submit", None, "thinking"),
+            ("task.end", Some("ok"), "task finished"),
+            ("error", None, "hit an error"),
         ];
         for (event, status_or_tool, expected) in cases {
             let pet = Pet::default();
@@ -764,12 +764,12 @@ mod tests {
         let pet = Pet::default();
         let now = Instant::now();
         pet.apply_target("s", "tool.start", None, Some("p"), Some("Edit"), Some("App.tsx"), now);
-        assert_eq!(view_of(&pet, now).text.as_deref(), Some("p: editing App.tsx"));
+        assert_eq!(view_of(&pet, now).text.as_deref(), Some("editing App.tsx"));
         pet.apply_target("s", "tool.start", None, None, Some("Read"), None, now);
-        assert_eq!(view_of(&pet, now).text.as_deref(), Some("p: reading files"), "an old target is not reused");
+        assert_eq!(view_of(&pet, now).text.as_deref(), Some("reading files"), "an old target is not reused");
         let long = "x".repeat(200);
         pet.apply_target("s", "tool.start", None, None, Some("Edit"), Some(&long), now);
-        assert_eq!(view_of(&pet, now).text.unwrap().len(), "p: editing ".len() + MAX_LABEL);
+        assert_eq!(view_of(&pet, now).text.unwrap().len(), "editing ".len() + MAX_LABEL);
     }
 
     #[test]
@@ -786,21 +786,20 @@ mod tests {
                 break views; // the first call may come before the event, with no sessions
             }
         };
-        assert_eq!(views[0].text.as_deref(), Some("p: editing App.tsx"));
+        assert_eq!(views[0].text.as_deref(), Some("editing App.tsx"));
     }
 
     #[test]
-    fn view_has_no_text_without_project_or_for_idle_and_sleep() {
+    fn view_has_no_text_for_idle_and_sleep() {
         let pet = Pet::default();
         let now = Instant::now();
-        // Dev buttons apply without a project, so the UI keeps its fixed labels.
         dev_apply(&pet, "wait", None).unwrap();
-        assert_eq!(view_of(&pet, now), PetView { project: String::new(), state: PetState::Wait, text: None });
+        assert_eq!(view_of(&pet, now).text.as_deref(), Some("needs your input"));
         dev_apply(&pet, "clear", None).unwrap();
         pet.apply_detail("s", "session.start", None, Some("p"), None, now);
-        assert_eq!(view_of(&pet, now), PetView { project: "p".into(), state: PetState::Idle, text: None });
+        assert_eq!(view_of(&pet, now), PetView { project: "p".into(), state: PetState::Idle, text: None, name: None });
         pet.apply_detail("s", "session.end", None, Some("p"), None, now);
-        assert_eq!(view_of(&pet, now), PetView { project: String::new(), state: PetState::Sleep, text: None });
+        assert_eq!(view_of(&pet, now), PetView { project: String::new(), state: PetState::Sleep, text: None, name: None });
     }
 
     #[test]
@@ -809,9 +808,10 @@ mod tests {
         let now = Instant::now();
         pet.apply_detail("s", "prompt.submit", None, Some("proj"), None, now);
         pet.apply_detail("s", "tool.start", None, None, Some("Read"), now);
-        assert_eq!(view_of(&pet, now).text.as_deref(), Some("proj: reading files"));
+        assert_eq!(view_of(&pet, now).text.as_deref(), Some("reading files"));
         pet.apply_detail("s", "prompt.submit", None, None, None, now);
-        assert_eq!(view_of(&pet, now).text.as_deref(), Some("proj: thinking"));
+        assert_eq!(view_of(&pet, now).text.as_deref(), Some("thinking"));
+        assert_eq!(view_of(&pet, now).project, "proj");
     }
 
     #[test]
@@ -821,7 +821,7 @@ mod tests {
         let pet = Pet::default();
         let now = Instant::now();
         pet.apply_detail("s", "wait.input", None, Some("   "), None, now);
-        assert_eq!(view_of(&pet, now).text, None, "blank project gives no text");
+        assert_eq!(view_of(&pet, now).project, "", "a blank project counts as none");
     }
 
     #[test]
@@ -1015,7 +1015,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         let pet = start(&dir, 0, |_| {}).unwrap();
         let (tx, rx) = std::sync::mpsc::channel();
-        pet.set_on_hatch(move |project, hatch| tx.send((project, hatch)).unwrap());
+        pet.set_on_hatch(move |project, hatch, name| tx.send((project, hatch, name)).unwrap());
         let info: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(dir.join("bridge.json")).unwrap()).unwrap();
         let port = info["port"].as_u64().unwrap() as u16;
@@ -1023,10 +1023,13 @@ mod tests {
 
         assert_eq!(request(port, "POST", "/v1/hatch", None, r#"{"project":"app"}"#).0, 401);
         assert_eq!(request(port, "POST", "/v1/hatch", Some(&token), r#"{"project":"app"}"#).0, 202);
-        assert_eq!(rx.recv().unwrap(), ("app".to_string(), true));
+        assert_eq!(rx.recv().unwrap(), ("app".to_string(), true, None));
+        let named = r#"{"project":"app","name":" Mochi "}"#;
+        assert_eq!(request(port, "POST", "/v1/hatch", Some(&token), named).0, 202);
+        assert_eq!(rx.recv().unwrap(), ("app".to_string(), true, Some("Mochi".to_string())));
         let release = r#"{"project":"app","hatch":false}"#;
         assert_eq!(request(port, "POST", "/v1/hatch", Some(&token), release).0, 202);
-        assert_eq!(rx.recv().unwrap(), ("app".to_string(), false));
+        assert_eq!(rx.recv().unwrap(), ("app".to_string(), false, None));
         assert_eq!(request(port, "POST", "/v1/hatch", Some(&token), r#"{"project":" "}"#).0, 400);
         assert_eq!(request(port, "POST", "/v1/hatch", Some(&token), "nope").0, 400);
         assert_eq!(request(port, "GET", "/v1/hatch", Some(&token), "").0, 405);

@@ -46,7 +46,8 @@ export function resolveAnims(saved: Partial<Record<PetState, Anim>> | undefined)
 export interface PetView {
   project: string; // "" for sessions with no project (the main window)
   state: PetState;
-  text: string | null; // for example "desktop-pet: needs your input"; null when unknown
+  text: string | null; // for example "editing App.tsx"; null when unknown
+  name?: string | null; // the pet's name, for example "Mochi"
 }
 
 /** This window's view from the list. A project with no sessions is asleep. */
@@ -75,7 +76,7 @@ export function poseFor(state: PetState, acknowledged: boolean): PetState {
 }
 
 export interface Bubble {
-  title: string | null; // project name, shown on its own line when known
+  title: string | null; // the pet's name, shown on its own line when known
   text: string;
   alert: boolean; // pulses while action is needed and not yet clicked
 }
@@ -93,16 +94,14 @@ export function bubbleFor(
   acknowledged: boolean,
   message: string,
   detail: string | null,
+  name: string | null = null,
 ): Bubble | null {
-  if (state === "wait" && !acknowledged) return { title: null, text: message, alert: true };
+  const title = name || null;
+  if (state === "wait" && !acknowledged) return { title, text: message, alert: true };
   if (state === "idle") return null;
   if ((state === "work" || state === "think") && !acknowledged) return null;
 
-  const full = summaryFor(state, detail);
-  if (!full) return null;
-  // Session text from the bridge looks like "project: status". Split it for display.
-  const cut = detail ? full.indexOf(": ") : -1;
-  const title = cut > 0 ? full.slice(0, cut) : null;
-  const text = cut > 0 ? full.slice(cut + 2) : full;
+  const text = summaryFor(state, detail);
+  if (!text) return null;
   return { title, text, alert: state === "error" && !acknowledged };
 }

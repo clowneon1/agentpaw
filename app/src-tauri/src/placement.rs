@@ -27,6 +27,9 @@ pub struct Store {
     pub spots: BTreeMap<String, Spot>,
     /// Projects the user hatched a pet for. Every other project's sessions show on the main pet.
     pub hatched: BTreeSet<String>,
+    /// Each pet's name, by project ("" is the main pet). Kept after a release, so a pet
+    /// hatched again gets its old name back.
+    pub names: BTreeMap<String, String>,
 }
 
 /// A monitor's work area, or a window's rectangle, in physical pixels.
@@ -150,6 +153,7 @@ mod tests {
         let mut store = Store::default();
         store.spots.insert("app".into(), Spot { x: 12, y: -4 });
         store.hatched.insert("docs".into());
+        store.names.insert("docs".into(), "Mochi".into());
         save(&path, &store).unwrap();
         assert_eq!(load(&path), store);
 

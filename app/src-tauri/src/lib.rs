@@ -142,8 +142,18 @@ fn on_main(app: &tauri::AppHandle, f: impl FnOnce(&tauri::AppHandle) + Send + 's
 
 /// Gives a project its own pet. Async so it can wait for the main thread.
 #[tauri::command]
-async fn hatch_pet(app: tauri::AppHandle, project: String) -> Result<(), String> {
-    on_main(&app, move |app| windows::hatch(app, &project))
+async fn hatch_pet(app: tauri::AppHandle, project: String, name: Option<String>) -> Result<(), String> {
+    on_main(&app, move |app| windows::hatch(app, &project, name.as_deref()))
+}
+
+/// Renames a pet ("" is the main pet). Returns the name as saved.
+#[tauri::command]
+async fn rename_pet(app: tauri::AppHandle, project: String, name: String) -> Result<String, String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    on_main(&app, move |app| {
+        let _ = tx.send(windows::rename(app, &project, &name));
+    })?;
+    rx.recv().map_err(|e| e.to_string())?
 }
 
 /// Closes a project's pet; its sessions go back to the main pet.
@@ -152,10 +162,10 @@ async fn release_pet(app: tauri::AppHandle, project: String) -> Result<(), Strin
     on_main(&app, move |app| windows::release(app, &project))
 }
 
-/// Projects with their own pet, for the Settings list.
+/// Every pet with its name (main pet first, project ""), for the Settings list.
 #[tauri::command]
-fn list_hatched_pets(pets: tauri::State<'_, windows::Pets>) -> Vec<String> {
-    pets.hatched()
+fn list_pets(pets: tauri::State<'_, windows::Pets>) -> Vec<windows::NamedPet> {
+    pets.named()
 }
 
 /// Active projects without their own pet, for the main pet's menu.
@@ -250,7 +260,8 @@ pub fn run() {
             open_settings,
             hatch_pet,
             release_pet,
-            list_hatched_pets,
+            rename_pet,
+            list_pets,
             hatchable_projects,
             get_autostart,
             set_autostart,
@@ -297,11 +308,11 @@ pub fn run() {
                 Ok(pet) => {
                     // `agentpaw hatch` / `release` from a terminal arrive through the bridge.
                     let hatcher = app.handle().clone();
-                    pet.set_on_hatch(move |project, hatch| {
+                    pet.set_on_hatch(move |project, hatch, name| {
                         let main = hatcher.clone();
                         let _ = hatcher.run_on_main_thread(move || {
                             if hatch {
-                                windows::hatch(&main, &project);
+                                windows::hatch(&main, &project, name.as_deref());
                             } else {
                                 windows::release(&main, &project);
                             }

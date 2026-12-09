@@ -249,7 +249,7 @@ function PetTab({
           pet for a project.
         </small>
       </label>
-      <HatchedPets />
+      <PetNames />
       <StartWithWindows />
     </div>
   );
@@ -280,37 +280,53 @@ function StartWithWindows() {
   );
 }
 
-/// Projects with their own pet. Releasing one hands its sessions back to the main pet.
-function HatchedPets() {
-  const [hatched, setHatched] = useState<string[]>([]);
+/// Every pet with its name. Names apply at once; hatched pets can be released here.
+function PetNames() {
+  const [pets, setPets] = useState<{ project: string; name: string }[]>([]);
+  const [error, setError] = useState<string | null>(null);
   const load = () => {
-    invoke<string[]>("list_hatched_pets")
-      .then(setHatched)
-      .catch(() => setHatched([]));
+    invoke<{ project: string; name: string }[]>("list_pets")
+      .then(setPets)
+      .catch(() => setPets([]));
   };
   useEffect(load, []);
 
+  const rename = (project: string, name: string) => {
+    setError(null);
+    invoke<string>("rename_pet", { project, name })
+      .then(load)
+      .catch((e) => {
+        setError(String(e));
+        load();
+      });
+  };
   const release = (project: string) => {
     invoke("release_pet", { project }).then(load).catch(load);
   };
 
   return (
     <>
-      <h2>Hatched pets</h2>
-      {hatched.length === 0 ? (
-        <p className="hint">
-          None yet. Right-click the main pet and choose "Hatch a pet for …", or run <code>agentpaw hatch</code> in a
-          project folder.
-        </p>
-      ) : (
-        <ul className="avatar-list">
-          {hatched.map((project) => (
-            <li key={project}>
-              <button onClick={() => release(project)}>Release {project}</button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <h2>Your pets</h2>
+      <ul className="pet-names">
+        {pets.map((pet) => (
+          <li key={pet.project || "(main)"}>
+            <input
+              aria-label={`Name of the pet for ${pet.project || "every session"}`}
+              defaultValue={pet.name}
+              key={pet.name}
+              maxLength={24}
+              onBlur={(e) => e.target.value.trim() !== pet.name && rename(pet.project, e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+            />
+            <span className="hint">{pet.project ? pet.project : "every session not hatched"}</span>
+            {pet.project && <button onClick={() => release(pet.project)}>Release</button>}
+          </li>
+        ))}
+      </ul>
+      <p className="hint">
+        {error ??
+          "Hatch a pet for a project from the main pet's right-click menu, or run agentpaw hatch --name Mochi in a project folder."}
+      </p>
     </>
   );
 }
