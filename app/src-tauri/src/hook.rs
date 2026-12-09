@@ -5,7 +5,7 @@
 //! Protocol event to the running pet. It never forwards tool input or output, prompts or
 //! messages. It fails open: any problem, including no pet running, exits 0 without output.
 //!
-//! This replaces `adapters/claude-code/petbridge.js`, so users don't need Node installed.
+//! It replaces the Node script the first version used, so users don't need Node installed.
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};

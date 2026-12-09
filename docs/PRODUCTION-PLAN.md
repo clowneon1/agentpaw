@@ -17,7 +17,7 @@ user controls is the look (which sheet and which rows show each state) and the b
 | Area | Today | Target (v1) |
 | --- | --- | --- |
 | Pet states | 7 fixed in Rust (`PetState`) | Same 7, fixed |
-| Hook → state | Fixed in `petbridge.js` and `effect_for` | Same, fixed. Install/remove from the app |
+| Hook → state | Fixed in `hook.rs` and `effect_for` | Same, fixed. Install/remove from the app |
 | Avatar | One bundled cat (`app/public/pets/code-frenzy-cat/`) | Choose an avatar folder: `pet.json` + 8×9 sheet, checked on import |
 | Rows per state | Hardcoded in `petStates.ts` (`ANIMS`) | Per-state row, start, frames, fps, edited in a settings window with a sheet preview |
 | Timings | Constants in `config.ts`, `config.rs`, `bridge.rs`; rebuild to change | `settings.json`, validated, editable in the app, with reset to defaults |
@@ -26,7 +26,7 @@ user controls is the look (which sheet and which rows show each state) and the b
 | Settings window | None | Tabs: Pet (avatar), Poses, Timings, Hooks, About |
 | Summary text | `project: status`, tool name only | Keep. Add per-session counts for the summary |
 | Reminders | Designed in ATTENTION.md, not built | Stand-up, water, touch grass, each configurable and off by default until chosen |
-| Hook install | `node adapters/claude-code/install-hooks.js` (dry run by default) | Same logic in the app, with a consent step and a backup shown in the UI |
+| Hook install | Node script with dry run, now removed | Same logic in the app, with a consent step and a backup shown in the UI |
 | Tracking | None; bridge keeps state in memory | Per-project counts and timestamps in a local file. Never prompt or tool content |
 | Accessibility | Not handled | Reduced-motion setting (ANIMATION.md), labels for the pet and its bubble |
 | Testing | Rust and Node unit tests; no UI tests | Same, plus a manual smoke checklist per release. Browser UI tests need approval |

@@ -1,6 +1,6 @@
 //! Installs and removes the petbridge hooks in a Claude Code settings file.
 //!
-//! Same rules as `adapters/claude-code/install-hooks.js`: one hook per event, other hooks kept,
+//! Rules: one hook per event, other hooks kept,
 //! running it twice changes nothing, removal takes out only our entries, and a backup is kept
 //! before any write. Invalid JSON stops the run without writing anything.
 

@@ -25,7 +25,7 @@ Read this first when starting a new session in this folder.
 
 - **Hook test:** done. CLI, VS Code and Antigravity all fire `SessionStart`, `PreToolUse`, `PostToolUse` and `Stop`. Details in `docs/PROTOCOL.md`.
 - **Bridge** (`app/src-tauri/src/bridge.rs`): localhost HTTP on 127.0.0.1 with token auth, the four endpoints, state priority, timeouts, size and rate limits. Writes `%APPDATA%\agentpaw\bridge.json` and `token`. Pushes state changes to the UI as the `pet-state` event. Idle sessions sleep after `IDLE_SLEEP_SECS`.
-- **Helper** (`adapters/claude-code/petbridge.js`): turns a hook's JSON into a PBP event and posts it to the bridge. Exits silently if the pet isn't running. Not yet installed as a hook. The probe (`tools/hook-probe/`) is still installed only in this repo's local `.claude/settings.json`.
+- **Hook relay** (`agentpaw hook --source claude-code`, code in `app/src-tauri/src/hook.rs`): turns a hook's JSON into a PBP event and posts it to the bridge. Exits silently if the pet isn't running. The probe (`tools/hook-probe/`) is also installed in this repo's local `.claude/settings.json`.
 - **Pet UI** (`app/src/App.tsx`):
   - Sprite animation for each state, using rows chosen by looking at the faces on the sheet (`app/src/petStates.ts`).
   - Attention cue (`app/src/attention.ts`): hops and a random message from a list of 16 when action is required. Repeats every 60 s until clicked. A click shows the summary and the neutral pose.
@@ -58,7 +58,7 @@ Tests:
 
 ```powershell
 cd D:\xwork\projects\desktop-pet
-node --test app/tests/attention.test.mjs app/tests/petStates.test.mjs app/tests/menu.test.mjs adapters/claude-code/petbridge.test.js
+node --test app/tests/attention.test.mjs app/tests/petStates.test.mjs app/tests/menu.test.mjs
 cd app\src-tauri ; cargo test
 cd ..\.. ; cd app ; npm run build
 ```
@@ -66,7 +66,7 @@ cd ..\.. ; cd app ; npm run build
 Sending a test event by hand (app must be running):
 
 ```powershell
-echo '{"hook_event_name":"Notification","session_id":"demo"}' | node adapters/claude-code/petbridge.js emit --source claude-code
+echo '{"hook_event_name":"Notification","session_id":"demo"}' | app/src-tauri/target/debug/agentpaw.exe hook --source claude-code
 ```
 
 Stop the dev app if the port is busy: `Get-NetTCPConnection -LocalPort 1420`.
@@ -76,7 +76,7 @@ Stop the dev app if the port is busy: `Get-NetTCPConnection -LocalPort 1420`.
 1. **Check on screen:** the right-click menu resize (the window is non-resizable, so this may need a different approach), the cloud bubble, the idle nudge, and the 2-minute sleep.
 2. **Commit and push** `develop` after each tested change. Latest push: `2b8bf3d`.
 3. **Remove or keep the probe hooks** in this repo's `.claude/settings.json`. They are local and not committed.
-4. **Install the petbridge hooks globally** into `~/.claude/settings.json`. Only this project's `.claude/settings.json` has them (installed). Run `node adapters/claude-code/install-hooks.js` for a dry run, then add `--apply` after consent (it backs the file up first). `--remove --apply` undoes it. The Settings window (`docs/SETTINGS-UI.md`) will do the same later.
+4. **Install the hooks globally** into `~/.claude/settings.json` from Settings, Hooks tab (preview, consent, backup). Only this project's `.claude/settings.json` has them so far.
 5. **Reminders** (stand-up, water, touch grass): design in `docs/ATTENTION.md`. Intervals stay configurable. Decide defaults later.
 6. **Summary counts** from the bridge (for example "3 tools ran"). Needs the bridge to count tool events per session. Fixed labels for now.
 7. **Sprite row mapping:** confirm the expression choices on a larger view, and decide whether this sheet stays as the dev pet.

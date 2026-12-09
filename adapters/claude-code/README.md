@@ -1,10 +1,8 @@
 # Claude Code adapter
 
-Maps Claude Code hook events to Pet Bridge Protocol events. Covers the Claude Code CLI and the Claude Code extension in VS Code and Antigravity IDE (v1).
+The adapter is the app itself. Claude Code runs `agentpaw hook --source claude-code` for each
+hook event; the app reads the event from stdin and sends one Pet Bridge Protocol event to the
+running pet. The code is `app/src-tauri/src/hook.rs`, and the install and removal of the hooks
+is `app/src-tauri/src/hooks.rs` (Settings, Hooks tab).
 
-Planned contents:
-- `hooks.json` template: hook events to `petbridge emit` calls
-- Installer: merges hooks into `~/.claude/settings.json` with a backup and consent prompt
-- Uninstaller: restores the backup and removes only our entries
-
-See `docs/PROTOCOL.md` section 4.2 for the event mapping. Not implemented yet.
+The event mapping is in `docs/PROTOCOL.md` section 4.2. No Node install is needed.

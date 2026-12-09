@@ -72,6 +72,8 @@ An adapter is anything that emits PBP events. Each is small and separate from th
 
 ### 4.1 `petbridge` CLI (the generic adapter)
 
+Not built yet. Claude Code uses its own relay (section 4.2). The generic command below is the plan for other tools.
+
 ```
 petbridge emit --source my-tool --session abc --event task.end --status ok
 ```
@@ -79,6 +81,8 @@ petbridge emit --source my-tool --session abc --event task.end --status ok
 Any script, build tool, or agent that can run a command can use this. The CLI reads the discovery file and token, sends the event, and exits. It must finish in under 100 ms and must never block the caller if the pet isn't running (exit 0 silently).
 
 ### 4.2 Claude Code adapter (M3)
+
+Built as `agentpaw hook --source claude-code` (`app/src-tauri/src/hook.rs`). The app installs it as the hook command; no Node needed.
 
 Claude Code runs hook commands at lifecycle points and passes event data as JSON on stdin. The adapter maps hook events to PBP events:
 
