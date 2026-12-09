@@ -11,7 +11,7 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
-use crate::bridge::PetView;
+use crate::bridge::{PetState, PetView};
 use crate::placement::{self, Area, Spot, Store};
 
 pub const SETTINGS_LABEL: &str = "settings";
@@ -237,6 +237,25 @@ pub fn show_hidden(app: &AppHandle) {
     sync(app, &views);
 }
 
+/// Tray tooltip: what needs you first, then what is busy. "agentpaw: all quiet" otherwise.
+pub fn tray_summary(views: &[PetView]) -> String {
+    let count = |states: &[PetState]| views.iter().filter(|v| states.contains(&v.state)).count();
+    let parts: Vec<String> = [
+        (count(&[PetState::Wait]), "waiting for you"),
+        (count(&[PetState::Error]), "with an error"),
+        (count(&[PetState::Work, PetState::Think]), "working"),
+    ]
+    .iter()
+    .filter(|(n, _)| *n > 0)
+    .map(|(n, what)| format!("{n} {what}"))
+    .collect();
+    if parts.is_empty() {
+        "agentpaw: all quiet".to_string()
+    } else {
+        format!("agentpaw: {}", parts.join(", "))
+    }
+}
+
 /// Opens the settings window, or brings it to the front if it is already open.
 pub fn open_settings(app: &AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(SETTINGS_LABEL) {
@@ -266,6 +285,18 @@ mod tests {
         let label = label_for("my app: v2");
         assert!(label.starts_with("pet-"));
         assert!(label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'), "{label}");
+    }
+
+    fn view(state: PetState) -> PetView {
+        PetView { project: "p".into(), state, text: None }
+    }
+
+    #[test]
+    fn tray_summary_puts_what_needs_you_first() {
+        assert_eq!(tray_summary(&[]), "agentpaw: all quiet");
+        assert_eq!(tray_summary(&[view(PetState::Idle), view(PetState::Sleep)]), "agentpaw: all quiet");
+        let views = [view(PetState::Work), view(PetState::Think), view(PetState::Wait), view(PetState::Error)];
+        assert_eq!(tray_summary(&views), "agentpaw: 1 waiting for you, 1 with an error, 2 working");
     }
 
     #[test]

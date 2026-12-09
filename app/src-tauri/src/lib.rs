@@ -165,6 +165,8 @@ async fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
     windows::open_settings(&app)
 }
 
+const TRAY_ID: &str = "main";
+
 /// Tray icon: Settings and Quit. Right-click the tray icon to open the menu.
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem};
@@ -173,8 +175,8 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, "quit", "Quit agentpaw", true, None::<&str>)?;
     let show_hidden = MenuItem::with_id(app, "show-hidden", "Show hidden pets", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&settings, &show_hidden, &quit])?;
-    let mut tray = TrayIconBuilder::new()
-        .tooltip("agentpaw")
+    let mut tray = TrayIconBuilder::with_id(TRAY_ID)
+        .tooltip("agentpaw: all quiet")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             "settings" => {
@@ -266,7 +268,12 @@ pub fn run() {
                 let _ = handle.emit("pet-projects", &views);
                 handle.state::<windows::Pets>().remember(&views);
                 let main = handle.clone();
-                let _ = handle.run_on_main_thread(move || windows::sync(&main, &views));
+                let _ = handle.run_on_main_thread(move || {
+                    if let Some(tray) = main.tray_by_id(TRAY_ID) {
+                        let _ = tray.set_tooltip(Some(windows::tray_summary(&views)));
+                    }
+                    windows::sync(&main, &views);
+                });
             }) {
                 Ok(pet) => {
                     pet.set_timings(loaded.timings.clone());
