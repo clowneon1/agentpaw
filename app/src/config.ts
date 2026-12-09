@@ -1,10 +1,10 @@
 // Tunable timings and thresholds for the UI. Change values here and reload.
-// Production values are in the comments. Test values are active where noted.
+// These are the defaults; the settings file overrides them (see applyUiTimings).
 
 // Idle nudge: one subtle cue when the pet has been idle and untouched.
 export const NUDGE = {
-  afterIdleMs: 60_000, // production: 15 min (test value)
-  cooldownMs: 300_000, // production: 30 min between nudges (test value)
+  afterIdleMs: 900_000, // 15 min
+  cooldownMs: 1_800_000, // 30 min between nudges
   checkEveryMs: 5_000,
 };
 

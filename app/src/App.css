@@ -114,6 +114,15 @@ body,
   50% { transform: translateY(-6px); }
 }
 
+/* Windows "Animation effects" off: no hops or pulsing. The sprite still plays its pose, and
+   the alert bubble keeps its colour, so nothing is lost. */
+@media (prefers-reduced-motion: reduce) {
+  .pet-hop,
+  .pet-bubble-alert {
+    animation: none;
+  }
+}
+
 /* Right-click menu, beside the cat. The overlay catches a click outside the menu to close it. */
 .pet-menu-overlay {
   position: fixed;

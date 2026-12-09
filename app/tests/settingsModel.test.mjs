@@ -12,7 +12,9 @@ import {
 import { ANIMS } from "../src/petStates.ts";
 
 test("defaults match the bridge defaults", () => {
-  assert.deepEqual(DEFAULT_SETTINGS.timings, { idleSleepSecs: 120, shortStateSecs: 4, stuckStateSecs: 30 });
+  assert.deepEqual(DEFAULT_SETTINGS.timings, { idleSleepSecs: 600, shortStateSecs: 4, stuckStateSecs: 30 });
+  assert.equal(DEFAULT_SETTINGS.ui.nudgeAfterSecs, 900);
+  assert.equal(DEFAULT_SETTINGS.ui.nudgeCooldownSecs, 1800);
   assert.equal(DEFAULT_SETTINGS.avatar, "bundled");
   assert.deepEqual(DEFAULT_SETTINGS.poses, {});
   assert.equal(firstProblem(DEFAULT_SETTINGS), null);

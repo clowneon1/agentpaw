@@ -20,10 +20,10 @@ export interface SettingsFull {
 }
 
 export const DEFAULT_SETTINGS: SettingsFull = {
-  timings: { idleSleepSecs: 120, shortStateSecs: 4, stuckStateSecs: 30 },
+  timings: { idleSleepSecs: 600, shortStateSecs: 4, stuckStateSecs: 30 },
   ui: {
-    nudgeAfterSecs: 60,
-    nudgeCooldownSecs: 300,
+    nudgeAfterSecs: 900,
+    nudgeCooldownSecs: 1800,
     rapidClickCount: 4,
     rapidClickWindowSecs: 3,
     clickHopWhenIdle: true,

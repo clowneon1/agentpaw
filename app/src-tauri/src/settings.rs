@@ -73,8 +73,8 @@ pub struct UiTimings {
 impl Default for UiTimings {
     fn default() -> Self {
         UiTimings {
-            nudge_after_secs: 60,
-            nudge_cooldown_secs: 300,
+            nudge_after_secs: 900,
+            nudge_cooldown_secs: 1800,
             rapid_click_count: 4,
             rapid_click_window_secs: 3,
             click_hop_when_idle: true,
@@ -298,7 +298,7 @@ mod tests {
     #[test]
     fn ui_defaults_match_the_frontend_defaults() {
         let u = UiTimings::default();
-        assert_eq!((u.nudge_after_secs, u.nudge_cooldown_secs), (60, 300));
+        assert_eq!((u.nudge_after_secs, u.nudge_cooldown_secs), (900, 1800));
         assert_eq!((u.rapid_click_count, u.rapid_click_window_secs), (4, 3));
         assert_eq!((u.slow_repeat_after_secs, u.slow_repeat_secs), (600, 300));
         assert_eq!((u.calm_error_count, u.calm_error_window_secs), (3, 300));
