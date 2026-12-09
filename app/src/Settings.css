@@ -101,16 +101,6 @@ button.primary {
   color: #fff;
 }
 
-.avatar-list {
-  list-style: none;
-  padding: 0;
-  margin: 0 0 10px;
-}
-
-.avatar-list li {
-  padding: 4px 0;
-}
-
 .state-list {
   list-style: none;
   padding: 0;
@@ -310,4 +300,23 @@ button.primary {
 }
 .pet-names .hint {
   margin: 0;
+}
+
+/* Character picker on the Pet tab: a dropdown like the Poses tab, with Import beside it. */
+.avatar-picker {
+  display: flex;
+  align-items: flex-end;
+  gap: 10px;
+  margin: 4px 0 12px;
+}
+.avatar-picker .field {
+  flex: 1;
+  max-width: 280px;
+}
+.field select {
+  font: inherit;
+  padding: 4px 6px;
+  border: 1px solid #bbb;
+  border-radius: 5px;
+  background: #fff;
 }

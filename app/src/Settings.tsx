@@ -210,27 +210,36 @@ function PetTab({
     ...BUILTIN_AVATARS.map((a) => ({ ...a, frameWidth: 0, frameHeight: 0 })),
     ...avatars,
   ];
+  const BUILTIN_COUNT = options.length - avatars.length;
 
   return (
     <div className="pet-tab">
       <h2>Avatar</h2>
       <p className="hint">The animation sheet is 8 columns by 9 rows of equal frames, as a PNG or WebP.</p>
-      <ul className="avatar-list">
-        {options.map((a) => (
-          <li key={a.id}>
-            <label>
-              <input
-                type="radio"
-                name="avatar"
-                checked={draft.avatar === a.id}
-                onChange={() => setDraft({ ...draft, avatar: a.id })}
-              />
-              {a.displayName}
-            </label>
-          </li>
-        ))}
-      </ul>
-      <button onClick={importSheet}>Import animation sheet…</button>
+      <div className="avatar-picker">
+        <label className="field">
+          Character
+          <select value={draft.avatar} onChange={(e) => setDraft({ ...draft, avatar: e.target.value })}>
+            <optgroup label="Built in">
+              {options.slice(0, BUILTIN_COUNT).map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.displayName}
+                </option>
+              ))}
+            </optgroup>
+            {avatars.length > 0 && (
+              <optgroup label="Imported">
+                {avatars.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.displayName}
+                  </option>
+                ))}
+              </optgroup>
+            )}
+          </select>
+        </label>
+        <button onClick={importSheet}>Import animation sheet…</button>
+      </div>
       {sheet && <SheetGrid sheet={sheet} displayScale={0.22} />}
       <h2>Project pets</h2>
       <label className="field">
