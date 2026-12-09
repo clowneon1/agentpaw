@@ -61,10 +61,10 @@ test("bubble text with a colon is not split, and no name means no title", () => 
 });
 
 test("bubble: work and think are quiet until clicked, then show the summary", () => {
-  assert.equal(bubbleFor("work", false, "x", "editing App.tsx", "Paw"), null);
-  assert.equal(bubbleFor("think", false, "x", "thinking", "Paw"), null);
-  assert.deepEqual(bubbleFor("work", true, "x", "editing App.tsx", "Paw"), {
-    title: "Paw",
+  assert.equal(bubbleFor("work", false, "x", "editing App.tsx", "Flora"), null);
+  assert.equal(bubbleFor("think", false, "x", "thinking", "Flora"), null);
+  assert.deepEqual(bubbleFor("work", true, "x", "editing App.tsx", "Flora"), {
+    title: "Flora",
     text: "editing App.tsx",
     alert: false,
   });

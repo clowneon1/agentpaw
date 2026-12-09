@@ -158,7 +158,7 @@ pub fn fold(views: &[PetView], store: &Store) -> Vec<PetView> {
 }
 
 /// The main pet's name until the user picks one.
-pub const MAIN_NAME: &str = "Paw";
+pub const MAIN_NAME: &str = "Flora";
 /// Names for hatched pets, in the order they are offered.
 const NAMES: [&str; 16] = [
     "Mochi", "Biscuit", "Pixel", "Nova", "Pip", "Ziggy", "Luna", "Toast", "Bean", "Kiwi", "Sprout", "Waffle",
@@ -166,7 +166,7 @@ const NAMES: [&str; 16] = [
 ];
 const MAX_NAME: usize = 24;
 
-/// A pet's name: the one the user gave, else the default (Paw for the main pet, the project's
+/// A pet's name: the one the user gave, else the default (Flora for the main pet, the project's
 /// name for a hatched pet from before names).
 pub fn name_of(store: &Store, project: &str) -> String {
     match store.names.get(project) {
