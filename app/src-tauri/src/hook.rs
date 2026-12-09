@@ -64,8 +64,16 @@ fn url_host(url: &str) -> Option<String> {
 }
 
 /// Builds the protocol event from a hook's JSON. None if the hook is not one we use, or
-/// has no session.
+/// has no session. The project comes from the hook's `cwd`; see `map_event_in`.
+#[cfg(test)]
 pub fn map_event(hook: &Value, source: &str, ts: &str) -> Option<Value> {
+    map_event_in(hook, source, ts, None)
+}
+
+/// Like `map_event`, with the folder the session started in (Claude Code's
+/// `CLAUDE_PROJECT_DIR`). That folder names the project when given: `cwd` changes whenever
+/// the agent moves into a subfolder, which would move the session to another pet.
+pub fn map_event_in(hook: &Value, source: &str, ts: &str, project_dir: Option<&str>) -> Option<Value> {
     let event = event_name(hook.get("hook_event_name")?.as_str()?)?;
     let session = match hook.get("session_id")? {
         Value::String(s) if !s.is_empty() => s.clone(),
@@ -79,8 +87,9 @@ pub fn map_event(hook: &Value, source: &str, ts: &str) -> Option<Value> {
         "event": event,
         "ts": ts,
     });
-    if let Some(cwd) = hook.get("cwd").and_then(Value::as_str) {
-        let project = project_name(cwd);
+    let folder = project_dir.filter(|d| !d.is_empty()).or_else(|| hook.get("cwd").and_then(Value::as_str));
+    if let Some(folder) = folder {
+        let project = project_name(folder);
         if !project.is_empty() {
             pbp["project"] = json!(project);
         }
@@ -156,11 +165,11 @@ fn post(port: u16, token: &str, path: &str, body: &str, step: Duration) -> bool 
 }
 
 /// Full relay: hook JSON in, event out. Returns true if the pet took it.
-pub fn relay(hook_text: &str, source: &str, dir: &Path, now_secs: u64) -> bool {
+pub fn relay(hook_text: &str, source: &str, dir: &Path, now_secs: u64, project_dir: Option<&str>) -> bool {
     let Ok(hook) = serde_json::from_str::<Value>(hook_text) else {
         return false;
     };
-    let Some(pbp) = map_event(&hook, source, &iso_utc(now_secs)) else {
+    let Some(pbp) = map_event_in(&hook, source, &iso_utc(now_secs), project_dir) else {
         return false;
     };
     let Some((port, token)) = read_discovery(dir) else {
@@ -263,7 +272,11 @@ pub fn request_hatch(dir: &Path, project: &str, hatch: bool, name: Option<&str>,
 /// Without `--project`, uses the current folder's name, the same name the hooks send.
 /// Returns 0 if the pet agreed, 1 otherwise.
 pub fn run_hatch(args: &[String], hatch: bool) -> i32 {
-    let cwd = std::env::current_dir().map(|d| d.display().to_string()).unwrap_or_default();
+    // Inside Claude Code, the folder the session started in; else the current folder.
+    let cwd = std::env::var("CLAUDE_PROJECT_DIR")
+        .ok()
+        .filter(|d| !d.is_empty())
+        .unwrap_or_else(|| std::env::current_dir().map(|d| d.display().to_string()).unwrap_or_default());
     let (project, name, avatar) = if hatch {
         let a = parse_hatch(args, &cwd);
         (a.project, a.name, a.avatar)
@@ -348,7 +361,8 @@ pub fn run(args: &[String]) -> i32 {
     let mut input = String::new();
     if std::io::stdin().take(MAX_INPUT).read_to_string(&mut input).is_ok() {
         if let (Ok(dir), Ok(now)) = (crate::bridge::app_dir(), SystemTime::now().duration_since(UNIX_EPOCH)) {
-            relay(&input, &source, &dir, now.as_secs());
+            let project_dir = std::env::var("CLAUDE_PROJECT_DIR").ok();
+            relay(&input, &source, &dir, now.as_secs(), project_dir.as_deref());
         }
     }
     0
@@ -460,6 +474,15 @@ mod tests {
     }
 
     #[test]
+    fn the_start_folder_wins_over_the_current_folder() {
+        let moved = hook("PreToolUse", json!({"cwd": "D:/work/desktop-pet/app/src", "tool_name": "Bash"}));
+        let out = map_event_in(&moved, "claude-code", TS, Some("D:/work/desktop-pet")).unwrap();
+        assert_eq!(out["project"], "desktop-pet");
+        assert_eq!(map_event_in(&moved, "claude-code", TS, None).unwrap()["project"], "src", "without it, cwd");
+        assert_eq!(map_event_in(&moved, "claude-code", TS, Some("")).unwrap()["project"], "src");
+    }
+
+    #[test]
     fn task_end_says_ok_and_tool_is_only_for_tool_events() {
         let stop = map_event(&hook("Stop", json!({"tool_name": "Bash"})), "claude-code", TS).unwrap();
         assert_eq!(stop["status"], "ok");
@@ -516,13 +539,14 @@ mod tests {
         std::fs::write(dir.join("bridge.json"), format!(r#"{{"port": {port}}}"#)).unwrap();
         std::fs::write(dir.join("token"), &token).unwrap();
         let text = hook("Stop", json!({})).to_string();
-        assert!(relay(&text, "claude-code", &dir, 1_000_000_000));
+        assert!(relay(&text, "claude-code", &dir, 1_000_000_000, Some("D:/work/desktop-pet")));
 
         let request = server.join().unwrap();
         assert!(request.starts_with("POST /v1/event HTTP/1.1"), "{request}");
         assert!(request.contains(&format!("Authorization: Bearer {token}")));
         assert!(request.contains(r#""event":"task.end""#), "{request}");
         assert!(request.contains(r#""ts":"2001-09-09T01:46:40Z""#), "{request}");
+        assert!(request.contains(r#""project":"desktop-pet""#), "the start folder names the project: {request}");
     }
 
     fn args(a: &[&str]) -> Vec<String> {
@@ -598,7 +622,7 @@ mod tests {
     #[test]
     fn relay_fails_open_when_the_pet_is_not_running() {
         let dir = temp_dir("absent");
-        assert!(!relay(&hook("Stop", json!({})).to_string(), "claude-code", &dir, 0));
-        assert!(!relay("not json", "claude-code", &dir, 0));
+        assert!(!relay(&hook("Stop", json!({})).to_string(), "claude-code", &dir, 0, None));
+        assert!(!relay("not json", "claude-code", &dir, 0, None));
     }
 }

@@ -229,8 +229,8 @@ impl Pet {
         self.apply_detail(session, event, status, None, None, now);
     }
 
-    /// Like `apply`, and also keeps the project name and tool name. A missing project keeps
-    /// the one from earlier events in the same session.
+    /// Like `apply`, and also keeps the project name and tool name. A session keeps the first
+    /// project it reported; later ones (or none) don't change it.
     pub fn apply_detail(
         &self,
         session: &str,
@@ -259,10 +259,10 @@ impl Pet {
         match effect_for(event, status) {
             Effect::Set(state) => {
                 let previous = sessions.get(session).cloned();
-                let project = project
-                    .map(clean_label)
-                    .filter(|p| !p.is_empty())
-                    .or_else(|| previous.and_then(|e| e.project));
+                // A session keeps the first project it reported, so it never jumps between pets.
+                let project = previous
+                    .and_then(|e| e.project)
+                    .or_else(|| project.map(clean_label).filter(|p| !p.is_empty()));
                 let is_tool = matches!(event, "tool.start" | "tool.end");
                 let keep = |v: Option<&str>| v.map(clean_label).filter(|t| is_tool && !t.is_empty());
                 let (tool, target) = (keep(tool), keep(target));
@@ -879,6 +879,18 @@ mod tests {
         assert_eq!(view_of(&pet, now), PetView { project: "p".into(), state: PetState::Idle, text: None, name: None, avatar: None });
         pet.apply_detail("s", "session.end", None, Some("p"), None, now);
         assert_eq!(view_of(&pet, now), PetView { project: String::new(), state: PetState::Sleep, text: None, name: None, avatar: None });
+    }
+
+    #[test]
+    fn a_session_keeps_its_first_project() {
+        let pet = Pet::default();
+        let now = Instant::now();
+        pet.apply_detail("s", "prompt.submit", None, Some("desktop-pet"), None, now);
+        pet.apply_detail("s", "tool.start", None, Some("app"), Some("Bash"), now);
+        assert_eq!(view_of(&pet, now).project, "desktop-pet");
+        pet.apply_detail("s", "session.end", None, None, None, now);
+        pet.apply_detail("s", "session.start", None, Some("app"), None, now);
+        assert_eq!(view_of(&pet, now).project, "app", "a new session starts fresh");
     }
 
     #[test]
