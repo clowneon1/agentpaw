@@ -45,7 +45,7 @@ pub fn frame_size(size: Size) -> Result<(u32, u32), String> {
 }
 
 /// Characters that ship with the app (app/public/pets). Chosen without an import.
-pub const BUILTIN: [&str; 3] = ["pixel-slime", "byte-ghost", "bolt-bot"];
+pub const BUILTIN: [&str; 4] = ["pixel-slime", "byte-ghost", "bolt-bot", "pip-penguin"];
 
 /// An id is safe as a folder name: lowercase letters, digits and single dashes, not empty.
 pub fn valid_id(id: &str) -> bool {

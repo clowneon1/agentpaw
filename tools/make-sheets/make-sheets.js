@@ -13,6 +13,7 @@ const CHARACTERS = [
   { id: "pixel-slime", name: "Pixel Slime", body: [110, 200, 120], dark: [60, 140, 70], shape: "slime" },
   { id: "byte-ghost", name: "Byte Ghost", body: [235, 235, 250], dark: [150, 150, 190], shape: "ghost" },
   { id: "bolt-bot", name: "Bolt Bot", body: [140, 170, 210], dark: [70, 90, 130], shape: "bot" },
+  { id: "pip-penguin", name: "Pip Penguin", body: [50, 60, 80], dark: [30, 35, 50], shape: "penguin" },
 ];
 
 function crcTable() {
@@ -83,6 +84,7 @@ const PINK = [255, 150, 170];
 const BLUE = [110, 170, 255];
 const GOLD = [255, 210, 80];
 const SCREEN = [60, 70, 90];
+const ORANGE = [255, 160, 60];
 
 // One frame. state: idle, success, wait, error, sleep, think, work. t: 0..1 through the loop.
 function drawFrame(c, ch, col, row, state, t) {
@@ -110,6 +112,18 @@ function drawFrame(c, ch, col, row, state, t) {
       const wx = cx - 40 + i * 20, wy = cy + 38 + Math.sin(t * Math.PI * 2 + i) * 3;
       c.ellipse(wx, wy, 10, 9, ch.body);
     }
+  } else if (ch.shape === "penguin") {
+    const flap = state === "success" || state === "wait" ? wave * 10 : wave * 2;
+    c.ellipse(cx + 22, oy + 184, 14, 6, ORANGE);
+    c.ellipse(cx - 22, oy + 184, 14, 6, ORANGE);
+    c.ellipse(cx - 52, cy + 6 - flap, 12, 30, ch.dark);
+    c.ellipse(cx + 52, cy + 6 + flap, 12, 30, ch.dark);
+    c.ellipse(cx, cy - 4, 50, 62, ch.dark);
+    c.ellipse(cx, cy - 2, 47, 59, ch.body);
+    c.ellipse(cx, cy + 18, 34, 38, WHITE);
+    c.ellipse(cx - 16, cy - 16, 15, 15, WHITE);
+    c.ellipse(cx + 16, cy - 16, 15, 15, WHITE);
+    c.ellipse(cx, cy - 2, 10, 6, ORANGE);
   } else {
     c.rect(Math.round(cx - 3), Math.round(cy - 78), 6, 20, ch.dark);
     c.ellipse(cx, cy - 80, 7, 7, state === "error" ? [255, 90, 90] : GOLD);

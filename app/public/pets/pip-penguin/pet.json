@@ -1,0 +1,7 @@
+{
+  "id": "pip-penguin",
+  "displayName": "Pip Penguin",
+  "spritesheetPath": "pip-penguin.png",
+  "frameWidth": 192,
+  "frameHeight": 208
+}

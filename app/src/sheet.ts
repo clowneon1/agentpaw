@@ -23,6 +23,7 @@ export const BUILTIN_AVATARS: { id: string; displayName: string }[] = [
   { id: "pixel-slime", displayName: "Pixel Slime" },
   { id: "byte-ghost", displayName: "Byte Ghost" },
   { id: "bolt-bot", displayName: "Bolt Bot" },
+  { id: "pip-penguin", displayName: "Pip Penguin" },
 ];
 
 /** The sheet for a built-in character, or null if `id` is not one. */
