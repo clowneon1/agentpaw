@@ -396,16 +396,17 @@ function PosesTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: Sett
 
   return (
     <div className="poses-tab">
-      <ul className="state-list">
-        {STATES.map((s) => (
-          <li key={s}>
-            <button className={s === state ? "tab active" : "tab"} onClick={() => setState(s)}>
+      <label className="field state-picker">
+        State
+        <select value={state} onChange={(e) => setState(e.target.value as PetState)}>
+          {STATES.map((s) => (
+            <option key={s} value={s}>
               {STATE_LABELS[s]}
-              {draft.poses[s] ? <span className="badge">custom</span> : null}
-            </button>
-          </li>
-        ))}
-      </ul>
+              {draft.poses[s] ? " · custom" : ""}
+            </option>
+          ))}
+        </select>
+      </label>
 
       <div className="pose-editor">
         <h2>{STATE_LABELS[state]}</h2>

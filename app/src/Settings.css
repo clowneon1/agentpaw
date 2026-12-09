@@ -20,8 +20,7 @@ body.settings-view {
   border-bottom: 1px solid #dcdce2;
 }
 
-.settings-tabs .tab,
-.state-list .tab {
+.settings-tabs .tab {
   border: 0;
   background: transparent;
   padding: 6px 10px;
@@ -30,8 +29,7 @@ body.settings-view {
   color: #444;
 }
 
-.settings-tabs .tab.active,
-.state-list .tab.active {
+.settings-tabs .tab.active {
   background: #fff;
   color: #111;
   font-weight: 600;
@@ -101,23 +99,10 @@ button.primary {
   color: #fff;
 }
 
-.state-list {
-  list-style: none;
-  padding: 0;
-  margin: 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
+.state-picker {
+  max-width: 280px;
 }
 
-.badge {
-  margin-left: 6px;
-  font-size: 10px;
-  padding: 1px 5px;
-  border-radius: 8px;
-  background: #e5ecff;
-  color: #2d4fa6;
-}
 
 .poses-tab {
   display: flex;
