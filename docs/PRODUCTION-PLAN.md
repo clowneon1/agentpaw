@@ -66,7 +66,7 @@ Status: data side done. Avatar import (file picker, PNG/WebP header check, 8x9 g
 - Tests: sheet validation, pose validation (start + frames ≤ 8, row 0–8), default fallback.
 
 ### M3 — Tray and settings window
-Status: built, not yet checked on screen. Tray icon (Settings, Quit), Settings item in the pet menu in every build, settings window with Pet (avatar list, import, preview), Poses (state list, row/start/frames/speed, sheet grid click-to-pick, live pose preview, reset), Timings and About tabs. Hooks tab: install or remove the seven hooks for the user account or one project folder. Preview first, consent tick, backup kept. Written from Rust, so Node is needed only to run the hooks. Rust 74 tests, Node 60 tests pass; npm run build passes.
+Status: built, not yet checked on screen. Tray icon (Settings, Quit), Settings item in the pet menu in every build, settings window with Pet (avatar list, import, preview), Poses (state list, row/start/frames/speed, sheet grid click-to-pick, live pose preview, reset), Timings and About tabs. Hooks tab: install or remove the seven hooks for the user account or one project folder. Preview first, consent tick, backup kept. The hook command is now the app itself (`agentpaw.exe hook --source claude-code`), so Node is not needed on the user machine. Older installs that ran petbridge.js are replaced on the next install. Rust 74 tests, Node 60 tests pass; npm run build passes.
 
 - Tray icon: Settings, Quit. Pet menu: Settings, Hide this pet (debug test actions stay in
   debug builds).

@@ -22,8 +22,9 @@ pub const HOOK_EVENTS: [&str; 7] = [
     "SessionEnd",
 ];
 
-/// Any hook command containing this is ours.
-const MARKER: &str = "petbridge.js";
+/// Our hook commands end with this. Older installs ran the Node script instead; both are ours.
+const SUFFIX: &str = " hook --source claude-code";
+const LEGACY_MARKER: &str = "petbridge.js";
 
 /// What an install or removal would do, or did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -56,18 +57,16 @@ pub fn target_for(scope: &str, folder: Option<&str>) -> Result<PathBuf, String> 
     }
 }
 
-/// The helper script the hooks run. Only the development layout is known for now: the script
-/// sits in the repository next to the app.
-pub fn helper_script() -> Result<PathBuf, String> {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../adapters/claude-code/petbridge.js");
-    fs::canonicalize(&path).map_err(|_| {
-        format!("petbridge.js not found at {} (this build cannot install hooks)", path.display())
-    })
+/// The app's own program: the hooks run it in relay mode, so nothing else is needed.
+pub fn program() -> Result<String, String> {
+    let exe = std::env::current_exe().map_err(|e| format!("cannot find this program: {e}"))?;
+    // Forward slashes: the hook shell reads backslashes as escapes.
+    Ok(exe.display().to_string().replace('\\', "/"))
 }
 
 /// The command a hook runs. The path is quoted so spaces are safe.
-pub fn command(script: &str) -> String {
-    format!("node \"{script}\" emit --source claude-code")
+pub fn command(program: &str) -> String {
+    format!("\"{program}\"{SUFFIX}")
 }
 
 fn is_ours(group: &Value) -> bool {
@@ -76,9 +75,9 @@ fn is_ours(group: &Value) -> bool {
         .and_then(Value::as_array)
         .is_some_and(|hooks| {
             hooks.iter().any(|h| {
-                h.get("command")
-                    .and_then(Value::as_str)
-                    .is_some_and(|c| c.contains(MARKER))
+                h.get("command").and_then(Value::as_str).is_some_and(|c| {
+                    c.ends_with(SUFFIX) || c.contains(LEGACY_MARKER)
+                })
             })
         })
 }
@@ -192,7 +191,7 @@ pub fn apply(path: &Path, remove: bool) -> Result<PlanView, String> {
 }
 
 fn command_script() -> Result<String, String> {
-    Ok(helper_script()?.display().to_string())
+    program()
 }
 
 #[cfg(test)]
@@ -250,7 +249,24 @@ mod tests {
 
     #[test]
     fn command_quotes_a_path_with_spaces() {
-        assert_eq!(command("C:/My Apps/petbridge.js"), "node \"C:/My Apps/petbridge.js\" emit --source claude-code");
+        assert_eq!(command("C:/My Apps/agentpaw.exe"), "\"C:/My Apps/agentpaw.exe\" hook --source claude-code");
+    }
+
+    #[test]
+    fn our_entries_are_recognised_new_and_legacy_but_not_the_users() {
+        assert!(is_ours(&json!({"hooks": [{"command": command("C:/a/agentpaw.exe")}]})));
+        assert!(is_ours(&json!({"hooks": [{"command": "node \"C:/x/petbridge.js\" emit --source claude-code"}]})));
+        assert!(!is_ours(&user_hook()));
+    }
+
+    #[test]
+    fn a_legacy_node_install_is_replaced_by_the_app_command() {
+        let legacy = json!({"hooks": {"Stop": [{"hooks": [{"type": "command",
+            "command": "node \"C:/x/petbridge.js\" emit --source claude-code"}]}]}});
+        let replaced = plan(&legacy, SCRIPT, false).unwrap();
+        let stop = replaced.settings["hooks"]["Stop"].as_array().unwrap();
+        assert_eq!(stop.len(), 1);
+        assert_eq!(stop[0]["hooks"][0]["command"], command(SCRIPT));
     }
 
     #[test]
@@ -301,8 +317,8 @@ mod tests {
     }
 
     #[test]
-    fn helper_script_path_is_found_in_this_repository() {
-        let script = helper_script().expect("petbridge.js sits next to the app in the repository");
-        assert!(script.ends_with("petbridge.js"));
+    fn program_is_this_executable_with_forward_slashes() {
+        let program = program().unwrap();
+        assert!(!program.is_empty() && !program.contains('\\'), "{program}");
     }
 }

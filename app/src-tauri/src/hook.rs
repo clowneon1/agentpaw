@@ -1,0 +1,301 @@
+//! The hook relay: `agentpaw.exe hook --source claude-code`.
+//!
+//! Claude Code runs this for each hook event. It reads the hook JSON from stdin, keeps only
+//! the event type, session id, project folder name and tool name, and sends one Pet Bridge
+//! Protocol event to the running pet. It never forwards tool input or output, prompts or
+//! messages. It fails open: any problem, including no pet running, exits 0 without output.
+//!
+//! This replaces `adapters/claude-code/petbridge.js`, so users don't need Node installed.
+
+use std::io::{Read, Write};
+use std::net::{SocketAddr, TcpStream};
+use std::path::Path;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+use serde_json::{json, Value};
+
+/// Each network step (connect, write, read) gives up after this long.
+const STEP_TIMEOUT: Duration = Duration::from_millis(80);
+/// Hook input larger than this is cut off. Real hook input is far smaller.
+const MAX_INPUT: u64 = 64 * 1024;
+const MAX_PROJECT: usize = 64;
+
+/// Maps a Claude Code hook name to the protocol event. None for hooks we don't use.
+fn event_name(hook_event: &str) -> Option<&'static str> {
+    Some(match hook_event {
+        "SessionStart" => "session.start",
+        "UserPromptSubmit" => "prompt.submit",
+        "PreToolUse" => "tool.start",
+        "PostToolUse" => "tool.end",
+        "Notification" => "wait.input",
+        "Stop" => "task.end",
+        "SessionEnd" => "session.end",
+        _ => return None,
+    })
+}
+
+/// Last folder name of the working directory only. Never the full path.
+pub fn project_name(cwd: &str) -> String {
+    let trimmed = cwd.trim_end_matches(['\\', '/']);
+    let last = trimmed.rsplit(['\\', '/']).next().unwrap_or("");
+    last.chars().take(MAX_PROJECT).collect()
+}
+
+/// Builds the protocol event from a hook's JSON. None if the hook is not one we use, or
+/// has no session.
+pub fn map_event(hook: &Value, source: &str, ts: &str) -> Option<Value> {
+    let event = event_name(hook.get("hook_event_name")?.as_str()?)?;
+    let session = match hook.get("session_id")? {
+        Value::String(s) if !s.is_empty() => s.clone(),
+        Value::Number(n) => n.to_string(),
+        _ => return None,
+    };
+    let mut pbp = json!({
+        "v": "0.1",
+        "source": source,
+        "session": session,
+        "event": event,
+        "ts": ts,
+    });
+    if let Some(cwd) = hook.get("cwd").and_then(Value::as_str) {
+        let project = project_name(cwd);
+        if !project.is_empty() {
+            pbp["project"] = json!(project);
+        }
+    }
+    if matches!(event, "tool.start" | "tool.end") {
+        if let Some(tool) = hook.get("tool_name").and_then(Value::as_str).filter(|t| !t.is_empty()) {
+            pbp["tool"] = json!(tool);
+        }
+    }
+    if event == "task.end" {
+        pbp["status"] = json!("ok");
+    }
+    Some(pbp)
+}
+
+/// UTC time as `2026-12-08T10:00:00Z`, from seconds since 1970.
+pub fn iso_utc(unix_secs: u64) -> String {
+    let days = (unix_secs / 86_400) as i64;
+    let rem = unix_secs % 86_400;
+    // Civil date from day count (Howard Hinnant's algorithm).
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z - era * 146_097;
+    let yoe = (doe - doe / 1_460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!(
+        "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60
+    )
+}
+
+/// Port and token the running pet wrote to the app folder. None if it isn't running.
+pub fn read_discovery(dir: &Path) -> Option<(u16, String)> {
+    let info: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("bridge.json")).ok()?).ok()?;
+    let port = u16::try_from(info.get("port")?.as_u64()?).ok()?;
+    let token = std::fs::read_to_string(dir.join("token")).ok()?.trim().to_string();
+    (token.len() == 64).then_some((port, token))
+}
+
+/// POSTs one event to the pet on 127.0.0.1. True only if the pet answers 202.
+pub fn send(port: u16, token: &str, body: &str) -> bool {
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let Ok(mut stream) = TcpStream::connect_timeout(&addr, STEP_TIMEOUT) else {
+        return false;
+    };
+    let _ = stream.set_write_timeout(Some(STEP_TIMEOUT));
+    let _ = stream.set_read_timeout(Some(STEP_TIMEOUT));
+    let request = format!(
+        "POST /v1/event HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\n\
+         Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    if stream.write_all(request.as_bytes()).is_err() {
+        return false;
+    }
+    let mut reply = [0u8; 32];
+    let n = stream.read(&mut reply).unwrap_or(0);
+    reply[..n].starts_with(b"HTTP/1.1 202") || reply[..n].starts_with(b"HTTP/1.0 202")
+}
+
+/// Full relay: hook JSON in, event out. Returns true if the pet took it.
+pub fn relay(hook_text: &str, source: &str, dir: &Path, now_secs: u64) -> bool {
+    let Ok(hook) = serde_json::from_str::<Value>(hook_text) else {
+        return false;
+    };
+    let Some(pbp) = map_event(&hook, source, &iso_utc(now_secs)) else {
+        return false;
+    };
+    let Some((port, token)) = read_discovery(dir) else {
+        return false;
+    };
+    send(port, &token, &pbp.to_string())
+}
+
+/// Entry point for `agentpaw.exe hook ...`. Always returns 0: a hook must never block or
+/// fail the agent.
+pub fn run(args: &[String]) -> i32 {
+    let source = args
+        .iter()
+        .position(|a| a == "--source")
+        .and_then(|i| args.get(i + 1))
+        .map_or("claude-code", String::as_str)
+        .to_string();
+    let mut input = String::new();
+    if std::io::stdin().take(MAX_INPUT).read_to_string(&mut input).is_ok() {
+        if let (Ok(dir), Ok(now)) = (crate::bridge::app_dir(), SystemTime::now().duration_since(UNIX_EPOCH)) {
+            relay(&input, &source, &dir, now.as_secs());
+        }
+    }
+    0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+    use std::thread;
+
+    const TS: &str = "2026-12-08T10:00:00Z";
+
+    fn hook(event: &str, extra: Value) -> Value {
+        let mut v = json!({"hook_event_name": event, "session_id": "s1", "cwd": "D:\\xwork\\projects\\app"});
+        for (k, val) in extra.as_object().unwrap() {
+            v[k] = val.clone();
+        }
+        v
+    }
+
+    #[test]
+    fn hooks_map_to_protocol_events() {
+        let cases = [
+            ("SessionStart", "session.start"),
+            ("UserPromptSubmit", "prompt.submit"),
+            ("PreToolUse", "tool.start"),
+            ("PostToolUse", "tool.end"),
+            ("Notification", "wait.input"),
+            ("Stop", "task.end"),
+            ("SessionEnd", "session.end"),
+        ];
+        for (hook_name, pbp) in cases {
+            let out = map_event(&hook(hook_name, json!({})), "claude-code", TS).unwrap();
+            assert_eq!(out["event"], pbp, "{hook_name}");
+        }
+    }
+
+    #[test]
+    fn unknown_hooks_and_missing_sessions_are_dropped() {
+        assert!(map_event(&hook("PreCompact", json!({})), "claude-code", TS).is_none());
+        let no_session = json!({"hook_event_name": "Stop"});
+        assert!(map_event(&no_session, "claude-code", TS).is_none());
+        let empty_session = hook("Stop", json!({"session_id": ""}));
+        assert!(map_event(&empty_session, "claude-code", TS).is_none());
+    }
+
+    #[test]
+    fn only_the_project_name_and_tool_name_are_kept() {
+        let input = hook(
+            "PreToolUse",
+            json!({
+                "tool_name": "Bash",
+                "tool_input": {"command": "rm secret"},
+                "prompt": "private words",
+                "message": "private message",
+            }),
+        );
+        let out = map_event(&input, "claude-code", TS).unwrap();
+        let text = out.to_string();
+        assert!(!text.contains("private") && !text.contains("secret"), "{text}");
+        assert_eq!(out["project"], "app");
+        assert_eq!(out["tool"], "Bash");
+        assert_eq!(out["v"], "0.1");
+        assert_eq!(out["ts"], TS);
+    }
+
+    #[test]
+    fn notification_never_forwards_its_message() {
+        let out = map_event(&hook("Notification", json!({"message": "x"})), "claude-code", TS).unwrap();
+        assert!(out.get("message").is_none());
+        assert!(out.get("tool").is_none());
+    }
+
+    #[test]
+    fn task_end_says_ok_and_tool_is_only_for_tool_events() {
+        let stop = map_event(&hook("Stop", json!({"tool_name": "Bash"})), "claude-code", TS).unwrap();
+        assert_eq!(stop["status"], "ok");
+        assert!(stop.get("tool").is_none());
+    }
+
+    #[test]
+    fn project_is_the_last_folder_for_windows_and_posix_paths() {
+        assert_eq!(project_name("D:\\xwork\\projects\\desktop-pet\\"), "desktop-pet");
+        assert_eq!(project_name("/home/me/app"), "app");
+        assert_eq!(project_name("/"), "");
+        assert_eq!(project_name(&"x".repeat(100)).len(), MAX_PROJECT);
+    }
+
+    #[test]
+    fn iso_time_is_utc_and_matches_known_instants() {
+        assert_eq!(iso_utc(0), "1970-01-01T00:00:00Z");
+        assert_eq!(iso_utc(1_000_000_000), "2001-09-09T01:46:40Z");
+        assert_eq!(iso_utc(1_796_724_000), "2026-12-08T10:00:00Z");
+    }
+
+    fn temp_dir(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("agentpaw-hook-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn discovery_needs_a_port_and_a_64_character_token() {
+        let dir = temp_dir("discovery");
+        assert!(read_discovery(&dir).is_none());
+        std::fs::write(dir.join("bridge.json"), r#"{"port": 47821}"#).unwrap();
+        std::fs::write(dir.join("token"), "short").unwrap();
+        assert!(read_discovery(&dir).is_none());
+        std::fs::write(dir.join("token"), "a".repeat(64)).unwrap();
+        assert_eq!(read_discovery(&dir), Some((47821, "a".repeat(64))));
+    }
+
+    #[test]
+    fn relay_posts_the_event_with_the_token_and_reads_202() {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let token = "b".repeat(64);
+        let server = thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut buf = vec![0u8; 4096];
+            let n = stream.read(&mut buf).unwrap();
+            stream.write_all(b"HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\n\r\n").unwrap();
+            String::from_utf8_lossy(&buf[..n]).to_string()
+        });
+
+        let dir = temp_dir("relay");
+        std::fs::write(dir.join("bridge.json"), format!(r#"{{"port": {port}}}"#)).unwrap();
+        std::fs::write(dir.join("token"), &token).unwrap();
+        let text = hook("Stop", json!({})).to_string();
+        assert!(relay(&text, "claude-code", &dir, 1_000_000_000));
+
+        let request = server.join().unwrap();
+        assert!(request.starts_with("POST /v1/event HTTP/1.1"), "{request}");
+        assert!(request.contains(&format!("Authorization: Bearer {token}")));
+        assert!(request.contains(r#""event":"task.end""#), "{request}");
+        assert!(request.contains(r#""ts":"2001-09-09T01:46:40Z""#), "{request}");
+    }
+
+    #[test]
+    fn relay_fails_open_when_the_pet_is_not_running() {
+        let dir = temp_dir("absent");
+        assert!(!relay(&hook("Stop", json!({})).to_string(), "claude-code", &dir, 0));
+        assert!(!relay("not json", "claude-code", &dir, 0));
+    }
+}

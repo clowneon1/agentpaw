@@ -7,6 +7,7 @@ fn greet(name: &str) -> String {
 mod avatar;
 mod bridge;
 mod config;
+mod hook;
 mod hooks;
 mod imagesize;
 mod placement;
@@ -200,6 +201,11 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
 #[tauri::command]
 fn current_views(pets: tauri::State<'_, windows::Pets>) -> Vec<bridge::PetView> {
     pets.last_views()
+}
+
+/// Relay mode for Claude Code hooks: `agentpaw hook --source claude-code`. Returns the exit code.
+pub fn run_hook(args: &[String]) -> i32 {
+    hook::run(args)
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
