@@ -29,22 +29,24 @@ Read this first when starting a new session in this folder.
 - **Pet UI** (`app/src/App.tsx`):
   - Sprite animation for each state, using rows chosen by looking at the faces on the sheet (`app/src/petStates.ts`).
   - Attention cue (`app/src/attention.ts`): hops and a random message from a list of 16 when action is required. Repeats every 60 s until clicked. A click shows the summary and the neutral pose.
-  - Idle nudge: one hop after 60 s untouched while idle. Cooldown 5 min.
+  - Idle nudge: one hop after 15 min untouched while idle. Cooldown 30 min.
   - Click on the idle cat: one hop. Rapid clicks (4 in 3 s) get no extra reaction.
   - Calm mode: after 3 errors in 5 min, the error cue stops hopping and repeating; the message stays.
-  - Wait cue repeat slows after 10 min. All of these are set in `app/src/config.ts`.
+  - Wait cue repeat slows after 10 min. Defaults in `app/src/config.ts`; the Timings tab overrides them.
+  - With Windows animation effects off (reduced motion), no hops and no pulsing bubble.
   - Cloud-shaped bubble, and a "zzz" bubble in sleep.
-  - One pet window per project: sessions are grouped by the project folder name. Sessions with no project use the main window. Windows open once per project per run, up to 8 (`MAX_PET_WINDOWS` in `app/src-tauri/src/config.rs`). Closing a project window is not built yet, so it stays until the app quits.
+  - One pet window per project: sessions are grouped by the project folder name. Sessions with no project use the main window. Up to 8 by default (Pet tab, 1 to 16). Each pet remembers its position (`placements.json`) and is moved back on screen after a monitor change. "Hide this pet" in its menu; tray "Show hidden pets" or the Pet tab list brings it back.
   - Single instance: a second copy checks the bridge health endpoint and exits if one is running.
-  - Right-click menu with test actions (dev builds only). Each test sends a real event through the bridge. Show/hide is saved in localStorage.
-- **Verified live:** the cat renders on a transparent background. Drag works. The bridge answers health and auth checks. An idle session went to sleep after 15 s. Test events move the cat between states. Hook JSON run through `petbridge.js` moves a session through think, work, wait and success, and `SessionEnd` removes it.
+  - Tray icon: Settings, Show hidden pets, Quit. Its tooltip summarises what needs you ("1 waiting for you, 2 working").
+  - Settings window (tray or pet menu): Pet (avatar import, cap, hidden pets, start with Windows), Poses, Timings, Hooks (install/remove with preview, consent, backup), About.
+  - Right-click menu: Settings, Hide this pet, and test actions (dev builds only). Each test sends a real event through the bridge. Show/hide is saved in localStorage.
+- **Verified live:** the cat renders on a transparent background. Drag works. The bridge answers health and auth checks. An idle session went to sleep after 15 s. Test events move the cat between states. Hook JSON run through the relay moves a session through think, work, wait and success, and `SessionEnd` removes it.
 - **Click:** a click on any busy state (work, think, wait, error, success) shows the summary and the neutral pose. The summary is `project` then the status (for example "desktop-pet" / "running Bash").
 - **Not verified on screen:** the menu's window resize, the cloud bubble, the nudge hop, the 2-minute sleep, the click calm-down and summary, the new click hop, calm mode and slower repeat, and how the wrapped bubble looks.
 
-## Config values (test values active)
+## Config values (production defaults)
 
-- `app/src-tauri/src/config.rs`: `IDLE_SLEEP_SECS = 120`. Production is 600.
-- `app/src/config.ts`: nudge after 60 s idle, cooldown 300 s. Production is 15 min idle and 30 min cooldown.
+- Idle sleep 10 min (`IDLE_SLEEP_SECS` in `app/src-tauri/src/config.rs`). Nudge after 15 min idle, cooldown 30 min (`app/src/config.ts`). All can be changed in the Timings tab; saved values win.
 
 ## Commands
 
@@ -74,14 +76,14 @@ Stop the dev app if the port is busy: `Get-NetTCPConnection -LocalPort 1420`.
 ## Open items
 
 1. **Check on screen:** the right-click menu resize (the window is non-resizable, so this may need a different approach), the cloud bubble, the idle nudge, and the 2-minute sleep.
-2. **Commit and push** `develop` after each tested change. Latest push: `2b8bf3d`.
+2. **Commit and push** `develop` after each tested change. See `git log` for the latest push.
 3. **Remove or keep the probe hooks** in this repo's `.claude/settings.json`. They are local and not committed.
 4. **Install the hooks globally** into `~/.claude/settings.json` from Settings, Hooks tab (preview, consent, backup). Only this project's `.claude/settings.json` has them so far.
 5. **Reminders** (stand-up, water, touch grass): design in `docs/ATTENTION.md`. Intervals stay configurable. Decide defaults later.
 6. **Summary counts** from the bridge (for example "3 tools ran"). Needs the bridge to count tool events per session. Fixed labels for now.
 7. **Sprite row mapping:** confirm the expression choices on a larger view, and decide whether this sheet stays as the dev pet.
 8. **Token file ACL:** `icacls` restriction is not verified.
-9. **UI tests:** only pure logic is tested in Node. The React UI and the full chain (hook → petbridge → bridge → UI) have no automated test. A browser-driver setup would need approval.
+9. **UI tests:** only pure logic is tested in Node. The React UI and the full chain (hook relay → bridge → UI) have no automated test. A browser-driver setup would need approval.
 
 ## Working notes
 
