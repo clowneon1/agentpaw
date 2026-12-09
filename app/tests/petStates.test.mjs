@@ -127,3 +127,12 @@ test("saved poses replace the defaults for their states only", async () => {
   for (const s of STATES.filter((s) => s !== "work")) assert.deepEqual(resolved[s], ANIMS[s], s);
   assert.deepEqual(resolveAnims(undefined), ANIMS);
 });
+
+test("say: a calm bubble under the pet's name, only in the window it is for", async () => {
+  const { sayBubble, saidTo, SAY_POSE } = await import("../src/petStates.ts");
+  assert.deepEqual(sayBubble("Hi Bhavishya!", "Flora"), { title: "Flora", text: "Hi Bhavishya!", alert: false });
+  assert.equal(sayBubble("hi").title, null);
+  assert.equal(saidTo({ project: "" }, ""), true);
+  assert.equal(saidTo({ project: "api" }, ""), false);
+  assert.equal(SAY_POSE, "wait", "the paw-raised wave");
+});

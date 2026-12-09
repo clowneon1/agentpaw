@@ -289,6 +289,53 @@ pub fn run_hatch(args: &[String], hatch: bool) -> i32 {
     }
 }
 
+/// `say <text...> [--project P]`: the plain words are the message; the main pet says it
+/// unless `--project` names a hatched pet.
+pub fn parse_say(args: &[String]) -> (String, String) {
+    let mut project = String::new();
+    let mut words = Vec::new();
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        if arg == "--project" {
+            project = it.next().map(|p| p.trim().chars().take(MAX_PROJECT).collect()).unwrap_or_default();
+        } else {
+            words.push(arg.as_str());
+        }
+    }
+    (words.join(" ").trim().to_string(), project)
+}
+
+/// Asks the running pet to say something. Err says why it didn't.
+pub fn request_say(dir: &Path, text: &str, project: &str) -> Result<(), String> {
+    let (port, token) = read_discovery(dir).ok_or("agentpaw is not running")?;
+    let body = json!({ "text": text, "project": project }).to_string();
+    match post_reply(port, &token, "/v1/say", &body) {
+        None => Err("agentpaw is not running".into()),
+        Some((202, _)) => Ok(()),
+        Some((_, reply)) => Err(serde_json::from_str::<Value>(&reply)
+            .ok()
+            .and_then(|v| v.get("error")?.as_str().map(str::to_string))
+            .unwrap_or_else(|| "the pet refused the message".into())),
+    }
+}
+
+/// Entry point for `agentpaw say Hi there!`. Returns 0 if the pet took the message.
+pub fn run_say(args: &[String]) -> i32 {
+    let (text, project) = parse_say(args);
+    let result = if text.is_empty() {
+        Err("nothing to say: agentpaw say Hi there!".to_string())
+    } else {
+        crate::bridge::app_dir().and_then(|dir| request_say(&dir, &text, &project))
+    };
+    match result {
+        Ok(()) => 0,
+        Err(e) => {
+            eprintln!("agentpaw: could not say that: {e}");
+            1
+        }
+    }
+}
+
 /// Entry point for `agentpaw.exe hook ...`. Always returns 0: a hook must never block or
 /// fail the agent.
 pub fn run(args: &[String]) -> i32 {
@@ -496,6 +543,13 @@ mod tests {
         let mixed = parsed(&["--avatar", "penguin", "Pip"]);
         assert_eq!((mixed.avatar.as_deref(), mixed.name.as_deref()), (Some("penguin"), Some("Pip")));
         assert_eq!(parsed(&["--quiet", "--name"]).name, None);
+    }
+
+    #[test]
+    fn say_takes_the_words_and_an_optional_project() {
+        assert_eq!(parse_say(&args(&["Hi", "Bhavishya!"])), ("Hi Bhavishya!".into(), String::new()));
+        assert_eq!(parse_say(&args(&["--project", "api", "hello"])), ("hello".into(), "api".into()));
+        assert_eq!(parse_say(&args(&[])), (String::new(), String::new()));
     }
 
     #[test]

@@ -7,6 +7,10 @@ import "./App.css";
 import {
   ANIMS,
   bubbleFor,
+  sayBubble,
+  saidTo,
+  SAY_MS,
+  SAY_POSE,
   isBusy,
   poseFor,
   projectOf,
@@ -128,6 +132,7 @@ function App() {
   const [ownAvatar, setOwnAvatar] = useState<string | null>(null); // a hatched pet's own avatar
   const [settingsAvatar, setSettingsAvatar] = useState<string | null>(null); // the avatar setting
   const [hatchable, setHatchable] = useState<string[]>([]); // main pet: projects that can get a pet
+  const [saying, setSaying] = useState<string | null>(null); // a message from `agentpaw say`
   const [sheet, setSheet] = useState<Sheet>(BUNDLED_SHEET);
   const [anims, setAnims] = useState<Record<PetState, Anim>>(ANIMS);
   const [acknowledged, setAcknowledged] = useState(false);
@@ -192,9 +197,20 @@ function App() {
       .then(applySettings)
       .catch(() => {});
     const unlistenSettings = listen<SettingsView>("settings-changed", (e) => applySettings(e.payload));
+    // `agentpaw say`: wave and show the message for a few seconds.
+    let sayTimer = 0;
+    const unlistenSay = listen<{ project: string; text: string }>("pet-say", (e) => {
+      if (!saidTo(e.payload, PROJECT)) return;
+      window.clearTimeout(sayTimer);
+      setSaying(e.payload.text);
+      setCueKey((k) => k + 1);
+      sayTimer = window.setTimeout(() => setSaying(null), SAY_MS);
+    });
     return () => {
       unlisten.then((stop) => stop()).catch(() => {});
       unlistenSettings.then((stop) => stop()).catch(() => {});
+      unlistenSay.then((stop) => stop()).catch(() => {});
+      window.clearTimeout(sayTimer);
     };
   }, []);
 
@@ -240,7 +256,7 @@ function App() {
   const attention = needsAttention(state, acknowledged);
   // Calm mode: after repeated errors, no hop and no repeat. The message stays.
   const calm = state === "error" && isRepeatedErrors(errorTimes, Date.now(), CALM_ERRORS.count, CALM_ERRORS.windowMs);
-  const hops = calm ? 0 : cue.hops || (nudged ? 1 : 0);
+  const hops = saying !== null ? 2 : calm ? 0 : cue.hops || (nudged ? 1 : 0);
   const repeating = attention && cue.repeatMs !== null && !calm;
 
   // Repeat the cue until the user clicks. After a long wait, the repeat slows down.
@@ -268,8 +284,8 @@ function App() {
   }, [repeating, cue.repeatMs, state]);
 
   // After a click, the cat relaxes into the neutral pose and shows the summary.
-  const shownState = poseFor(state, acknowledged);
-  const bubble = bubbleFor(state, acknowledged, message, detail, name);
+  const shownState = saying !== null ? SAY_POSE : poseFor(state, acknowledged);
+  const bubble = saying !== null ? sayBubble(saying, name) : bubbleFor(state, acknowledged, message, detail, name);
 
   const menuItems = buildMenu({
     devAvailable: import.meta.env.DEV,

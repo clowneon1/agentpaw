@@ -244,6 +244,11 @@ pub fn run_hook(args: &[String]) -> i32 {
     hook::run(args)
 }
 
+/// `agentpaw say <text>`: asks the running pet to say something.
+pub fn run_say(args: &[String]) -> i32 {
+    hook::run_say(args)
+}
+
 /// `agentpaw hatch [project]` (or `release`): asks the running pet to change a project's pet.
 pub fn run_hatch(args: &[String], hatch: bool) -> i32 {
     hook::run_hatch(args, hatch)
@@ -282,7 +287,7 @@ pub fn run() {
             hooks_apply
         ])
         .setup(|app| {
-            use tauri::Manager;
+            use tauri::{Emitter, Manager};
             app.manage(windows::Pets::new(
                 bridge::app_dir().map(|dir| dir.join("placements.json")).unwrap_or_default(),
             ));
@@ -336,6 +341,11 @@ pub fn run() {
                                 }
                             })
                             .map_err(|e| e.to_string())
+                    });
+                    // `agentpaw say`: every window hears it; the one it is for shows it.
+                    let speaker = app.handle().clone();
+                    pet.set_on_say(move |said| {
+                        let _ = speaker.emit("pet-say", &said);
                     });
                     pet.set_timings(loaded.timings.clone());
                     app.manage(pet);

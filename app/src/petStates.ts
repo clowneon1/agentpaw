@@ -68,6 +68,22 @@ export function summaryFor(state: PetState, text: string | null): string | undef
   return text ?? SUMMARY[state];
 }
 
+/** How long a message from `agentpaw say` stays up. */
+export const SAY_MS = 6000;
+
+/** The pose for a message: the paw-raised wave. */
+export const SAY_POSE: PetState = "wait";
+
+/** The bubble for a message from `agentpaw say`: calm, under the pet's name. */
+export function sayBubble(text: string, name: string | null = null): Bubble {
+  return { title: name || null, text, alert: false };
+}
+
+/** True if a message is for this window ("" is the main pet). */
+export function saidTo(said: { project: string }, project: string): boolean {
+  return said.project === project;
+}
+
 /** Any state that a click calms down: everything except idle and sleep. */
 export function isBusy(state: PetState): boolean {
   return state !== "idle" && state !== "sleep";

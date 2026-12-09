@@ -189,6 +189,18 @@ pub struct Hatch {
     pub avatar: Option<String>,
 }
 
+/// A message for a pet to say, from `agentpaw say`. `project` "" is the main pet.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Say {
+    pub project: String,
+    pub text: String,
+}
+
+/// Longest message a pet says, in characters.
+pub const MAX_SAY: usize = 80;
+
+type SayHandler = Box<dyn Fn(Say) + Send>;
+
 /// Handles a hatch request. An error is sent back to the caller as a 400 with its message.
 type HatchHandler = Box<dyn Fn(Hatch) -> Result<(), String> + Send>;
 
@@ -197,12 +209,18 @@ pub struct Pet {
     sessions: Mutex<HashMap<String, SessionEntry>>,
     timings: Mutex<Timings>,
     on_hatch: Mutex<Option<HatchHandler>>,
+    on_say: Mutex<Option<SayHandler>>,
 }
 
 impl Pet {
     /// Sets what POST /v1/hatch does. Until set, hatch requests are accepted and dropped.
     pub fn set_on_hatch(&self, handler: impl Fn(Hatch) -> Result<(), String> + Send + 'static) {
         *self.on_hatch.lock().unwrap() = Some(Box::new(handler));
+    }
+
+    /// Sets what POST /v1/say does. Until set, messages are accepted and dropped.
+    pub fn set_on_say(&self, handler: impl Fn(Say) + Send + 'static) {
+        *self.on_say.lock().unwrap() = Some(Box::new(handler));
     }
 
     /// Applies an event without a project. Used by tests; the bridge itself uses `apply_detail`.
@@ -456,6 +474,42 @@ struct HatchRequest {
     avatar: Option<String>,
 }
 
+#[derive(Deserialize)]
+struct SayRequest {
+    text: String,
+    #[serde(default)]
+    project: Option<String>,
+}
+
+/// A message cleaned for the bubble: no control characters, trimmed, at most MAX_SAY characters.
+pub fn clean_say(raw: &str) -> String {
+    let visible: String = raw.chars().filter(|c| !c.is_control()).collect();
+    visible.trim().chars().take(MAX_SAY).collect::<String>().trim_end().to_string()
+}
+
+fn handle_say(pet: &Pet, bucket: &mut Bucket, req: &mut Request) -> Reply {
+    let body = match read_body(req, MAX_EVENT_BODY) {
+        Ok(b) => b,
+        Err(413) => return json_reply(413, json!({ "error": "body too large" })),
+        Err(_) => return json_reply(400, json!({ "error": "bad request" })),
+    };
+    let Ok(request) = serde_json::from_str::<SayRequest>(&body) else {
+        return json_reply(400, json!({ "error": "invalid say request" }));
+    };
+    let text = clean_say(&request.text);
+    if text.is_empty() {
+        return json_reply(400, json!({ "error": "nothing to say" }));
+    }
+    if !bucket.take(Instant::now()) {
+        return json_reply(429, json!({ "error": "rate limited" }));
+    }
+    let project = request.project.as_deref().map(clean_label).unwrap_or_default();
+    if let Some(handler) = pet.on_say.lock().unwrap().as_ref() {
+        handler(Say { project, text });
+    }
+    json_reply(202, json!({ "said": true }))
+}
+
 fn yes() -> bool {
     true
 }
@@ -497,7 +551,7 @@ fn route(pet: &Pet, token: &str, bucket: &mut Bucket, req: &mut Request) -> Repl
 
     let expected = match path.as_str() {
         "/v1/health" | "/v1/state" => Method::Get,
-        "/v1/event" | "/v1/events" | "/v1/hatch" => Method::Post,
+        "/v1/event" | "/v1/events" | "/v1/hatch" | "/v1/say" => Method::Post,
         _ => return json_reply(404, json!({ "error": "not found" })),
     };
     if method != expected {
@@ -515,6 +569,7 @@ fn route(pet: &Pet, token: &str, bucket: &mut Bucket, req: &mut Request) -> Repl
         }
         "/v1/event" => handle_events(pet, bucket, req, false),
         "/v1/hatch" => handle_hatch(pet, bucket, req),
+        "/v1/say" => handle_say(pet, bucket, req),
         _ => handle_events(pet, bucket, req, true),
     }
 }
@@ -1067,6 +1122,28 @@ mod tests {
         assert_eq!(request(port, "POST", "/v1/hatch", Some(&token), "nope").0, 400);
         assert_eq!(request(port, "GET", "/v1/hatch", Some(&token), "").0, 405);
         assert!(rx.try_recv().is_err(), "bad requests never reach the handler");
+    }
+
+    #[test]
+    fn say_requests_reach_the_handler_cleaned() {
+        let dir = std::env::temp_dir().join(format!("agentpaw-test-{}-say", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let pet = start(&dir, 0, |_| {}).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        pet.set_on_say(move |s| tx.send(s).unwrap());
+        let info: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(dir.join("bridge.json")).unwrap()).unwrap();
+        let port = info["port"].as_u64().unwrap() as u16;
+        let token = fs::read_to_string(dir.join("token")).unwrap().trim().to_string();
+
+        assert_eq!(request(port, "POST", "/v1/say", None, r#"{"text":"hi"}"#).0, 401);
+        assert_eq!(request(port, "POST", "/v1/say", Some(&token), r#"{"text":"  Hi Bhavishya!\u0007 "}"#).0, 202);
+        assert_eq!(rx.recv().unwrap(), Say { project: String::new(), text: "Hi Bhavishya!".into() });
+        assert_eq!(request(port, "POST", "/v1/say", Some(&token), r#"{"text":"yo","project":"api"}"#).0, 202);
+        assert_eq!(rx.recv().unwrap().project, "api");
+        assert_eq!(request(port, "POST", "/v1/say", Some(&token), r#"{"text":"   "}"#).0, 400);
+        assert!(rx.try_recv().is_err());
+        assert_eq!(clean_say(&"x".repeat(200)).chars().count(), MAX_SAY);
     }
 
     #[test]
