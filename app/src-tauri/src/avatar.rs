@@ -1,7 +1,8 @@
 //! Avatars: sprite sheets the user imports. The bundled cat is the default and is not stored here.
 //!
 //! An imported avatar lives in `<app folder>/avatars/<id>/` as a copy of the sheet plus a small
-//! `pet.json`. The sheet must be a PNG or WebP with 8 columns and 9 rows of equal frames.
+//! `pet.json`. The sheet must be a PNG or WebP of equal frames: the classic 8 columns by 9 rows,
+//! or 16 columns (two actions per row) by 9 or 18 rows of 192 x 208 frames.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,8 +14,15 @@ use crate::imagesize::{self, Size};
 
 /// The avatar used when nothing else is chosen.
 pub const BUNDLED: &str = "bundled";
+/// The classic grid. Every sheet has at least this, so the default poses always fit.
 pub const GRID_COLS: u32 = 8;
 pub const GRID_ROWS: u32 = 9;
+/// The largest grid: two pages of 9 rows, two 8-frame actions per row.
+pub const MAX_COLS: u32 = 16;
+pub const MAX_ROWS: u32 = 18;
+/// Frame size of the wide grids (and of every sheet fit-sheet makes).
+const STANDARD_FRAME: (u32, u32) = (192, 208);
+const WIDE_GRIDS: [(u32, u32); 2] = [(16, 18), (16, 9)];
 const MIN_FRAME: u32 = 16;
 const MAX_SHEET_BYTES: u64 = 20 * 1024 * 1024;
 const MAX_ID_LEN: usize = 40;
@@ -26,14 +34,31 @@ pub struct AvatarInfo {
     pub display_name: String,
     pub frame_width: u32,
     pub frame_height: u32,
+    pub columns: u32,
+    pub rows: u32,
 }
 
-/// Frame size for a sheet of this pixel size, or the reason it isn't an 8×9 sheet.
-pub fn frame_size(size: Size) -> Result<(u32, u32), String> {
+/// A sheet's layout: frame size, columns and rows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Grid {
+    pub frame_width: u32,
+    pub frame_height: u32,
+    pub columns: u32,
+    pub rows: u32,
+}
+
+/// The grid of a sheet of this pixel size. A wide grid is recognised only with 192 x 208
+/// frames: a 16 x 18 sheet has the same proportions as an 8 x 9 sheet of frames twice as big,
+/// so any other size is read as the classic 8 x 9.
+pub fn grid_of(size: Size) -> Result<Grid, String> {
+    let (sw, sh) = STANDARD_FRAME;
+    if let Some(&(columns, rows)) = WIDE_GRIDS.iter().find(|(c, r)| size.width == c * sw && size.height == r * sh) {
+        return Ok(Grid { frame_width: sw, frame_height: sh, columns, rows });
+    }
     if size.width % GRID_COLS != 0 || size.height % GRID_ROWS != 0 {
         return Err(format!(
-            "the sheet must be {GRID_COLS} columns by {GRID_ROWS} rows of equal frames; \
-             {}x{} px does not divide evenly",
+            "the sheet must be {GRID_COLS} columns by {GRID_ROWS} rows of equal frames, or 16 columns \
+             by 9 or 18 rows of {sw}x{sh} frames; {}x{} px does not fit",
             size.width, size.height
         ));
     }
@@ -41,7 +66,12 @@ pub fn frame_size(size: Size) -> Result<(u32, u32), String> {
     if fw < MIN_FRAME || fh < MIN_FRAME {
         return Err(format!("each frame must be at least {MIN_FRAME} px (got {fw}x{fh})"));
     }
-    Ok((fw, fh))
+    Ok(Grid { frame_width: fw, frame_height: fh, columns: GRID_COLS, rows: GRID_ROWS })
+}
+
+/// True for a grid the app can draw.
+fn known_grid(columns: u32, rows: u32) -> bool {
+    (columns, rows) == (GRID_COLS, GRID_ROWS) || WIDE_GRIDS.contains(&(columns, rows))
 }
 
 /// Characters that ship with the app (app/public/pets). Chosen without an import.
@@ -141,7 +171,7 @@ pub fn import(root: &Path, source: &Path, display_name: &str) -> Result<AvatarIn
     }
     let bytes = fs::read(source).map_err(|e| e.to_string())?;
     let size = imagesize::size_of(&bytes).ok_or("the file is not a readable PNG or WebP image")?;
-    let (fw, fh) = frame_size(size)?;
+    let grid = grid_of(size)?;
 
     let name = match display_name.trim() {
         "" => source.file_stem().and_then(|s| s.to_str()).unwrap_or("avatar").trim().to_string(),
@@ -158,13 +188,22 @@ pub fn import(root: &Path, source: &Path, display_name: &str) -> Result<AvatarIn
         "id": id,
         "displayName": name,
         "spritesheetPath": sheet_file,
-        "frameWidth": fw,
-        "frameHeight": fh,
+        "frameWidth": grid.frame_width,
+        "frameHeight": grid.frame_height,
+        "columns": grid.columns,
+        "rows": grid.rows,
     });
     let text = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())? + "\n";
     fs::write(dir.join("pet.json"), text).map_err(|e| e.to_string())?;
 
-    Ok(AvatarInfo { id, display_name: name, frame_width: fw, frame_height: fh })
+    Ok(AvatarInfo {
+        id,
+        display_name: name,
+        frame_width: grid.frame_width,
+        frame_height: grid.frame_height,
+        columns: grid.columns,
+        rows: grid.rows,
+    })
 }
 
 /// Reads an avatar's info. Fails if the id is unsafe, or the folder or its manifest is missing
@@ -196,11 +235,19 @@ fn parse_info(id: &str, manifest: &Value) -> Result<AvatarInfo, String> {
         .and_then(Value::as_str)
         .unwrap_or(id)
         .to_string();
+    // Older pet.json files have no grid: they are the classic 8 x 9.
+    let count = |key: &str, default: u32| manifest.get(key).and_then(Value::as_u64).map_or(default, |n| n as u32);
+    let (columns, rows) = (count("columns", GRID_COLS), count("rows", GRID_ROWS));
+    if !known_grid(columns, rows) {
+        return Err(format!("pet.json grid {columns}x{rows} is not 8x9, 16x9 or 16x18"));
+    }
     Ok(AvatarInfo {
         id: id.to_string(),
         display_name: name,
         frame_width: num("frameWidth")?,
         frame_height: num("frameHeight")?,
+        columns,
+        rows,
     })
 }
 
@@ -292,21 +339,47 @@ mod tests {
         p
     }
 
+    fn grid(fw: u32, fh: u32, columns: u32, rows: u32) -> Grid {
+        Grid { frame_width: fw, frame_height: fh, columns, rows }
+    }
+
     #[test]
     fn a_valid_8x9_sheet_gives_its_frame_size() {
-        assert_eq!(frame_size(Size { width: 1536, height: 1872 }), Ok((192, 208)));
+        assert_eq!(grid_of(Size { width: 1536, height: 1872 }), Ok(grid(192, 208, 8, 9)));
+        assert_eq!(grid_of(Size { width: 800, height: 900 }), Ok(grid(100, 100, 8, 9)));
+    }
+
+    #[test]
+    fn wide_sheets_of_standard_frames_get_16_columns() {
+        assert_eq!(grid_of(Size { width: 3072, height: 1872 }), Ok(grid(192, 208, 16, 9)));
+        assert_eq!(grid_of(Size { width: 3072, height: 3744 }), Ok(grid(192, 208, 16, 18)));
+        // Same proportions as 16 x 18 but other frames: the classic grid.
+        assert_eq!(grid_of(Size { width: 1600, height: 1800 }), Ok(grid(200, 200, 8, 9)));
+    }
+
+    #[test]
+    fn the_grid_is_kept_in_pet_json_and_old_files_are_8x9() {
+        let root = temp_root("grid");
+        let src = write_source(&root, "wide.png", &png_bytes(3072, 3744));
+        let made = import(&root, &src, "Wide Pup").unwrap();
+        assert_eq!((made.columns, made.rows), (16, 18));
+        assert_eq!(super::info(&root, "wide-pup").unwrap(), made);
+        fs::write(root.join("wide-pup").join("pet.json"), r#"{"spritesheetPath":"spritesheet.png","frameWidth":192,"frameHeight":208}"#).unwrap();
+        assert_eq!((super::info(&root, "wide-pup").unwrap().columns, super::info(&root, "wide-pup").unwrap().rows), (8, 9));
+        fs::write(root.join("wide-pup").join("pet.json"), r#"{"spritesheetPath":"s.png","frameWidth":192,"frameHeight":208,"columns":12,"rows":9}"#).unwrap();
+        assert!(super::info(&root, "wide-pup").unwrap_err().contains("12x9"));
     }
 
     #[test]
     fn a_sheet_that_does_not_divide_evenly_is_refused_with_the_size() {
-        let err = frame_size(Size { width: 1001, height: 1872 }).unwrap_err();
+        let err = grid_of(Size { width: 1001, height: 1872 }).unwrap_err();
         assert!(err.contains("8 columns by 9 rows") && err.contains("1001x1872"), "{err}");
-        assert!(frame_size(Size { width: 1536, height: 1870 }).is_err());
+        assert!(grid_of(Size { width: 1536, height: 1870 }).is_err());
     }
 
     #[test]
     fn tiny_frames_are_refused() {
-        assert!(frame_size(Size { width: 8 * 8, height: 9 * 8 }).unwrap_err().contains("at least 16"));
+        assert!(grid_of(Size { width: 8 * 8, height: 9 * 8 }).unwrap_err().contains("at least 16"));
     }
 
     #[test]
@@ -447,7 +520,7 @@ mod tests {
                 .join(format!("{id}.png"));
             let bytes = std::fs::read(&sheet).unwrap_or_else(|_| panic!("missing {}", sheet.display()));
             let size = crate::imagesize::size_of(&bytes).expect("a PNG");
-            assert_eq!(frame_size(size), Ok((192, 208)));
+            assert_eq!(grid_of(size), Ok(grid(192, 208, 8, 9)));
         }
     }
 

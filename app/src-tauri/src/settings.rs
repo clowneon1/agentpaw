@@ -95,7 +95,8 @@ impl Default for UiTimings {
 /// The pet's states. Fixed in code: the user can change how each one looks, not add or remove any.
 pub const STATE_NAMES: [&str; 7] = ["sleep", "idle", "success", "think", "work", "wait", "error"];
 
-/// Where a state lives on the sprite sheet: a row (0-8) and columns from `start` (0-7).
+/// Where a state lives on the sprite sheet: a row (0-17) and columns from `start` (0-15). A pose
+/// outside the sheet in use falls back to the default pose when drawn.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Pose {
@@ -151,16 +152,16 @@ fn validate_poses(poses: &BTreeMap<String, Pose>) -> Result<(), String> {
         if !STATE_NAMES.contains(&state.as_str()) {
             return Err(format!("unknown state {state}; the states are {}", STATE_NAMES.join(", ")));
         }
-        if p.row >= avatar::GRID_ROWS {
-            return Err(format!("{state}: row must be 0 to {}", avatar::GRID_ROWS - 1));
+        if p.row >= avatar::MAX_ROWS {
+            return Err(format!("{state}: row must be 0 to {}", avatar::MAX_ROWS - 1));
         }
-        if p.start >= avatar::GRID_COLS {
-            return Err(format!("{state}: start must be 0 to {}", avatar::GRID_COLS - 1));
+        if p.start >= avatar::MAX_COLS {
+            return Err(format!("{state}: start must be 0 to {}", avatar::MAX_COLS - 1));
         }
-        if p.frames < 1 || p.start + p.frames > avatar::GRID_COLS {
+        if p.frames < 1 || p.start + p.frames > avatar::MAX_COLS {
             return Err(format!(
                 "{state}: frames must be at least 1, and start + frames at most {}",
-                avatar::GRID_COLS
+                avatar::MAX_COLS
             ));
         }
         if !(p.fps >= 0.5 && p.fps <= 12.0) {
@@ -336,16 +337,16 @@ mod tests {
     }
 
     #[test]
-    fn poses_are_checked_against_the_8x9_grid() {
+    fn poses_are_checked_against_the_largest_grid() {
         let check = |p: Pose| {
             let mut s = Settings::default();
             s.poses.insert("idle".into(), p);
             validate(&s)
         };
-        assert_eq!(check(pose(8, 0, 8, 4.0)), Ok(()));
-        assert!(check(pose(9, 0, 1, 4.0)).unwrap_err().contains("row must be 0 to 8"));
-        assert!(check(pose(0, 8, 1, 4.0)).unwrap_err().contains("start must be 0 to 7"));
-        assert!(check(pose(0, 6, 3, 4.0)).unwrap_err().contains("start + frames at most 8"));
+        assert_eq!(check(pose(17, 8, 8, 4.0)), Ok(()));
+        assert!(check(pose(18, 0, 1, 4.0)).unwrap_err().contains("row must be 0 to 17"));
+        assert!(check(pose(0, 16, 1, 4.0)).unwrap_err().contains("start must be 0 to 15"));
+        assert!(check(pose(0, 14, 3, 4.0)).unwrap_err().contains("start + frames at most 16"));
         assert!(check(pose(0, 0, 0, 4.0)).unwrap_err().contains("frames must be at least 1"));
         assert!(check(pose(0, 0, 1, 0.1)).unwrap_err().contains("fps must be between"));
         assert!(check(pose(0, 0, 1, f64::NAN)).is_err(), "NaN is not a speed");

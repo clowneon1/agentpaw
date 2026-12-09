@@ -20,7 +20,7 @@ import {
   type PetState,
   type PetView,
 } from "./petStates";
-import { BUNDLED_SHEET, GRID_COLS, GRID_ROWS, type Sheet } from "./sheet";
+import { BUNDLED_SHEET, poseOnSheet, type Sheet } from "./sheet";
 import { loadSheet } from "./sheetLoader";
 import {
   ATTENTION_MESSAGES,
@@ -63,7 +63,8 @@ function SpritePet({
   sheet: Sheet;
   anims: Record<PetState, Anim>;
 }) {
-  const anim = anims[state];
+  // A pose chosen for a bigger sheet than this one falls back to the built-in pose.
+  const anim = poseOnSheet(anims[state], ANIMS[state], sheet);
   const [frame, setFrame] = useState(0);
   const press = useRef<{ x: number; y: number; dragging: boolean } | null>(null);
 
@@ -109,7 +110,7 @@ function SpritePet({
         width: w,
         height: h,
         backgroundImage: `url(${sheet.src})`,
-        backgroundSize: `${GRID_COLS * w}px ${GRID_ROWS * h}px`,
+        backgroundSize: `${sheet.cols * w}px ${sheet.rows * h}px`,
         backgroundPosition: `${-column * w}px ${-anim.row * h}px`,
         backgroundRepeat: "no-repeat",
       }}

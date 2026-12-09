@@ -3,7 +3,7 @@
 
 import type { UiTimings } from "./config.ts";
 import { ANIMS, STATES, type Anim, type PetState } from "./petStates.ts";
-import { GRID_COLS, GRID_ROWS } from "./sheet.ts";
+import { MAX_COLS, MAX_ROWS } from "./sheet.ts";
 
 export interface TimingsSettings {
   idleSleepSecs: number;
@@ -65,11 +65,11 @@ export function clampTo(key: LimitKey, value: number): number {
   return Math.min(max, Math.max(min, Math.round(value)));
 }
 
-/** A pose that fits the grid: row 0-8, start 0-7, frames 1 to the columns left, fps 0.5-12. */
+/** A pose that fits the largest grid: row 0-17, start 0-15, frames 1 to the columns left, fps 0.5-12. */
 export function clampPose(p: Anim): Anim {
-  const row = Math.min(GRID_ROWS - 1, Math.max(0, Math.round(p.row)));
-  const start = Math.min(GRID_COLS - 1, Math.max(0, Math.round(p.start)));
-  const frames = Math.min(GRID_COLS - start, Math.max(1, Math.round(p.frames)));
+  const row = Math.min(MAX_ROWS - 1, Math.max(0, Math.round(p.row)));
+  const start = Math.min(MAX_COLS - 1, Math.max(0, Math.round(p.start)));
+  const frames = Math.min(MAX_COLS - start, Math.max(1, Math.round(p.frames)));
   const fps = Number.isFinite(p.fps) ? Math.min(12, Math.max(0.5, p.fps)) : ANIMS.idle.fps;
   return { row, start, frames, fps: Math.round(fps * 10) / 10 };
 }

@@ -9,11 +9,13 @@ export async function loadSheet(avatar: string): Promise<Sheet> {
   const builtin = builtinSheet(avatar);
   if (builtin) return builtin;
   try {
-    const list = await invoke<{ id: string; frameWidth: number; frameHeight: number }[]>("list_avatars");
+    const list = await invoke<{ id: string; frameWidth: number; frameHeight: number; columns: number; rows: number }[]>(
+      "list_avatars",
+    );
     const info = list.find((a) => a.id === avatar);
     if (!info) return BUNDLED_SHEET;
     const src = await invoke<string>("avatar_sheet", { id: avatar });
-    return sheetFor(src, info.frameWidth, info.frameHeight);
+    return sheetFor(src, info.frameWidth, info.frameHeight, info.columns, info.rows);
   } catch {
     return BUNDLED_SHEET;
   }

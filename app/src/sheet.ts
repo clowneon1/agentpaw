@@ -1,13 +1,30 @@
-// The sprite sheet the pet draws from. Always 8 columns by 9 rows (see app/src-tauri/src/avatar.rs).
+// The sprite sheet the pet draws from (see app/src-tauri/src/avatar.rs): the classic 8 columns
+// by 9 rows, or 16 columns (two actions per row) by 9 or 18 rows.
 
-export const GRID_COLS = 8;
+import type { Anim } from "./petStates.ts";
+
+export const GRID_COLS = 8; // the classic grid; every sheet has at least this
 export const GRID_ROWS = 9;
+export const MAX_COLS = 16; // the largest grid
+export const MAX_ROWS = 18;
 
 export interface Sheet {
   src: string; // URL or data URL of the image
   frameW: number; // pixels per frame in the image
   frameH: number;
   scale: number; // how large to draw each frame on screen
+  cols: number;
+  rows: number;
+}
+
+/** True if the pose lies inside this sheet. */
+export function fitsSheet(anim: Anim, sheet: { cols: number; rows: number }): boolean {
+  return anim.row < sheet.rows && anim.start + anim.frames <= sheet.cols;
+}
+
+/** The pose to draw: the chosen one if it lies inside this sheet, else the fallback. */
+export function poseOnSheet(anim: Anim, fallback: Anim, sheet: { cols: number; rows: number }): Anim {
+  return fitsSheet(anim, sheet) ? anim : fallback;
 }
 
 // The default pet, Fluffy Dog. Its frame size is 192 x 208 (1536 x 1872 sheet).
@@ -16,6 +33,8 @@ export const BUNDLED_SHEET: Sheet = {
   frameW: 192,
   frameH: 208,
   scale: 0.75,
+  cols: GRID_COLS,
+  rows: GRID_ROWS,
 };
 
 /** Characters that ship with the app, drawn by tools/make-sheets. Same frame size as the default dog. */
@@ -32,7 +51,7 @@ export function builtinSheet(id: string): Sheet | null {
   return { ...BUNDLED_SHEET, src: `/pets/${id}/${id}.png` };
 }
 
-/** Sheet for an imported avatar, from its frame size. */
-export function sheetFor(src: string, frameW: number, frameH: number): Sheet {
-  return { src, frameW, frameH, scale: BUNDLED_SHEET.scale };
+/** Sheet for an imported avatar, from its frame size and grid. */
+export function sheetFor(src: string, frameW: number, frameH: number, cols = GRID_COLS, rows = GRID_ROWS): Sheet {
+  return { src, frameW, frameH, scale: BUNDLED_SHEET.scale, cols, rows };
 }

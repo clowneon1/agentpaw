@@ -7,7 +7,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import "./Settings.css";
 import { STATES, type Anim, type PetState } from "./petStates";
-import { BUILTIN_AVATARS, GRID_COLS, GRID_ROWS, type Sheet } from "./sheet";
+import { BUILTIN_AVATARS, fitsSheet, GRID_COLS, GRID_ROWS, type Sheet } from "./sheet";
 import { loadSheet } from "./sheetLoader";
 import {
   DEFAULT_SETTINGS,
@@ -381,6 +381,9 @@ function PosesTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: Sett
 
   const pose = poseShown(draft.poses, state);
   const isCustom = draft.poses[state] !== undefined;
+  const cols = sheet?.cols ?? GRID_COLS;
+  const rows = sheet?.rows ?? GRID_ROWS;
+  const outside = sheet !== null && !fitsSheet(pose, sheet);
 
   const setPose = (next: Anim) => {
     setDraft({ ...draft, poses: { ...draft.poses, [state]: clampPose(next) } });
@@ -412,7 +415,7 @@ function PosesTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: Sett
           <label>
             Row
             <select value={pose.row} onChange={(e) => setPose({ ...pose, row: Number(e.target.value) })}>
-              {Array.from({ length: GRID_ROWS }, (_, r) => (
+              {Array.from({ length: Math.max(rows, pose.row + 1) }, (_, r) => (
                 <option key={r} value={r}>
                   {r}
                 </option>
@@ -422,7 +425,7 @@ function PosesTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: Sett
           <label>
             Start column
             <select value={pose.start} onChange={(e) => setPose({ ...pose, start: Number(e.target.value) })}>
-              {Array.from({ length: GRID_COLS }, (_, c) => (
+              {Array.from({ length: Math.max(cols, pose.start + 1) }, (_, c) => (
                 <option key={c} value={c}>
                   {c}
                 </option>
@@ -432,7 +435,7 @@ function PosesTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: Sett
           <label>
             Frames
             <select value={pose.frames} onChange={(e) => setPose({ ...pose, frames: Number(e.target.value) })}>
-              {Array.from({ length: GRID_COLS - pose.start }, (_, i) => (
+              {Array.from({ length: Math.max(cols - pose.start, pose.frames) }, (_, i) => (
                 <option key={i + 1} value={i + 1}>
                   {i + 1}
                 </option>
@@ -451,6 +454,9 @@ function PosesTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: Sett
             />
           </label>
         </div>
+        {outside && (
+          <p className="hint">This pose is outside this character's sheet, so the pet uses the built-in pose.</p>
+        )}
         <div className="pose-buttons">
           <button onClick={resetPose} disabled={!isCustom}>
             Use built-in pose
@@ -462,7 +468,7 @@ function PosesTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: Sett
             sheet={sheet}
             displayScale={0.22}
             selected={pose}
-            onPick={(row, col) => setPose({ ...pose, row, start: col, frames: Math.min(pose.frames, GRID_COLS - col) })}
+            onPick={(row, col) => setPose({ ...pose, row, start: col, frames: Math.min(pose.frames, cols - col) })}
           />
         )}
       </div>
@@ -688,21 +694,23 @@ function SheetGrid({
   selected?: Anim;
   onPick?: (row: number, col: number) => void;
 }) {
-  const w = sheet.frameW * displayScale;
-  const h = sheet.frameH * displayScale;
+  // A wide sheet is drawn smaller, so it takes the same width as a classic one.
+  const fit = (displayScale * GRID_COLS) / sheet.cols;
+  const w = sheet.frameW * fit;
+  const h = sheet.frameH * fit;
   return (
     <div
       className="sheet-grid"
       style={{
-        width: GRID_COLS * w,
-        height: GRID_ROWS * h,
+        width: sheet.cols * w,
+        height: sheet.rows * h,
         backgroundImage: `url(${sheet.src})`,
-        backgroundSize: `${GRID_COLS * w}px ${GRID_ROWS * h}px`,
+        backgroundSize: `${sheet.cols * w}px ${sheet.rows * h}px`,
       }}
     >
-      {Array.from({ length: GRID_ROWS * GRID_COLS }, (_, i) => {
-        const row = Math.floor(i / GRID_COLS);
-        const col = i % GRID_COLS;
+      {Array.from({ length: sheet.rows * sheet.cols }, (_, i) => {
+        const row = Math.floor(i / sheet.cols);
+        const col = i % sheet.cols;
         const inPose =
           selected !== undefined &&
           row === selected.row &&
@@ -745,7 +753,7 @@ function PosePreview({ sheet, pose }: { sheet: Sheet; pose: Anim }) {
           width: w,
           height: h,
           backgroundImage: `url(${sheet.src})`,
-          backgroundSize: `${GRID_COLS * w}px ${GRID_ROWS * h}px`,
+          backgroundSize: `${sheet.cols * w}px ${sheet.rows * h}px`,
           backgroundPosition: `${-column * w}px ${-pose.row * h}px`,
           backgroundRepeat: "no-repeat",
         }}

@@ -27,9 +27,10 @@ test("typed numbers are clamped to their range and rounded", () => {
   assert.equal(clampTo("rapidClickCount", Number.NaN), 2);
 });
 
-test("a pose is pulled back onto the 8x9 grid", () => {
-  assert.deepEqual(clampPose({ row: 12, start: 9, frames: 3, fps: 4 }), { row: 8, start: 7, frames: 1, fps: 4 });
-  assert.deepEqual(clampPose({ row: -1, start: 6, frames: 9, fps: 99 }), { row: 0, start: 6, frames: 2, fps: 12 });
+test("a pose is pulled back onto the largest grid (16 x 18)", () => {
+  assert.deepEqual(clampPose({ row: 12, start: 9, frames: 3, fps: 4 }), { row: 12, start: 9, frames: 3, fps: 4 });
+  assert.deepEqual(clampPose({ row: 20, start: 17, frames: 3, fps: 4 }), { row: 17, start: 15, frames: 1, fps: 4 });
+  assert.deepEqual(clampPose({ row: -1, start: 6, frames: 12, fps: 99 }), { row: 0, start: 6, frames: 10, fps: 12 });
   assert.deepEqual(clampPose({ row: 2, start: 0, frames: 8, fps: 0.1 }), { row: 2, start: 0, frames: 8, fps: 0.5 });
   assert.equal(clampPose({ row: 0, start: 0, frames: 1, fps: Number.NaN }).fps, ANIMS.idle.fps);
 });
@@ -52,7 +53,7 @@ test("out-of-range values and bad poses are reported", () => {
   assert.match(firstProblem(s), /rapidClickCount must be between 2 and 20/);
 
   const p = structuredClone(DEFAULT_SETTINGS);
-  p.poses.idle = { row: 9, start: 0, frames: 1, fps: 4 };
+  p.poses.idle = { row: 18, start: 0, frames: 1, fps: 4 };
   assert.match(firstProblem(p), /idle: pose is outside the sheet/);
 });
 
@@ -80,4 +81,19 @@ test("built-in characters load from their own folder at the cat's frame size", a
     assert.equal(s.frameW, BUNDLED_SHEET.frameW);
   }
   assert.equal(builtinSheet("not-a-character"), null);
+});
+
+test("a pose outside the sheet in use falls back to the built-in pose", async () => {
+  const { fitsSheet, poseOnSheet, BUNDLED_SHEET, sheetFor } = await import("../src/sheet.ts");
+  const classic = { cols: 8, rows: 9 };
+  const wide = { cols: 16, rows: 18 };
+  const right = { row: 4, start: 8, frames: 8, fps: 6 };
+  assert.equal(fitsSheet(right, wide), true);
+  assert.equal(fitsSheet(right, classic), false);
+  assert.equal(fitsSheet({ row: 9, start: 0, frames: 8, fps: 4 }, classic), false);
+  assert.deepEqual(poseOnSheet(right, ANIMS.wait, classic), ANIMS.wait);
+  assert.deepEqual(poseOnSheet(right, ANIMS.wait, wide), right);
+  for (const anim of Object.values(ANIMS)) assert.equal(fitsSheet(anim, classic), true, "defaults fit every sheet");
+  assert.deepEqual([BUNDLED_SHEET.cols, BUNDLED_SHEET.rows], [8, 9]);
+  assert.deepEqual([sheetFor("x", 192, 208, 16, 9).cols, sheetFor("x", 192, 208).cols], [16, 8]);
 });
