@@ -163,11 +163,59 @@ body,
   50% { transform: translateY(-6px); }
 }
 
-/* Windows "Animation effects" off: no hops, pulsing or blinking dot. The sprite still plays
+/* Gentle movement on top of the frames (LIFE in petStates.ts). Grows from the feet. */
+.pet-life {
+  transform-origin: 50% 100%;
+}
+.life-breathe-slow {
+  animation: life-breathe 4s ease-in-out infinite;
+  --breath: 1.022;
+}
+.life-breathe {
+  animation: life-breathe 3s ease-in-out infinite;
+  --breath: 1.012;
+}
+.life-tilt {
+  animation: life-tilt 5s ease-in-out infinite;
+}
+.life-bob {
+  animation: life-bob 0.5s ease-in-out infinite;
+}
+.life-bounce {
+  animation: life-bounce 1.2s ease-in-out infinite;
+}
+.life-droop {
+  animation: life-droop 3s ease-in-out infinite;
+}
+@keyframes life-breathe {
+  0%, 100% { transform: scaleY(1); }
+  50% { transform: scaleY(var(--breath)); }
+}
+@keyframes life-tilt {
+  0%, 100% { transform: rotate(-2deg); }
+  50% { transform: rotate(2deg); }
+}
+@keyframes life-bob {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-1.5px); }
+}
+@keyframes life-bounce {
+  0%, 60%, 100% { transform: translateY(0); }
+  30% { transform: translateY(-4px); }
+}
+@keyframes life-droop {
+  0%, 100% { transform: translateY(1px) scale(0.985); }
+  50% { transform: translateY(2.5px) scale(0.975); }
+}
+
+/* Windows "Animation effects" off: no hops, gentle movement, pulsing or blinking dot. The sprite still plays
    its pose, and alert bubbles keep their colour, so nothing is lost. */
 @media (prefers-reduced-motion: reduce) {
   .pet-window > * {
     transition: none;
+  }
+  .pet-life {
+    animation: none !important;
   }
   .pet-hop,
   .pet-bubble-alert,

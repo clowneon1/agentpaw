@@ -12,6 +12,7 @@ import {
   SAY_MS,
   SAY_POSE,
   isBusy,
+  LIFE,
   poseFor,
   projectOf,
   resolveAnims,
@@ -379,6 +380,7 @@ function App() {
         className={hops > 0 ? "pet-cat pet-hop" : "pet-cat"}
         style={hops > 0 ? { animationIterationCount: hops } : undefined}
       >
+        <div className={LIFE[shownState] ? `pet-life life-${LIFE[shownState]}` : "pet-life"}>
         <SpritePet
           state={shownState}
           sheet={sheet}
@@ -411,6 +413,7 @@ function App() {
             }
           }}
         />
+        </div>
       </div>
 
       {menuOpen && menuItems.length > 0 && (

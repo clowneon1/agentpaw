@@ -85,6 +85,20 @@ export function saidTo(said: { project: string }, project: string): boolean {
   return said.project === "" || said.project === project;
 }
 
+/**
+ * Gentle movement drawn by the app on top of the frames, so even a sheet whose frames barely
+ * differ looks alive: breathing, a head tilt, a typing bob. Success has its hop instead.
+ */
+export const LIFE: Record<PetState, string | null> = {
+  sleep: "breathe-slow",
+  idle: "breathe",
+  think: "tilt",
+  work: "bob",
+  wait: "bounce",
+  error: "droop",
+  success: null,
+};
+
 /** Any state that a click calms down: everything except idle and sleep. */
 export function isBusy(state: PetState): boolean {
   return state !== "idle" && state !== "sleep";

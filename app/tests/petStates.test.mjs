@@ -144,3 +144,18 @@ test("say: a calm bubble under the pet's name, in the window it is for or in eve
   assert.equal(saidTo({ project: "" }, "web"), true, "no project: every pet");
   assert.equal(SAY_POSE, "wait", "the paw-raised wave");
 });
+
+test("every state but success has gentle movement, and each has its CSS", async () => {
+  const { LIFE, STATES } = await import("../src/petStates.ts");
+  const css = (await import("node:fs")).readFileSync(new URL("../src/App.css", import.meta.url), "utf8");
+  for (const s of STATES) {
+    if (s === "success") {
+      assert.equal(LIFE[s], null, "success has its hop instead");
+      continue;
+    }
+    assert.ok(LIFE[s], s);
+    assert.ok(css.includes(`.life-${LIFE[s]} {`), `CSS for ${LIFE[s]}`);
+  }
+  const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
+  assert.ok(reduced.replace(/\s+/g, " ").includes(".pet-life { animation: none !important;"), "still with reduced motion");
+});
