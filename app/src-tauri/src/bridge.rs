@@ -57,6 +57,9 @@ pub struct PbpEvent {
     pub project: Option<String>,
     #[serde(default)]
     pub tool: Option<String>,
+    /// What the tool works on: a file name or a web host. Never a path or content.
+    #[serde(default)]
+    pub target: Option<String>,
 }
 
 /// What one pet shows: the project it belongs to, its state, and a line about the session
@@ -76,19 +79,52 @@ pub fn clean_label(raw: &str) -> String {
     visible.trim().chars().take(MAX_LABEL).collect()
 }
 
-/// The line for a session's state, for example "desktop-pet: running Bash".
+/// What a tool call is doing, in plain words: "editing App.tsx", "searching the code".
+/// `target` is a file name or web host from the relay; tools that don't name one ignore it.
+pub fn stage(tool: Option<&str>, target: Option<&str>) -> String {
+    let target = target.filter(|t| !t.is_empty());
+    let with = |verb: &str, fallback: &str| match target {
+        Some(t) => format!("{verb} {t}"),
+        None => fallback.to_string(),
+    };
+    let Some(tool) = tool.filter(|t| !t.is_empty()) else {
+        return "working".to_string();
+    };
+    match tool {
+        "Read" => with("reading", "reading files"),
+        "Edit" | "MultiEdit" | "NotebookEdit" => with("editing", "editing files"),
+        "Write" => with("writing", "writing files"),
+        "Grep" => "searching the code".to_string(),
+        "Glob" | "LS" => "looking through files".to_string(),
+        "Bash" | "PowerShell" | "BashOutput" | "KillShell" => "running commands".to_string(),
+        "WebFetch" => with("reading", "reading the web"),
+        "WebSearch" => "searching the web".to_string(),
+        "Task" | "Agent" => "handing work to a helper".to_string(),
+        "TodoWrite" => "planning".to_string(),
+        "Skill" => "following a skill".to_string(),
+        t if t.starts_with("mcp__") => match t.split("__").nth(1).filter(|s| !s.is_empty()) {
+            Some(server) => format!("using {server}"),
+            None => "using a tool".to_string(),
+        },
+        _ => "working".to_string(),
+    }
+}
+
+/// The line for a session's state, for example "desktop-pet: editing App.tsx".
 /// None when there is no project name, or the state has no line (idle, sleep).
-pub fn summary_text(state: PetState, project: Option<&str>, tool: Option<&str>) -> Option<String> {
+pub fn summary_text(
+    state: PetState,
+    project: Option<&str>,
+    tool: Option<&str>,
+    target: Option<&str>,
+) -> Option<String> {
     let project = project.filter(|p| !p.is_empty())?;
     let line = match state {
         PetState::Wait => "needs your input".to_string(),
         PetState::Error => "hit an error".to_string(),
         PetState::Success => "task finished".to_string(),
         PetState::Think => "thinking".to_string(),
-        PetState::Work => match tool.filter(|t| !t.is_empty()) {
-            Some(t) => format!("running {t}"),
-            None => "working".to_string(),
-        },
+        PetState::Work => stage(tool, target),
         PetState::Idle | PetState::Sleep => return None,
     };
     Some(format!("{project}: {line}"))
@@ -141,6 +177,7 @@ struct SessionEntry {
     since: Instant,
     project: Option<String>,
     tool: Option<String>,
+    target: Option<String>,
 }
 
 /// Called with a project name and true to hatch its pet, false to release it.
@@ -176,6 +213,21 @@ impl Pet {
         tool: Option<&str>,
         now: Instant,
     ) {
+        self.apply_target(session, event, status, project, tool, None, now);
+    }
+
+    /// Like `apply_detail`, and also keeps what the tool works on (a file name or web host).
+    #[allow(clippy::too_many_arguments)]
+    pub fn apply_target(
+        &self,
+        session: &str,
+        event: &str,
+        status: Option<&str>,
+        project: Option<&str>,
+        tool: Option<&str>,
+        target: Option<&str>,
+        now: Instant,
+    ) {
         let mut sessions = self.sessions.lock().unwrap();
         match effect_for(event, status) {
             Effect::Set(state) => {
@@ -184,13 +236,12 @@ impl Pet {
                     .map(clean_label)
                     .filter(|p| !p.is_empty())
                     .or_else(|| previous.and_then(|e| e.project));
-                let tool = match event {
-                    "tool.start" | "tool.end" => tool.map(clean_label).filter(|t| !t.is_empty()),
-                    _ => None,
-                };
+                let is_tool = matches!(event, "tool.start" | "tool.end");
+                let keep = |v: Option<&str>| v.map(clean_label).filter(|t| is_tool && !t.is_empty());
+                let (tool, target) = (keep(tool), keep(target));
                 sessions.insert(
                     session.to_string(),
-                    SessionEntry { state, since: now, project, tool },
+                    SessionEntry { state, since: now, project, tool, target },
                 );
             }
             Effect::Remove => {
@@ -237,7 +288,7 @@ impl Pet {
         }
         top.into_iter()
             .map(|(project, (state, _, e))| {
-                let text = summary_text(state, e.project.as_deref(), e.tool.as_deref());
+                let text = summary_text(state, e.project.as_deref(), e.tool.as_deref(), e.target.as_deref());
                 PetView { project, state, text }
             })
             .collect()
@@ -368,12 +419,13 @@ fn handle_events(pet: &Pet, bucket: &mut Bucket, req: &mut Request, batch: bool)
         if !bucket.take(now) {
             return json_reply(429, json!({ "error": "rate limited", "accepted": accepted }));
         }
-        pet.apply_detail(
+        pet.apply_target(
             &e.session,
             &e.event,
             e.status.as_deref(),
             e.project.as_deref(),
             e.tool.as_deref(),
+            e.target.as_deref(),
             now,
         );
         accepted += 1;
@@ -628,7 +680,7 @@ mod tests {
         assert_eq!(projects, vec!["", "alpha", "zeta"]);
         assert_eq!(views[2].state, PetState::Wait);
         assert_eq!(views[2].text.as_deref(), Some("zeta: needs your input"));
-        assert_eq!(views[1].text.as_deref(), Some("alpha: running Edit"));
+        assert_eq!(views[1].text.as_deref(), Some("alpha: editing files"));
     }
 
     #[test]
@@ -640,7 +692,7 @@ mod tests {
         let views = pet.views(now);
         assert_eq!(views.len(), 1, "two sessions in one project make one pet");
         assert_eq!(views[0].state, PetState::Work);
-        assert_eq!(views[0].text.as_deref(), Some("app: running Bash"));
+        assert_eq!(views[0].text.as_deref(), Some("app: running commands"));
     }
 
     #[test]
@@ -673,7 +725,7 @@ mod tests {
     fn view_text_per_state() {
         let now = Instant::now();
         let cases = [
-            ("tool.start", Some("Bash"), "p: running Bash"),
+            ("tool.start", Some("Bash"), "p: running commands"),
             ("tool.start", None, "p: working"),
             ("prompt.submit", None, "p: thinking"),
             ("task.end", Some("ok"), "p: task finished"),
@@ -688,6 +740,53 @@ mod tests {
             pet.apply_detail("s", event, status, Some("p"), tool, now);
             assert_eq!(view_of(&pet, now).text.as_deref(), Some(expected), "event {event}");
         }
+    }
+
+    #[test]
+    fn stages_describe_the_work_in_plain_words() {
+        assert_eq!(stage(Some("Edit"), Some("App.tsx")), "editing App.tsx");
+        assert_eq!(stage(Some("MultiEdit"), None), "editing files");
+        assert_eq!(stage(Some("Write"), Some("notes.md")), "writing notes.md");
+        assert_eq!(stage(Some("Read"), Some("lib.rs")), "reading lib.rs");
+        assert_eq!(stage(Some("Grep"), Some("ignored")), "searching the code");
+        assert_eq!(stage(Some("Glob"), None), "looking through files");
+        assert_eq!(stage(Some("Bash"), None), "running commands");
+        assert_eq!(stage(Some("WebFetch"), Some("docs.rs")), "reading docs.rs");
+        assert_eq!(stage(Some("WebSearch"), None), "searching the web");
+        assert_eq!(stage(Some("Task"), None), "handing work to a helper");
+        assert_eq!(stage(Some("mcp__github__create_issue"), None), "using github");
+        assert_eq!(stage(Some("SomethingNew"), None), "working");
+        assert_eq!(stage(None, Some("x")), "working");
+    }
+
+    #[test]
+    fn the_target_is_kept_for_tool_events_only() {
+        let pet = Pet::default();
+        let now = Instant::now();
+        pet.apply_target("s", "tool.start", None, Some("p"), Some("Edit"), Some("App.tsx"), now);
+        assert_eq!(view_of(&pet, now).text.as_deref(), Some("p: editing App.tsx"));
+        pet.apply_target("s", "tool.start", None, None, Some("Read"), None, now);
+        assert_eq!(view_of(&pet, now).text.as_deref(), Some("p: reading files"), "an old target is not reused");
+        let long = "x".repeat(200);
+        pet.apply_target("s", "tool.start", None, None, Some("Edit"), Some(&long), now);
+        assert_eq!(view_of(&pet, now).text.unwrap().len(), "p: editing ".len() + MAX_LABEL);
+    }
+
+    #[test]
+    fn events_carry_the_target_over_http() {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let (port, token, _) = start_test_with("target", move |views| {
+            let _ = tx.send(views);
+        });
+        let ev = r#"{"v":"0.1","source":"claude-code","session":"s1","event":"tool.start","project":"p","tool":"Edit","target":"App.tsx"}"#;
+        assert_eq!(request(port, "POST", "/v1/event", Some(&token), ev).0, 202);
+        let views = loop {
+            let views = rx.recv_timeout(Duration::from_secs(2)).unwrap();
+            if !views.is_empty() {
+                break views; // the first call may come before the event, with no sessions
+            }
+        };
+        assert_eq!(views[0].text.as_deref(), Some("p: editing App.tsx"));
     }
 
     #[test]
@@ -710,7 +809,7 @@ mod tests {
         let now = Instant::now();
         pet.apply_detail("s", "prompt.submit", None, Some("proj"), None, now);
         pet.apply_detail("s", "tool.start", None, None, Some("Read"), now);
-        assert_eq!(view_of(&pet, now).text.as_deref(), Some("proj: running Read"));
+        assert_eq!(view_of(&pet, now).text.as_deref(), Some("proj: reading files"));
         pet.apply_detail("s", "prompt.submit", None, None, None, now);
         assert_eq!(view_of(&pet, now).text.as_deref(), Some("proj: thinking"));
     }

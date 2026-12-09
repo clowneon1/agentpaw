@@ -1,9 +1,9 @@
 //! The hook relay: `agentpaw.exe hook --source claude-code`.
 //!
 //! Claude Code runs this for each hook event. It reads the hook JSON from stdin, keeps only
-//! the event type, session id, project folder name and tool name, and sends one Pet Bridge
-//! Protocol event to the running pet. It never forwards tool input or output, prompts or
-//! messages. It fails open: any problem, including no pet running, exits 0 without output.
+//! the event type, session id, project folder name, tool name and, for file and web tools, the
+//! file's name or the web host, and sends one Pet Bridge Protocol event to the running pet.
+//! It never forwards paths, commands, file contents, tool output, prompts or messages. It fails open: any problem, including no pet running, exits 0 without output.
 //!
 //! It replaces the Node script the first version used, so users don't need Node installed.
 
@@ -41,6 +41,28 @@ pub fn project_name(cwd: &str) -> String {
     last.chars().take(MAX_PROJECT).collect()
 }
 
+/// What a tool works on, for the pet's bubble: a file's name (never its folder or contents)
+/// or a web page's host. None for every other tool, including shell commands and searches.
+pub fn tool_target(tool: &str, input: Option<&Value>) -> Option<String> {
+    let text = |key: &str| input?.get(key)?.as_str().filter(|s| !s.is_empty());
+    let found = match tool {
+        "Read" | "Edit" | "MultiEdit" | "Write" => project_name(text("file_path")?),
+        "NotebookEdit" => project_name(text("notebook_path")?),
+        "WebFetch" => url_host(text("url")?)?,
+        _ => return None,
+    };
+    (!found.is_empty()).then_some(found)
+}
+
+/// The host of a URL, without user, password, port or path.
+fn url_host(url: &str) -> Option<String> {
+    let rest = url.split_once("://")?.1;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let host = authority.rsplit('@').next()?.split(':').next()?;
+    let ok = !host.is_empty() && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-');
+    ok.then(|| host.chars().take(MAX_PROJECT).collect())
+}
+
 /// Builds the protocol event from a hook's JSON. None if the hook is not one we use, or
 /// has no session.
 pub fn map_event(hook: &Value, source: &str, ts: &str) -> Option<Value> {
@@ -66,6 +88,9 @@ pub fn map_event(hook: &Value, source: &str, ts: &str) -> Option<Value> {
     if matches!(event, "tool.start" | "tool.end") {
         if let Some(tool) = hook.get("tool_name").and_then(Value::as_str).filter(|t| !t.is_empty()) {
             pbp["tool"] = json!(tool);
+            if let Some(target) = tool_target(tool, hook.get("tool_input")) {
+                pbp["target"] = json!(target);
+            }
         }
     }
     if event == "task.end" {
@@ -257,6 +282,42 @@ mod tests {
         assert_eq!(out["tool"], "Bash");
         assert_eq!(out["v"], "0.1");
         assert_eq!(out["ts"], TS);
+        assert!(out.get("target").is_none(), "shell commands get no target");
+    }
+
+    #[test]
+    fn file_tools_send_only_the_file_name() {
+        let edit = hook(
+            "PreToolUse",
+            json!({
+                "tool_name": "Edit",
+                "tool_input": {"file_path": "D:\\secret-client\\src\\App.tsx", "old_string": "private", "new_string": "words"},
+            }),
+        );
+        let out = map_event(&edit, "claude-code", TS).unwrap();
+        assert_eq!(out["target"], "App.tsx");
+        let text = out.to_string();
+        assert!(!text.contains("secret-client") && !text.contains("private"), "{text}");
+
+        let note = hook("PostToolUse", json!({"tool_name": "NotebookEdit", "tool_input": {"notebook_path": "/a/b/n.ipynb"}}));
+        assert_eq!(map_event(&note, "claude-code", TS).unwrap()["target"], "n.ipynb");
+        let grep = hook("PreToolUse", json!({"tool_name": "Grep", "tool_input": {"pattern": "password"}}));
+        assert!(map_event(&grep, "claude-code", TS).unwrap().get("target").is_none());
+    }
+
+    #[test]
+    fn web_fetch_sends_only_the_host() {
+        let cases = [
+            ("https://docs.rs/serde/latest?q=1", Some("docs.rs")),
+            ("https://user:pass@example.com:8080/path", Some("example.com")),
+            ("not a url", None),
+        ];
+        for (url, want) in cases {
+            let ev = hook("PreToolUse", json!({"tool_name": "WebFetch", "tool_input": {"url": url}}));
+            let out = map_event(&ev, "claude-code", TS).unwrap();
+            assert_eq!(out.get("target").and_then(Value::as_str), want, "{url}");
+            assert!(!out.to_string().contains("pass"), "{url}");
+        }
     }
 
     #[test]

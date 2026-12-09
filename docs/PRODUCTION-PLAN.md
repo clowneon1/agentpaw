@@ -35,7 +35,7 @@ user controls is the look (which sheet and which rows show each state) and the b
 ## Principles
 
 - **Privacy:** no prompts, tool inputs or outputs, messages, or file contents leave the
-  helper. Only event names, session ids, tool names and folder names. Local files only.
+  helper. Only event names, session ids, tool names, folder names, and the name (not path) of a file being read or edited or a web host. Local files only.
 - **Local only:** the bridge listens on 127.0.0.1 with a bearer token. No network calls.
 - **Fail open:** if the bridge, settings file or sheet is broken, the pet still runs with
   defaults and says so in the settings window.

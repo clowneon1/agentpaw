@@ -8,7 +8,7 @@ Status: design. Builds on `docs/ATTENTION.md`. The current build is noted where 
 - **Acknowledge, don't fix.** If something failed, the pet shows that calmly. It doesn't panic or blame.
 - **Celebrate briefly.** Delight is one short moment, then the pet settles.
 - **Calm under repetition.** If the user repeats an action, the pet stays steady. It doesn't escalate.
-- **Signals come only from the bridge.** The pet uses event types, the error status, timing, and clicks on the cat. It never reads prompts, tool input or file contents. It doesn't try to infer distress from work events. A distress signal would need a deliberate user action, which is out of scope.
+- **Signals come only from the bridge.** The pet uses event types, the error status, timing, and clicks on the cat. It never reads prompts, commands or file contents; the bubble may name the file being read or edited (its name only). It doesn't try to infer distress from work events. A distress signal would need a deliberate user action, which is out of scope.
 
 ## Emotional moments
 
