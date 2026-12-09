@@ -22,6 +22,8 @@ export const ANIMS: Record<PetState, Anim> = {
 
 // Summary text shown once the user has acknowledged, or for states without an attention message.
 export const SUMMARY: Partial<Record<PetState, string>> = {
+  think: "Thinking",
+  work: "Working",
   success: "Task finished",
   wait: "Action required: check Claude Code",
   error: "Error: check Claude Code",
@@ -86,7 +88,7 @@ export interface Bubble {
  * - wait: the random cue until clicked, then the summary.
  * - error: the summary as an alert until clicked.
  * - success: the summary.
- * - think and work: quiet until clicked, then the summary.
+ * - think and work: the stage ("editing App.tsx"), calm, the whole time.
  * - idle: nothing. Sleep: "zzz".
  */
 export function bubbleFor(
@@ -99,7 +101,6 @@ export function bubbleFor(
   const title = name || null;
   if (state === "wait" && !acknowledged) return { title, text: message, alert: true };
   if (state === "idle") return null;
-  if ((state === "work" || state === "think") && !acknowledged) return null;
 
   const text = summaryFor(state, detail);
   if (!text) return null;

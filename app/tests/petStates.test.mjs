@@ -60,14 +60,12 @@ test("bubble text with a colon is not split, and no name means no title", () => 
   assert.deepEqual(bubbleFor("success", false, "x", "note: done"), { title: null, text: "note: done", alert: false });
 });
 
-test("bubble: work and think are quiet until clicked, then show the summary", () => {
-  assert.equal(bubbleFor("work", false, "x", "editing App.tsx", "Flora"), null);
-  assert.equal(bubbleFor("think", false, "x", "thinking", "Flora"), null);
-  assert.deepEqual(bubbleFor("work", true, "x", "editing App.tsx", "Flora"), {
-    title: "Flora",
-    text: "editing App.tsx",
-    alert: false,
-  });
+test("bubble: work and think show the stage the whole time, never as an alert", () => {
+  const working = { title: "Flora", text: "editing App.tsx", alert: false };
+  assert.deepEqual(bubbleFor("work", false, "x", "editing App.tsx", "Flora"), working);
+  assert.deepEqual(bubbleFor("work", true, "x", "editing App.tsx", "Flora"), working);
+  assert.deepEqual(bubbleFor("think", false, "x", "thinking", "Flora"), { title: "Flora", text: "thinking", alert: false });
+  assert.equal(bubbleFor("work", false, "x", null).text, SUMMARY.work, "fixed label without session text");
 });
 
 test("bubble: error is an alert until clicked; idle has none; sleep says zzz", () => {
