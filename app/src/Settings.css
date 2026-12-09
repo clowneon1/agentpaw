@@ -304,7 +304,7 @@ button.primary {
 }
 .pet-names li {
   display: grid;
-  grid-template-columns: 180px 1fr auto;
+  grid-template-columns: 150px 1fr 160px auto;
   align-items: center;
   gap: 10px;
 }

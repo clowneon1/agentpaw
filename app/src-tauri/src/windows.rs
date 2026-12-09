@@ -68,7 +68,11 @@ impl Pets {
         let store = self.store.lock().unwrap();
         std::iter::once(String::new())
             .chain(store.hatched.iter().cloned())
-            .map(|project| NamedPet { name: name_of(&store, &project), project })
+            .map(|project| NamedPet {
+                name: name_of(&store, &project),
+                avatar: store.avatars.get(&project).cloned(),
+                project,
+            })
             .collect()
     }
 
@@ -86,6 +90,8 @@ impl Pets {
 pub struct NamedPet {
     pub project: String,
     pub name: String,
+    /// The pet's own avatar; None uses the avatar setting.
+    pub avatar: Option<String>,
 }
 
 /// Window label for a project. Stable for the same name, and only letters, digits and dashes.
@@ -121,7 +127,11 @@ pub fn fold(views: &[PetView], store: &Store) -> Vec<PetView> {
     let mut own = Vec::new();
     for view in views {
         if !view.project.is_empty() && store.hatched.contains(&view.project) {
-            own.push(PetView { name: Some(name_of(store, &view.project)), ..view.clone() });
+            own.push(PetView {
+                name: Some(name_of(store, &view.project)),
+                avatar: store.avatars.get(&view.project).cloned(),
+                ..view.clone()
+            });
             continue;
         }
         if !view.project.is_empty() {
@@ -136,6 +146,7 @@ pub fn fold(views: &[PetView], store: &Store) -> Vec<PetView> {
         state: PetState::Sleep,
         text: None,
         name: Some(name_of(store, project)),
+        avatar: store.avatars.get(project).cloned(),
     };
     let main = match main {
         Some(view) => {
@@ -145,7 +156,7 @@ pub fn fold(views: &[PetView], store: &Store) -> Vec<PetView> {
                 }
                 other => other.clone(),
             };
-            PetView { project: String::new(), state: view.state, text, name: Some(name_of(store, "")) }
+            PetView { project: String::new(), state: view.state, text, name: Some(name_of(store, "")), avatar: None }
         }
         None => asleep(""),
     };
@@ -329,12 +340,18 @@ pub fn relayout(app: &AppHandle) {
 
 /// Gives a project its own pet and opens it at once, even before the project has a session.
 /// Main thread only.
-pub fn hatch(app: &AppHandle, project: &str, name: Option<&str>) {
+pub fn hatch(app: &AppHandle, project: &str, name: Option<&str>, avatar: Option<&str>) {
     if project.is_empty() {
         return;
     }
     let pets = app.state::<Pets>();
-    hatch_in(&mut pets.store.lock().unwrap(), project, name);
+    {
+        let mut store = pets.store.lock().unwrap();
+        hatch_in(&mut store, project, name);
+        if let Some(avatar) = avatar {
+            store.avatars.insert(project.to_string(), avatar.to_string());
+        }
+    }
     pets.save_now();
     ensure_open(app, project);
     publish(app);
@@ -352,6 +369,21 @@ pub fn hatch_in(store: &mut Store, project: &str, name: Option<&str>) {
         },
     };
     store.names.insert(project.to_string(), name);
+}
+
+/// Gives a hatched pet its own avatar, or None to use the avatar setting again. The id must
+/// already be checked. Main thread only.
+pub fn set_avatar(app: &AppHandle, project: &str, avatar: Option<&str>) {
+    let pets = app.state::<Pets>();
+    {
+        let mut store = pets.store.lock().unwrap();
+        match avatar {
+            Some(id) => store.avatars.insert(project.to_string(), id.to_string()),
+            None => store.avatars.remove(project),
+        };
+    }
+    pets.save_now();
+    publish(app);
 }
 
 /// Renames a pet ("" is the main pet). Refuses an empty name. Main thread only.
@@ -426,7 +458,7 @@ mod tests {
     }
 
     fn view(state: PetState) -> PetView {
-        PetView { project: "p".into(), state, text: None, name: None }
+        PetView { project: "p".into(), state, text: None, name: None, avatar: None }
     }
 
     #[test]
@@ -438,7 +470,7 @@ mod tests {
     }
 
     fn pv(project: &str, state: PetState) -> PetView {
-        PetView { project: project.into(), state, text: Some(format!("line {project}")), name: None }
+        PetView { project: project.into(), state, text: Some(format!("line {project}")), name: None, avatar: None }
     }
 
     fn store_with(hatched: &[&str]) -> Store {
@@ -495,11 +527,22 @@ mod tests {
     }
 
     #[test]
+    fn a_hatched_pet_carries_its_own_avatar() {
+        let mut store = Store::default();
+        hatch_in(&mut store, "api", Some("Pip"));
+        store.avatars.insert("api".into(), "pip-penguin".into());
+        let shown = fold(&[pv("api", PetState::Work), pv("web", PetState::Work)], &store);
+        assert_eq!(shown[0].avatar, None, "the main pet uses the avatar setting");
+        assert_eq!(shown[1].avatar.as_deref(), Some("pip-penguin"));
+        assert_eq!(fold(&[], &store)[1].avatar.as_deref(), Some("pip-penguin"), "also while asleep");
+    }
+
+    #[test]
     fn a_hatched_pet_with_no_sessions_sleeps_under_its_name() {
         let mut store = Store::default();
         hatch_in(&mut store, "quiet", Some("Nap"));
         let shown = fold(&[], &store);
-        assert_eq!(shown[1], PetView { project: "quiet".into(), state: PetState::Sleep, text: None, name: Some("Nap".into()) });
+        assert_eq!(shown[1], PetView { project: "quiet".into(), state: PetState::Sleep, text: None, name: Some("Nap".into()), avatar: None });
     }
 
     #[test]

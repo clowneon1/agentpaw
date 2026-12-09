@@ -18,7 +18,7 @@ A small, local protocol that lets any tool tell the desktop pet what is happenin
 | `POST` | `/v1/event` | Send one event. Requires token. |
 | `POST` | `/v1/events` | Send a batch (array of events). Requires token. |
 | `GET` | `/v1/state` | Current pet state per session (for debugging). Requires token. |
-| `POST` | `/v1/hatch` | agentpaw only, not part of the event protocol. `{ "project": "api", "hatch": true, "name": "Mochi" }` gives a project its own pet (`name` is optional); `"hatch": false` releases it. Used by `agentpaw hatch` / `agentpaw release`. Requires token. |
+| `POST` | `/v1/hatch` | agentpaw only, not part of the event protocol. `{ "project": "api", "hatch": true, "name": "Mochi", "avatar": "penguin" }` gives a project its own pet (`name` and `avatar` are optional; an unknown avatar is a 400 with the reason); `"hatch": false` releases it. Used by `agentpaw hatch` / `agentpaw release`. Requires token. |
 
 ## 3. Event schema
 

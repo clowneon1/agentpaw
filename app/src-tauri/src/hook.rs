@@ -169,52 +169,123 @@ pub fn relay(hook_text: &str, source: &str, dir: &Path, now_secs: u64) -> bool {
     send(port, &token, &pbp.to_string())
 }
 
-/// The value after `--name`, if any.
-pub fn hatch_name(args: &[String]) -> Option<String> {
-    let at = args.iter().position(|a| a == "--name")?;
-    args.get(at + 1).map(|n| n.trim().to_string()).filter(|n| !n.is_empty())
+/// What `agentpaw hatch` was asked to do.
+#[derive(Debug, PartialEq, Eq)]
+pub struct HatchArgs {
+    pub project: String,
+    pub avatar: Option<String>,
+    pub name: Option<String>,
 }
 
-/// The project a hatch command names: the first argument that isn't a flag or the value of
-/// `--name`, else the folder it runs in.
-pub fn hatch_project(args: &[String], cwd: &str) -> String {
-    let name_at = args.iter().position(|a| a == "--name").map(|i| i + 1);
-    let named = args.iter().enumerate().find(|(i, a)| !a.starts_with("--") && Some(*i) != name_at);
-    match named {
-        Some((_, project)) => project.trim().chars().take(MAX_PROJECT).collect(),
+/// Reads `hatch [avatar] [name...] [--avatar A] [--name N] [--project P]`. The first plain word is
+/// the avatar and the rest is the name, so `hatch dog Lady Bug` names the pet "Lady Bug". The
+/// project is `--project`, else the folder the command runs in.
+pub fn parse_hatch(args: &[String], cwd: &str) -> HatchArgs {
+    let mut flags = std::collections::HashMap::new();
+    let mut words = Vec::new();
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--avatar" | "--name" | "--project" => {
+                if let Some(value) = it.next() {
+                    flags.insert(arg.as_str(), value.trim().to_string());
+                }
+            }
+            a if a.starts_with("--") => {}
+            a => words.push(a.trim().to_string()),
+        }
+    }
+    let given = |v: Option<String>| v.filter(|s| !s.is_empty());
+    let avatar_flag = given(flags.remove("--avatar"));
+    // With --avatar, every plain word is the name; otherwise the first word is the avatar.
+    let rest = if avatar_flag.is_some() || words.is_empty() { &words[..] } else { &words[1..] };
+    let avatar = avatar_flag.or_else(|| given(words.first().cloned()));
+    let name = given(flags.remove("--name")).or_else(|| given(Some(rest.join(" "))));
+    let project = match given(flags.remove("--project")) {
+        Some(p) => p.chars().take(MAX_PROJECT).collect(),
+        None => project_name(cwd),
+    };
+    HatchArgs { project, avatar, name }
+}
+
+/// `release [project]`: the first plain word, `--project`, else the current folder.
+pub fn parse_release(args: &[String], cwd: &str) -> String {
+    let flag = args.iter().position(|a| a == "--project").and_then(|i| args.get(i + 1));
+    let word = args.iter().find(|a| !a.starts_with("--"));
+    match flag.or(word).map(|p| p.trim()).filter(|p| !p.is_empty()) {
+        Some(p) => p.chars().take(MAX_PROJECT).collect(),
         None => project_name(cwd),
     }
 }
 
-/// Asks the running pet to hatch (or release) a project's pet. True if it agreed.
-pub fn request_hatch(dir: &Path, project: &str, hatch: bool, name: Option<&str>) -> bool {
-    let Some((port, token)) = read_discovery(dir) else {
-        return false;
-    };
+/// POSTs to the pet and returns the status code and body. None if the pet didn't answer.
+fn post_reply(port: u16, token: &str, path: &str, body: &str) -> Option<(u16, String)> {
+    let step = Duration::from_secs(2);
+    let addr = SocketAddr::from(([127, 0, 0, 1], port));
+    let mut stream = TcpStream::connect_timeout(&addr, step).ok()?;
+    let _ = stream.set_write_timeout(Some(step));
+    let _ = stream.set_read_timeout(Some(step));
+    let request = format!(
+        "POST {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\n\
+         Content-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
+    );
+    stream.write_all(request.as_bytes()).ok()?;
+    let mut reply = Vec::new();
+    let _ = stream.take(64 * 1024).read_to_end(&mut reply);
+    let text = String::from_utf8_lossy(&reply).to_string();
+    let status = text.split_whitespace().nth(1)?.parse().ok()?;
+    let body = text.split_once("\r\n\r\n").map(|(_, b)| b.to_string()).unwrap_or_default();
+    Some((status, body))
+}
+
+/// Asks the running pet to hatch (or release) a project's pet. Err says why it didn't.
+pub fn request_hatch(dir: &Path, project: &str, hatch: bool, name: Option<&str>, avatar: Option<&str>) -> Result<(), String> {
+    let (port, token) = read_discovery(dir).ok_or("agentpaw is not running")?;
     let mut body = json!({ "project": project, "hatch": hatch });
     if let Some(name) = name {
         body["name"] = json!(name);
     }
-    let body = body.to_string();
-    post(port, &token, "/v1/hatch", &body, Duration::from_secs(2))
+    if let Some(avatar) = avatar {
+        body["avatar"] = json!(avatar);
+    }
+    match post_reply(port, &token, "/v1/hatch", &body.to_string()) {
+        None => Err("agentpaw is not running".into()),
+        Some((202, _)) => Ok(()),
+        Some((_, reply)) => Err(serde_json::from_str::<Value>(&reply)
+            .ok()
+            .and_then(|v| v.get("error")?.as_str().map(str::to_string))
+            .unwrap_or_else(|| "the pet refused the request".into())),
+    }
 }
 
-/// Entry point for `agentpaw.exe hatch [project] [--name Mochi]` and `agentpaw.exe release [project]`.
-/// With no project, uses the current folder's name, the same name the hooks send.
-/// Returns 0 if the pet agreed, 1 otherwise (for example, the pet isn't running).
+/// Entry point for `agentpaw hatch [avatar] [name]` and `agentpaw release [project]`.
+/// Without `--project`, uses the current folder's name, the same name the hooks send.
+/// Returns 0 if the pet agreed, 1 otherwise.
 pub fn run_hatch(args: &[String], hatch: bool) -> i32 {
     let cwd = std::env::current_dir().map(|d| d.display().to_string()).unwrap_or_default();
-    let project = hatch_project(args, &cwd);
-    let name = hatch_name(args);
-    let done = !project.is_empty()
-        && crate::bridge::app_dir().is_ok_and(|dir| request_hatch(&dir, &project, hatch, name.as_deref()));
-    let verb = if hatch { "hatch" } else { "release" };
-    if done {
-        println!("agentpaw: asked the pet to {verb} {project}");
-        0
+    let (project, name, avatar) = if hatch {
+        let a = parse_hatch(args, &cwd);
+        (a.project, a.name, a.avatar)
     } else {
-        eprintln!("agentpaw: could not {verb} a pet for '{project}'. Is agentpaw running?");
-        1
+        (parse_release(args, &cwd), None, None)
+    };
+    let verb = if hatch { "hatch" } else { "release" };
+    let result = if project.is_empty() {
+        Err("no project: run it in a project folder or pass --project".to_string())
+    } else {
+        crate::bridge::app_dir()
+            .and_then(|dir| request_hatch(&dir, &project, hatch, name.as_deref(), avatar.as_deref()))
+    };
+    match result {
+        Ok(()) => {
+            println!("agentpaw: asked the pet to {verb} {project}");
+            0
+        }
+        Err(e) => {
+            eprintln!("agentpaw: could not {verb} a pet for '{project}': {e}");
+            1
+        }
     }
 }
 
@@ -407,38 +478,67 @@ mod tests {
         assert!(request.contains(r#""ts":"2001-09-09T01:46:40Z""#), "{request}");
     }
 
-    #[test]
-    fn hatch_names_the_argument_or_the_current_folder() {
-        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-        assert_eq!(hatch_project(&args(&[]), "D:\\work\\desktop-pet"), "desktop-pet");
-        assert_eq!(hatch_project(&args(&["api"]), "D:\\work\\desktop-pet"), "api");
-        assert_eq!(hatch_project(&args(&["--quiet"]), "/home/me/web"), "web");
-        assert_eq!(hatch_project(&args(&["--name", "Mochi"]), "/home/me/web"), "web");
-        assert_eq!(hatch_project(&args(&["--name", "Mochi", "api"]), "/home/me/web"), "api");
-        assert_eq!(hatch_name(&args(&["api", "--name", " Mochi "])), Some("Mochi".into()));
-        assert_eq!(hatch_name(&args(&["--name"])), None);
+    fn args(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| s.to_string()).collect()
     }
 
     #[test]
-    fn hatch_request_posts_to_the_hatch_route() {
+    fn hatch_reads_avatar_then_name() {
+        let cwd = "D:\\work\\desktop-pet";
+        let parsed = |a: &[&str]| parse_hatch(&args(a), cwd);
+        let none = HatchArgs { project: "desktop-pet".into(), avatar: None, name: None };
+        assert_eq!(parsed(&[]), none);
+        assert_eq!(parsed(&["cat", "Mochi"]), HatchArgs { avatar: Some("cat".into()), name: Some("Mochi".into()), ..none });
+        let lady = parsed(&["dog", "Lady", "Bug"]);
+        assert_eq!((lady.avatar.as_deref(), lady.name.as_deref()), (Some("dog"), Some("Lady Bug")));
+        let flags = parsed(&["--name", "Rex", "--project", "api", "--avatar", "bot"]);
+        assert_eq!(flags, HatchArgs { project: "api".into(), avatar: Some("bot".into()), name: Some("Rex".into()) });
+        let mixed = parsed(&["--avatar", "penguin", "Pip"]);
+        assert_eq!((mixed.avatar.as_deref(), mixed.name.as_deref()), (Some("penguin"), Some("Pip")));
+        assert_eq!(parsed(&["--quiet", "--name"]).name, None);
+    }
+
+    #[test]
+    fn release_names_the_argument_or_the_current_folder() {
+        assert_eq!(parse_release(&args(&[]), "/home/me/web"), "web");
+        assert_eq!(parse_release(&args(&["api"]), "/home/me/web"), "api");
+        assert_eq!(parse_release(&args(&["--project", "docs"]), "/home/me/web"), "docs");
+    }
+
+    fn fake_pet(reply: &'static [u8]) -> (std::path::PathBuf, thread::JoinHandle<String>) {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let port = listener.local_addr().unwrap().port();
         let server = thread::spawn(move || {
             let (mut stream, _) = listener.accept().unwrap();
             let mut buf = vec![0u8; 4096];
             let n = stream.read(&mut buf).unwrap();
-            stream.write_all(b"HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\n\r\n").unwrap();
+            stream.write_all(reply).unwrap();
             String::from_utf8_lossy(&buf[..n]).to_string()
         });
-        let dir = temp_dir("hatch");
+        let dir = temp_dir(&format!("hatch-{port}"));
         std::fs::write(dir.join("bridge.json"), format!(r#"{{"port": {port}}}"#)).unwrap();
         std::fs::write(dir.join("token"), "c".repeat(64)).unwrap();
-        assert!(request_hatch(&dir, "api", false, Some("Rex")));
+        (dir, server)
+    }
+
+    #[test]
+    fn hatch_request_posts_to_the_hatch_route() {
+        let (dir, server) = fake_pet(b"HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+        assert_eq!(request_hatch(&dir, "api", true, Some("Rex"), Some("dog")), Ok(()));
         let request = server.join().unwrap();
         assert!(request.starts_with("POST /v1/hatch HTTP/1.1"), "{request}");
-        assert!(request.contains(r#""project":"api""#) && request.contains(r#""hatch":false"#), "{request}");
-        assert!(request.contains(r#""name":"Rex""#), "{request}");
-        assert!(!request_hatch(&temp_dir("hatch-absent"), "api", true, None), "no pet running");
+        assert!(request.contains(r#""project":"api""#) && request.contains(r#""hatch":true"#), "{request}");
+        assert!(request.contains(r#""name":"Rex""#) && request.contains(r#""avatar":"dog""#), "{request}");
+        let absent = request_hatch(&temp_dir("hatch-absent"), "api", true, None, None);
+        assert_eq!(absent, Err("agentpaw is not running".into()));
+    }
+
+    #[test]
+    fn a_refused_hatch_reports_the_pets_reason() {
+        let reply = b"HTTP/1.1 400 Bad Request\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n{\"error\":\"no avatar called 'dragon'\"}";
+        let (dir, server) = fake_pet(reply);
+        assert_eq!(request_hatch(&dir, "api", true, None, Some("dragon")), Err("no avatar called 'dragon'".into()));
+        server.join().unwrap();
     }
 
     #[test]

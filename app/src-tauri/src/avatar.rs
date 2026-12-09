@@ -47,6 +47,49 @@ pub fn frame_size(size: Size) -> Result<(u32, u32), String> {
 /// Characters that ship with the app (app/public/pets). Chosen without an import.
 pub const BUILTIN: [&str; 4] = ["pixel-slime", "byte-ghost", "bolt-bot", "pip-penguin"];
 
+/// Avatars that ship with the app, with their display names: the bundled cat, then BUILTIN.
+const SHIPPED: [(&str, &str); 5] = [
+    (BUNDLED, "Code Frenzy Cat"),
+    ("pixel-slime", "Pixel Slime"),
+    ("byte-ghost", "Byte Ghost"),
+    ("bolt-bot", "Bolt Bot"),
+    ("pip-penguin", "Pip Penguin"),
+];
+
+/// Finds an avatar from what a user typed: its id, its display name, or one word of either
+/// ("cat", "penguin", "dog"), ignoring case. Covers shipped and imported avatars.
+/// Fails, naming the choices, when nothing or more than one avatar matches.
+pub fn resolve(root: &Path, query: &str) -> Result<String, String> {
+    let mut all: Vec<(String, String)> = SHIPPED.iter().map(|(i, n)| (i.to_string(), n.to_string())).collect();
+    all.extend(list(root).into_iter().map(|a| (a.id, a.display_name)));
+    let q = slug(query);
+    let words = |s: &str| slug(s).split('-').map(str::to_string).collect::<Vec<_>>();
+    let exact: Vec<&(String, String)> = all.iter().filter(|(id, name)| *id == q || slug(name) == q).collect();
+    let matches = if exact.is_empty() {
+        all.iter()
+            .filter(|(id, name)| words(id).contains(&q) || words(name).contains(&q))
+            .collect()
+    } else {
+        exact
+    };
+    match matches.as_slice() {
+        [(id, _)] => Ok(id.clone()),
+        [] => {
+            let names: Vec<&str> = all.iter().map(|(_, n)| n.as_str()).collect();
+            Err(format!("no avatar called '{query}'. Choose one of: {}", names.join(", ")))
+        }
+        several => {
+            let names: Vec<&str> = several.iter().map(|(_, n)| n.as_str()).collect();
+            Err(format!("'{query}' could be {}; use more of the name", names.join(" or ")))
+        }
+    }
+}
+
+/// True if the id names a shipped avatar.
+pub fn is_shipped(id: &str) -> bool {
+    SHIPPED.iter().any(|(i, _)| *i == id)
+}
+
 /// An id is safe as a folder name: lowercase letters, digits and single dashes, not empty.
 pub fn valid_id(id: &str) -> bool {
     !id.is_empty()
@@ -299,6 +342,46 @@ mod tests {
         let src = write_source(&root, "a.png", &png_bytes(1536, 1872));
         assert_eq!(import(&root, &src, "Cat").unwrap().id, "cat");
         assert_eq!(import(&root, &src, "Cat").unwrap().id, "cat-2");
+    }
+
+    #[test]
+    fn avatars_resolve_by_id_name_or_one_word() {
+        let root = temp_root("resolve");
+        let src = write_source(&root, "dog.png", &png_bytes(1536, 1872));
+        import(&root, &src, "White Dog").unwrap();
+        for (typed, want) in [
+            ("cat", BUNDLED),
+            ("Code Frenzy Cat", BUNDLED),
+            ("bundled", BUNDLED),
+            ("penguin", "pip-penguin"),
+            ("PIP", "pip-penguin"),
+            ("bot", "bolt-bot"),
+            ("byte-ghost", "byte-ghost"),
+            ("slime", "pixel-slime"),
+            ("dog", "white-dog"),
+            ("White Dog", "white-dog"),
+        ] {
+            assert_eq!(resolve(&root, typed), Ok(want.to_string()), "{typed}");
+        }
+        let unknown = resolve(&root, "dragon").unwrap_err();
+        assert!(unknown.contains("dragon") && unknown.contains("Pip Penguin") && unknown.contains("White Dog"), "{unknown}");
+    }
+
+    #[test]
+    fn an_ambiguous_word_is_refused_but_an_exact_name_wins() {
+        let root = temp_root("ambiguous");
+        let src = write_source(&root, "c.png", &png_bytes(1536, 1872));
+        import(&root, &src, "Space Cat").unwrap();
+        let err = resolve(&root, "cat").unwrap_err();
+        assert!(err.contains("Code Frenzy Cat") && err.contains("Space Cat"), "{err}");
+        assert_eq!(resolve(&root, "space cat"), Ok("space-cat".to_string()));
+        assert!(is_shipped(BUNDLED) && is_shipped("pip-penguin") && !is_shipped("space-cat"));
+    }
+
+    #[test]
+    fn shipped_list_matches_builtin() {
+        let ids: Vec<&str> = SHIPPED.iter().skip(1).map(|(id, _)| *id).collect();
+        assert_eq!(ids, BUILTIN.to_vec());
     }
 
     #[test]

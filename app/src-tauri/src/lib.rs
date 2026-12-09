@@ -143,7 +143,18 @@ fn on_main(app: &tauri::AppHandle, f: impl FnOnce(&tauri::AppHandle) + Send + 's
 /// Gives a project its own pet. Async so it can wait for the main thread.
 #[tauri::command]
 async fn hatch_pet(app: tauri::AppHandle, project: String, name: Option<String>) -> Result<(), String> {
-    on_main(&app, move |app| windows::hatch(app, &project, name.as_deref()))
+    on_main(&app, move |app| windows::hatch(app, &project, name.as_deref(), None))
+}
+
+/// Gives a hatched pet its own avatar, or None to follow the avatar setting again.
+#[tauri::command]
+async fn set_pet_avatar(app: tauri::AppHandle, project: String, avatar: Option<String>) -> Result<(), String> {
+    if let Some(id) = &avatar {
+        if !avatar::is_shipped(id) {
+            avatar::info(&avatars_dir()?, id)?;
+        }
+    }
+    on_main(&app, move |app| windows::set_avatar(app, &project, avatar.as_deref()))
 }
 
 /// Renames a pet ("" is the main pet). Returns the name as saved.
@@ -261,6 +272,7 @@ pub fn run() {
             hatch_pet,
             release_pet,
             rename_pet,
+            set_pet_avatar,
             list_pets,
             hatchable_projects,
             get_autostart,
@@ -308,15 +320,22 @@ pub fn run() {
                 Ok(pet) => {
                     // `agentpaw hatch` / `release` from a terminal arrive through the bridge.
                     let hatcher = app.handle().clone();
-                    pet.set_on_hatch(move |project, hatch, name| {
+                    pet.set_on_hatch(move |request: bridge::Hatch| {
+                        // The avatar is checked here, so an unknown one is refused to the caller.
+                        let avatar = match &request.avatar {
+                            Some(typed) => Some(avatar::resolve(&avatars_dir()?, typed)?),
+                            None => None,
+                        };
                         let main = hatcher.clone();
-                        let _ = hatcher.run_on_main_thread(move || {
-                            if hatch {
-                                windows::hatch(&main, &project, name.as_deref());
-                            } else {
-                                windows::release(&main, &project);
-                            }
-                        });
+                        hatcher
+                            .run_on_main_thread(move || {
+                                if request.hatch {
+                                    windows::hatch(&main, &request.project, request.name.as_deref(), avatar.as_deref());
+                                } else {
+                                    windows::release(&main, &request.project);
+                                }
+                            })
+                            .map_err(|e| e.to_string())
                     });
                     pet.set_timings(loaded.timings.clone());
                     app.manage(pet);

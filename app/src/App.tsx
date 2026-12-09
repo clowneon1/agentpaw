@@ -125,6 +125,8 @@ function App() {
   const [state, setState] = useState<PetState>("idle");
   const [detail, setDetail] = useState<string | null>(null); // session text from the bridge
   const [name, setName] = useState<string | null>(null); // this pet's name
+  const [ownAvatar, setOwnAvatar] = useState<string | null>(null); // a hatched pet's own avatar
+  const [settingsAvatar, setSettingsAvatar] = useState<string | null>(null); // the avatar setting
   const [hatchable, setHatchable] = useState<string[]>([]); // main pet: projects that can get a pet
   const [sheet, setSheet] = useState<Sheet>(BUNDLED_SHEET);
   const [anims, setAnims] = useState<Record<PetState, Anim>>(ANIMS);
@@ -172,6 +174,7 @@ function App() {
       setState(mine.state);
       setDetail(mine.text);
       if (mine.name) setName(mine.name); // kept while asleep, when the bridge sends no view
+      setOwnAvatar(mine.avatar ?? null);
       if (PROJECT === "") {
         invoke<string[]>("hatchable_projects").then(setHatchable).catch(() => {});
       }
@@ -182,7 +185,7 @@ function App() {
     const applySettings = (s: SettingsView) => {
       applyUiTimings(s.ui);
       setAnims(resolveAnims(s.poses));
-      loadSheet(s.avatar).then(setSheet);
+      setSettingsAvatar(s.avatar);
     };
     // Timings, poses and avatar from the settings file, now and whenever they are saved.
     invoke<SettingsView>("get_settings")
@@ -194,6 +197,17 @@ function App() {
       unlistenSettings.then((stop) => stop()).catch(() => {});
     };
   }, []);
+
+  // The sheet: this pet's own avatar when it has one, else the avatar setting.
+  const avatarId = ownAvatar ?? settingsAvatar;
+  useEffect(() => {
+    if (avatarId === null) return;
+    let live = true;
+    loadSheet(avatarId).then((s) => live && setSheet(s));
+    return () => {
+      live = false;
+    };
+  }, [avatarId]);
 
   // A new state starts a fresh cue: unacknowledged, and a new random message when action is needed.
   useEffect(() => {

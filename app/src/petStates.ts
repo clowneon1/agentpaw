@@ -50,6 +50,7 @@ export interface PetView {
   state: PetState;
   text: string | null; // for example "editing App.tsx"; null when unknown
   name?: string | null; // the pet's name, for example "Mochi"
+  avatar?: string | null; // a hatched pet's own avatar id; null uses the avatar setting
 }
 
 /** This window's view from the list. A project with no sessions is asleep. */

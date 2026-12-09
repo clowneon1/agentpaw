@@ -30,6 +30,8 @@ pub struct Store {
     /// Each pet's name, by project ("" is the main pet). Kept after a release, so a pet
     /// hatched again gets its old name back.
     pub names: BTreeMap<String, String>,
+    /// A hatched pet's own avatar id, by project. Missing means the avatar setting.
+    pub avatars: BTreeMap<String, String>,
 }
 
 /// A monitor's work area, or a window's rectangle, in physical pixels.
@@ -154,6 +156,7 @@ mod tests {
         store.spots.insert("app".into(), Spot { x: 12, y: -4 });
         store.hatched.insert("docs".into());
         store.names.insert("docs".into(), "Mochi".into());
+        store.avatars.insert("docs".into(), "pip-penguin".into());
         save(&path, &store).unwrap();
         assert_eq!(load(&path), store);
 

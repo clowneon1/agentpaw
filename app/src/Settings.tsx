@@ -249,7 +249,7 @@ function PetTab({
           pet for a project.
         </small>
       </label>
-      <PetNames />
+      <PetNames options={options} />
       <StartWithWindows />
     </div>
   );
@@ -280,12 +280,18 @@ function StartWithWindows() {
   );
 }
 
-/// Every pet with its name. Names apply at once; hatched pets can be released here.
-function PetNames() {
-  const [pets, setPets] = useState<{ project: string; name: string }[]>([]);
+interface NamedPet {
+  project: string; // "" is the main pet
+  name: string;
+  avatar: string | null; // a hatched pet's own avatar; null follows the Avatar setting above
+}
+
+/// Every pet with its name and, for hatched pets, its own avatar. Changes apply at once.
+function PetNames({ options }: { options: AvatarInfo[] }) {
+  const [pets, setPets] = useState<NamedPet[]>([]);
   const [error, setError] = useState<string | null>(null);
   const load = () => {
-    invoke<{ project: string; name: string }[]>("list_pets")
+    invoke<NamedPet[]>("list_pets")
       .then(setPets)
       .catch(() => setPets([]));
   };
@@ -294,6 +300,15 @@ function PetNames() {
   const rename = (project: string, name: string) => {
     setError(null);
     invoke<string>("rename_pet", { project, name })
+      .then(load)
+      .catch((e) => {
+        setError(String(e));
+        load();
+      });
+  };
+  const setAvatar = (project: string, avatar: string) => {
+    setError(null);
+    invoke("set_pet_avatar", { project, avatar: avatar === "" ? null : avatar })
       .then(load)
       .catch((e) => {
         setError(String(e));
@@ -319,13 +334,29 @@ function PetNames() {
               onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
             />
             <span className="hint">{pet.project ? pet.project : "every session not hatched"}</span>
-            {pet.project && <button onClick={() => release(pet.project)}>Release</button>}
+            {pet.project ? (
+              <select
+                aria-label={`Avatar of the pet for ${pet.project}`}
+                value={pet.avatar ?? ""}
+                onChange={(e) => setAvatar(pet.project, e.target.value)}
+              >
+                <option value="">Same as above</option>
+                {options.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.displayName}
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <span className="hint">uses the Avatar above</span>
+            )}
+            {pet.project ? <button onClick={() => release(pet.project)}>Release</button> : <span />}
           </li>
         ))}
       </ul>
       <p className="hint">
         {error ??
-          "Hatch a pet for a project from the main pet's right-click menu, or run agentpaw hatch --name Mochi in a project folder."}
+          "Hatch a pet for a project from the main pet's right-click menu, or run agentpaw hatch penguin Pip in a project folder."}
       </p>
     </>
   );

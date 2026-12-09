@@ -71,6 +71,8 @@ pub struct PetView {
     pub state: PetState,
     pub text: Option<String>,
     pub name: Option<String>,
+    /// Avatar for a hatched pet that has its own; None uses the avatar setting.
+    pub avatar: Option<String>,
 }
 
 const MAX_LABEL: usize = 40;
@@ -176,8 +178,19 @@ struct SessionEntry {
     target: Option<String>,
 }
 
-/// Called with a project name, true to hatch its pet (false to release it), and a name for the new pet.
-type HatchHandler = Box<dyn Fn(String, bool, Option<String>) + Send>;
+/// A request from `agentpaw hatch` / `release`, checked and cleaned.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hatch {
+    pub project: String,
+    /// False releases the project's pet.
+    pub hatch: bool,
+    pub name: Option<String>,
+    /// What the user typed for the avatar ("penguin"); the app resolves it.
+    pub avatar: Option<String>,
+}
+
+/// Handles a hatch request. An error is sent back to the caller as a 400 with its message.
+type HatchHandler = Box<dyn Fn(Hatch) -> Result<(), String> + Send>;
 
 #[derive(Default)]
 pub struct Pet {
@@ -188,7 +201,7 @@ pub struct Pet {
 
 impl Pet {
     /// Sets what POST /v1/hatch does. Until set, hatch requests are accepted and dropped.
-    pub fn set_on_hatch(&self, handler: impl Fn(String, bool, Option<String>) + Send + 'static) {
+    pub fn set_on_hatch(&self, handler: impl Fn(Hatch) -> Result<(), String> + Send + 'static) {
         *self.on_hatch.lock().unwrap() = Some(Box::new(handler));
     }
 
@@ -285,7 +298,7 @@ impl Pet {
         top.into_iter()
             .map(|(project, (state, _, e))| {
                 let text = summary_text(state, e.tool.as_deref(), e.target.as_deref());
-                PetView { project, state, text, name: None }
+                PetView { project, state, text, name: None, avatar: None }
             })
             .collect()
     }
@@ -438,6 +451,9 @@ struct HatchRequest {
     /// Name for the new pet. Optional; the pet picks one when missing.
     #[serde(default)]
     name: Option<String>,
+    /// Avatar for the new pet, as typed ("penguin"). Optional; the pet uses the default.
+    #[serde(default)]
+    avatar: Option<String>,
 }
 
 fn yes() -> bool {
@@ -460,9 +476,17 @@ fn handle_hatch(pet: &Pet, bucket: &mut Bucket, req: &mut Request) -> Reply {
     if !bucket.take(Instant::now()) {
         return json_reply(429, json!({ "error": "rate limited" }));
     }
+    let given = |v: Option<&str>| v.map(clean_label).filter(|s| !s.is_empty());
+    let hatch = Hatch {
+        project: project.clone(),
+        hatch: request.hatch,
+        name: given(request.name.as_deref()),
+        avatar: given(request.avatar.as_deref()),
+    };
     if let Some(handler) = pet.on_hatch.lock().unwrap().as_ref() {
-        let name = request.name.as_deref().map(clean_label).filter(|n| !n.is_empty());
-        handler(project.clone(), request.hatch, name);
+        if let Err(e) = handler(hatch) {
+            return json_reply(400, json!({ "error": e }));
+        }
     }
     json_reply(202, json!({ "project": project, "hatch": request.hatch }))
 }
@@ -665,7 +689,7 @@ mod tests {
         pet.views(now)
             .into_iter()
             .next()
-            .unwrap_or(PetView { project: String::new(), state: PetState::Sleep, text: None, name: None })
+            .unwrap_or(PetView { project: String::new(), state: PetState::Sleep, text: None, name: None, avatar: None })
     }
 
     #[test]
@@ -797,9 +821,9 @@ mod tests {
         assert_eq!(view_of(&pet, now).text.as_deref(), Some("needs your input"));
         dev_apply(&pet, "clear", None).unwrap();
         pet.apply_detail("s", "session.start", None, Some("p"), None, now);
-        assert_eq!(view_of(&pet, now), PetView { project: "p".into(), state: PetState::Idle, text: None, name: None });
+        assert_eq!(view_of(&pet, now), PetView { project: "p".into(), state: PetState::Idle, text: None, name: None, avatar: None });
         pet.apply_detail("s", "session.end", None, Some("p"), None, now);
-        assert_eq!(view_of(&pet, now), PetView { project: String::new(), state: PetState::Sleep, text: None, name: None });
+        assert_eq!(view_of(&pet, now), PetView { project: String::new(), state: PetState::Sleep, text: None, name: None, avatar: None });
     }
 
     #[test]
@@ -1015,7 +1039,13 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         let pet = start(&dir, 0, |_| {}).unwrap();
         let (tx, rx) = std::sync::mpsc::channel();
-        pet.set_on_hatch(move |project, hatch, name| tx.send((project, hatch, name)).unwrap());
+        pet.set_on_hatch(move |h: Hatch| {
+            if h.avatar.as_deref() == Some("dragon") {
+                return Err("no avatar called 'dragon'".into());
+            }
+            tx.send((h.project, h.hatch, h.name, h.avatar)).unwrap();
+            Ok(())
+        });
         let info: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(dir.join("bridge.json")).unwrap()).unwrap();
         let port = info["port"].as_u64().unwrap() as u16;
@@ -1023,13 +1053,16 @@ mod tests {
 
         assert_eq!(request(port, "POST", "/v1/hatch", None, r#"{"project":"app"}"#).0, 401);
         assert_eq!(request(port, "POST", "/v1/hatch", Some(&token), r#"{"project":"app"}"#).0, 202);
-        assert_eq!(rx.recv().unwrap(), ("app".to_string(), true, None));
-        let named = r#"{"project":"app","name":" Mochi "}"#;
+        assert_eq!(rx.recv().unwrap(), ("app".to_string(), true, None, None));
+        let named = r#"{"project":"app","name":" Mochi ","avatar":"penguin"}"#;
         assert_eq!(request(port, "POST", "/v1/hatch", Some(&token), named).0, 202);
-        assert_eq!(rx.recv().unwrap(), ("app".to_string(), true, Some("Mochi".to_string())));
+        assert_eq!(rx.recv().unwrap(), ("app".to_string(), true, Some("Mochi".to_string()), Some("penguin".to_string())));
+        let (status, body) = request(port, "POST", "/v1/hatch", Some(&token), r#"{"project":"app","avatar":"dragon"}"#);
+        assert_eq!(status, 400);
+        assert!(body.contains("no avatar called"), "the handler's reason reaches the caller: {body}");
         let release = r#"{"project":"app","hatch":false}"#;
         assert_eq!(request(port, "POST", "/v1/hatch", Some(&token), release).0, 202);
-        assert_eq!(rx.recv().unwrap(), ("app".to_string(), false, None));
+        assert_eq!(rx.recv().unwrap(), ("app".to_string(), false, None, None));
         assert_eq!(request(port, "POST", "/v1/hatch", Some(&token), r#"{"project":" "}"#).0, 400);
         assert_eq!(request(port, "POST", "/v1/hatch", Some(&token), "nope").0, 400);
         assert_eq!(request(port, "GET", "/v1/hatch", Some(&token), "").0, 405);
