@@ -62,11 +62,13 @@ pub struct UiTimings {
     pub nudge_after_secs: u64,
     /// Minimum time between two nudges.
     pub nudge_cooldown_secs: u64,
-    /// This many clicks inside the window count as rapid; rapid clicks get no reaction.
+    /// This many clicks inside the window count as rapid; rapid clicks tickle the pet.
     pub rapid_click_count: u32,
     pub rapid_click_window_secs: u64,
-    /// A click on an idle pet makes one small hop.
+    /// An idle pet reacts to clicks (petted, tickled). Busy states always react.
     pub click_hop_when_idle: bool,
+    /// An idle pet now and then walks a little way along the screen.
+    pub wander_enabled: bool,
     /// Wait cues slow down after no click for `slow_repeat_after_secs`.
     pub slow_repeat_enabled: bool,
     pub slow_repeat_after_secs: u64,
@@ -84,6 +86,7 @@ impl Default for UiTimings {
             rapid_click_count: 4,
             rapid_click_window_secs: 3,
             click_hop_when_idle: true,
+            wander_enabled: true,
             slow_repeat_enabled: true,
             slow_repeat_after_secs: 600,
             slow_repeat_secs: 300,

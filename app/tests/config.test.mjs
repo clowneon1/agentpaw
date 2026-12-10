@@ -9,6 +9,7 @@ const SETTINGS = {
   rapidClickCount: 5,
   rapidClickWindowSecs: 2,
   clickHopWhenIdle: false,
+  wanderEnabled: false,
   slowRepeatEnabled: false,
   slowRepeatAfterSecs: 700,
   slowRepeatSecs: 400,
@@ -23,6 +24,7 @@ test("settings in seconds become the millisecond values the pet reads", () => {
   assert.equal(INTERACTION.rapidClickCount, 5);
   assert.equal(INTERACTION.rapidClickWindowMs, 2_000);
   assert.equal(INTERACTION.clickHopWhenIdle, false);
+  assert.equal(INTERACTION.wanderEnabled, false);
   assert.equal(ATTENTION_REPEAT.slowingEnabled, false);
   assert.equal(ATTENTION_REPEAT.slowAfterMs, 700_000);
   assert.equal(ATTENTION_REPEAT.slowIntervalMs, 400_000);
@@ -37,6 +39,7 @@ test("applying the defaults restores the shipped test values", () => {
     rapidClickCount: 4,
     rapidClickWindowSecs: 3,
     clickHopWhenIdle: true,
+    wanderEnabled: true,
     slowRepeatEnabled: true,
     slowRepeatAfterSecs: 600,
     slowRepeatSecs: 300,

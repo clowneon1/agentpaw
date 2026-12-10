@@ -502,7 +502,7 @@ function TimingsTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: Se
       setDraft({ ...draft, ui: { ...draft.ui, [key]: value } });
     }
   };
-  const setFlag = (key: "clickHopWhenIdle" | "slowRepeatEnabled", on: boolean) => {
+  const setFlag = (key: "clickHopWhenIdle" | "slowRepeatEnabled" | "wanderEnabled", on: boolean) => {
     setDraft({ ...draft, ui: { ...draft.ui, [key]: on } });
   };
 
@@ -538,6 +538,14 @@ function TimingsTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: Se
           onChange={(e) => setFlag("clickHopWhenIdle", e.target.checked)}
         />
         An idle pet reacts when clicked (petted, or tickled when clicked again and again)
+      </label>
+      <label className="flag">
+        <input
+          type="checkbox"
+          checked={draft.ui.wanderEnabled}
+          onChange={(e) => setFlag("wanderEnabled", e.target.checked)}
+        />
+        An idle pet now and then walks a little way along the screen
       </label>
       <label className="flag">
         <input

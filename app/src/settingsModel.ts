@@ -28,6 +28,7 @@ export const DEFAULT_SETTINGS: SettingsFull = {
     rapidClickCount: 4,
     rapidClickWindowSecs: 3,
     clickHopWhenIdle: true,
+    wanderEnabled: true,
     slowRepeatEnabled: true,
     slowRepeatAfterSecs: 600,
     slowRepeatSecs: 300,

@@ -113,5 +113,10 @@ character in the same window. See the build order for what else is done.
    from two 9 x 8 halves, the reference picture kept with the character, and `.agentpaw`
    files (one JSON file: name, description, PNG sheet, reference) via Export… in the Character
    window and Import… in Settings › Pet.
-6. Built-in characters redrawn with both pages. Poses tab grouped by page.
-7. Later: wandering with the walk rows.
+6. Built-in characters redrawn with both pages. Poses tab grouped by page. **Waiting on art:**
+   the redraw needs generated pages (docs/SHEET-PROMPT.md). Grouping the Poses tab by page
+   comes once the 36 actions can be pointed at other cells; today it edits the 7 states.
+7. Wandering with the walk rows. **Done** (app/src/wander.ts): every 2 to 5 minutes an idle pet
+   left alone for a minute walks 60 to 220 px along its own height, never off its monitor,
+   mirrored to walk left, and waddles the idle pose on sheets without the walk row. Anything
+   else (a hook, a click, a drag, the menu) stops the walk. Settings › Timings can turn it off.

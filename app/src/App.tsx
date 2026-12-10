@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
-import { LogicalSize } from "@tauri-apps/api/dpi";
+import { LogicalSize, PhysicalPosition } from "@tauri-apps/api/dpi";
 import { listen } from "@tauri-apps/api/event";
-import { getCurrentWindow } from "@tauri-apps/api/window";
+import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
 import "./App.css";
 import {
   ANIMS,
@@ -69,6 +69,7 @@ import {
   type EffectId,
 } from "./life";
 import { EGG_FPS, EGG_FRAMES, eggMs, loadEggSheet, pickEggRow } from "./eggs";
+import { WANDER_MIN_MS, WANDER_SPREAD_MS, WANDER_UNTOUCHED_MS, planWalk, walkAt, type Walk } from "./wander";
 
 const MORNING_KEY = "agentpaw.morning";
 const hatchSeenKey = (project: string) => `agentpaw.hatchSeen.${project}`;
@@ -221,6 +222,7 @@ function App() {
   const petTimes = useRef<number[]>([]); // recent pets, for love
   const lastNotice = useRef(0);
   const playRef = useRef<(id: MomentId) => void>(() => {});
+  const [walking, setWalking] = useState<{ walk: Walk; y: number; scale: number } | null>(null);
   // The state this window shows: Claude's state, or awake for a while after a touch.
   const live = wokenState(state, wokenAt, Date.now(), idleSleepMs);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -506,6 +508,54 @@ function App() {
     return () => window.clearInterval(id);
   }, [live]);
 
+  // Wandering: now and then an idle pet left alone walks a little way along the screen.
+  useEffect(() => {
+    if (live !== "idle" || moment || menuOpen || walking || !INTERACTION.wanderEnabled) return;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      if (Date.now() - lastTouch.current < WANDER_UNTOUCHED_MS) return;
+      try {
+        const win = getCurrentWindow();
+        const [pos, size, monitor, scale] = await Promise.all([
+          win.outerPosition(),
+          win.outerSize(),
+          currentMonitor(),
+          win.scaleFactor(),
+        ]);
+        if (cancelled || !monitor) return;
+        const area = { left: monitor.position.x, right: monitor.position.x + monitor.size.width };
+        const walk = planWalk(pos.x, size.width, area, scale, Math.random(), Math.random());
+        if (walk) setWalking({ walk, y: pos.y, scale });
+      } catch {
+        // Outside the app shell, or the window is gone: no walk.
+      }
+    }, WANDER_MIN_MS + Math.random() * WANDER_SPREAD_MS);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [live, moment, menuOpen, walking]);
+
+  // A walk moves the window a little each frame, and stops for anything else.
+  useEffect(() => {
+    if (!walking) return;
+    if (live !== "idle" || moment || menuOpen) {
+      setWalking(null);
+      return;
+    }
+    const win = getCurrentWindow();
+    const start = performance.now();
+    let frame = 0;
+    const step = (t: number) => {
+      const at = walkAt(walking.walk, t - start, walking.scale);
+      win.setPosition(new PhysicalPosition(at.x, walking.y)).catch(() => {});
+      if (at.done) setWalking(null);
+      else frame = requestAnimationFrame(step);
+    };
+    frame = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(frame);
+  }, [walking, live, moment, menuOpen]);
+
   // Noticing you: the mouse comes over a pet left alone for a while.
   const onHover = () => {
     const now = Date.now();
@@ -598,9 +648,17 @@ function App() {
           })
         : null;
   const loopFrames = loop ? actionAnim(loop, sheet, LOOP_FPS[loop]) : null;
-  const anim = momentFrames ?? loopFrames ?? poseOnSheet(anims[shownState], ANIMS[shownState], sheet);
+  // Walking plays the walk row (mirrored to go left), or waddles the idle pose without one.
+  const walkFrames = walking && !moment ? actionAnim("walk", sheet, 8) : null;
+  const anim = momentFrames ?? walkFrames ?? loopFrames ?? poseOnSheet(anims[shownState], ANIMS[shownState], sheet);
   const fxShown: EffectId | null = fx?.id ?? (shownState === "sleep" && !moment ? "zzz" : null);
-  const motion = moment && !momentFrames ? MOMENTS[moment.id].fallback : momentFrames ? null : LIFE[shownState];
+  const motion = moment && !momentFrames
+    ? MOMENTS[moment.id].fallback
+    : momentFrames || walkFrames
+      ? null
+      : walking
+        ? "bob"
+        : LIFE[shownState];
   const motionClass = motion === null ? "pet-life" : motion.startsWith("moment-") ? `pet-life ${motion}` : `pet-life life-${motion}`;
 
   const menuItems = buildMenu({
@@ -661,7 +719,10 @@ function App() {
         className={hops > 0 ? "pet-cat pet-hop" : "pet-cat"}
         style={hops > 0 ? { animationIterationCount: hops } : undefined}
       >
-        <div className="pet-lean" style={{ transform: lean ? `rotate(${lean}deg)` : undefined }}>
+        <div
+          className="pet-lean"
+          style={{ transform: lean ? `rotate(${lean}deg)` : walking?.walk.dir === -1 && !moment ? "scaleX(-1)" : undefined }}
+        >
         <div key={moment?.key ?? "live"} className={motionClass}>
         {fxShown && <Effects key={fx?.key ?? "zzz"} id={fxShown} />}
         {egg ? (

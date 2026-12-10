@@ -12,7 +12,8 @@ export const NUDGE = {
 export const INTERACTION = {
   clickHopWhenIdle: true, // an idle pet reacts to clicks (petted, tickled); other states always do
   rapidClickCount: 4, // this many clicks inside the window count as rapid
-  rapidClickWindowMs: 3_000, // rapid clicks get no extra reaction
+  rapidClickWindowMs: 3_000, // rapid clicks tickle instead of petting
+  wanderEnabled: true, // an idle pet now and then walks a little way along the screen
 };
 
 // Attention cues that need action (wait, error) repeat until clicked.
@@ -37,6 +38,7 @@ export interface UiTimings {
   rapidClickCount: number;
   rapidClickWindowSecs: number;
   clickHopWhenIdle: boolean;
+  wanderEnabled: boolean;
   slowRepeatEnabled: boolean;
   slowRepeatAfterSecs: number;
   slowRepeatSecs: number;
@@ -51,6 +53,7 @@ export function applyUiTimings(u: UiTimings): void {
   INTERACTION.rapidClickCount = u.rapidClickCount;
   INTERACTION.rapidClickWindowMs = u.rapidClickWindowSecs * 1000;
   INTERACTION.clickHopWhenIdle = u.clickHopWhenIdle;
+  INTERACTION.wanderEnabled = u.wanderEnabled ?? true;
   ATTENTION_REPEAT.slowingEnabled = u.slowRepeatEnabled;
   ATTENTION_REPEAT.slowAfterMs = u.slowRepeatAfterSecs * 1000;
   ATTENTION_REPEAT.slowIntervalMs = u.slowRepeatSecs * 1000;
