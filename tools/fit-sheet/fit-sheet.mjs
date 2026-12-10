@@ -3,15 +3,17 @@
 // app/src/fitCore.ts (the Character window uses the same code); this file reads and writes PNG.
 //
 //   node tools/fit-sheet/fit-sheet.mjs <page.png> <out.png> [<page-b.png>]
+//   node tools/fit-sheet/fit-sheet.mjs --halves <out.png> <a-left.png> <a-right.png> [<b-left.png> <b-right.png>]
 //
 // With a second page, the two are stacked into one character sheet (Page A rows 0-8, Page B
-// rows 9-17). Input: 8-bit RGB or RGBA PNG, not interlaced.
+// rows 9-17). With --halves, each page comes as two 9 x 8 pictures (poses 1-8, poses 9-16) that
+// are fitted one by one and joined. Input: 8-bit RGB or RGBA PNG, not interlaced.
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
-import { fitPage, stackPages } from "../../app/src/fitCore.ts";
+import { fitPage, joinHalves, stackPages } from "../../app/src/fitCore.ts";
 
 // ---------- PNG ----------
 
@@ -119,13 +121,37 @@ function fitFile(path) {
   return result.sheet;
 }
 
+const USAGE = [
+  "usage: node tools/fit-sheet/fit-sheet.mjs <page.png> <out.png> [<page-b.png>]",
+  "       node tools/fit-sheet/fit-sheet.mjs --halves <out.png> <a-left.png> <a-right.png> [<b-left.png> <b-right.png>]",
+].join("\n");
+
+/** Reads the arguments: the output file and each page as one whole picture or two halves. Null if wrong. */
+export function parseArgs(args) {
+  if (args[0] === "--halves") {
+    const [output, ...files] = args.slice(1);
+    if (!output || (files.length !== 2 && files.length !== 4)) return null;
+    const pages = [files.slice(0, 2)];
+    if (files.length === 4) pages.push(files.slice(2, 4));
+    return { output, pages };
+  }
+  const [input, output, pageB, ...extra] = args;
+  if (!input || !output || extra.length) return null;
+  return { output, pages: pageB ? [[input], [pageB]] : [[input]] };
+}
+
+function fitPageFiles(files) {
+  return files.length === 2 ? joinHalves(fitFile(files[0]), fitFile(files[1])) : fitFile(files[0]);
+}
+
 function main() {
-  const [input, output, pageB] = process.argv.slice(2);
-  if (!input || !output) {
-    console.error("usage: node tools/fit-sheet/fit-sheet.mjs <page.png> <out.png> [<page-b.png>]");
+  const parsed = parseArgs(process.argv.slice(2));
+  if (!parsed) {
+    console.error(USAGE);
     process.exit(2);
   }
-  const sheet = stackPages(fitFile(input), pageB ? fitFile(pageB) : null);
+  const { output, pages } = parsed;
+  const sheet = stackPages(fitPageFiles(pages[0]), pages[1] ? fitPageFiles(pages[1]) : null);
   fs.writeFileSync(output, encodePng(sheet.width, sheet.height, Buffer.from(sheet.rgba)));
   console.log(`wrote ${output}: ${sheet.width}x${sheet.height}`);
 }

@@ -12,3 +12,17 @@ test("PNG round trip keeps every pixel", () => {
   assert.equal(back.height, 30);
   assert.deepEqual(back.rgba, rgba);
 });
+
+test("arguments take whole pages or two halves per page", async () => {
+  const { parseArgs } = await import("./fit-sheet.mjs");
+  assert.deepEqual(parseArgs(["a.png", "out.png"]), { output: "out.png", pages: [["a.png"]] });
+  assert.deepEqual(parseArgs(["a.png", "out.png", "b.png"]), { output: "out.png", pages: [["a.png"], ["b.png"]] });
+  assert.deepEqual(parseArgs(["--halves", "out.png", "al.png", "ar.png"]), { output: "out.png", pages: [["al.png", "ar.png"]] });
+  assert.deepEqual(parseArgs(["--halves", "out.png", "al.png", "ar.png", "bl.png", "br.png"]), {
+    output: "out.png",
+    pages: [["al.png", "ar.png"], ["bl.png", "br.png"]],
+  });
+  assert.equal(parseArgs(["--halves", "out.png", "al.png"]), null, "a page needs both halves");
+  assert.equal(parseArgs(["--halves", "out.png", "al.png", "ar.png", "bl.png"]), null);
+  assert.equal(parseArgs(["a.png"]), null);
+});
