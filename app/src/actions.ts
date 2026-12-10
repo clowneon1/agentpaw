@@ -42,7 +42,7 @@ export const ACTIONS: Action[] = [
   A(5, 0, "success", "Task finished", "success loop: so happy, eyes closed in a smile, small jumps with both arms up, celebrating."),
   A(5, 1, "tickled", "Tickled", "being tickled: giggling, squirming, eyes squeezed shut with laughter, paws curled up."),
   A(6, 0, "error", "Error", "error loop: sad pout, teary eyes, a little sniffle, then a frustrated frown, then sad again."),
-  A(6, 1, "picked-up", "Picked up", "picked up: clearly lifted in the air by the scruff, body hanging, paws dangling, legs kicking, surprised round eyes, swinging slightly left and right. The feet never touch the ground."),
+  A(6, 1, "picked-up", "Picked up", "picked up by the collar: an unseen hand lifts the character into the air by the back of its collar, the collar pulled up behind the neck, body hanging straight down below it, paws dangling, legs kicking a little, surprised round eyes, swinging slightly left and right. The feet never touch the ground."),
   A(7, 0, "walk", "Walks", "walking right: side view facing right, walking, legs alternating."),
   A(7, 1, "landing", "Landing", "landing: dropping down, a soft plop, a squish, a little bounce, a quick shake, then sitting up proudly."),
   A(8, 0, "hatched", "Just hatched", "just hatched: sitting among broken cream eggshell pieces with half an eggshell on the head like a tiny hat. Pose 1 eyes closed, pose 2 eyes blinking open, poses 3-4 looking around in wonder, pose 5 notices the viewer, poses 6-8 a shy happy smile and a tiny wave. The eggshell is plain cream-white with soft pastel speckles."),

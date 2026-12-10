@@ -99,9 +99,10 @@ ROW 6
 ROW 7
   Left (1-8), error loop: sad pout, teary eyes, ears drooping, a little sniffle, then a
   frustrated frown, then sad again.
-  Right (9-16), picked up: clearly lifted in the air by the scruff of her hoodie, body
-  hanging, paws dangling below her, legs kicking, surprised round eyes, swinging slightly
-  left and right. Her feet never touch the ground.
+  Right (9-16), picked up by the collar: an unseen hand lifts her into the air by the back
+  of her collar, the collar pulled up behind her neck, body hanging straight down below it,
+  paws dangling, legs kicking a little, surprised round eyes, swinging slightly left and
+  right. Her feet never touch the ground.
 ROW 8
   Left (1-8), walking right: side view facing right, walking, legs alternating, holding the
   laptop under one arm.

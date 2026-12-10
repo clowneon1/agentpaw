@@ -126,7 +126,7 @@ export const MAX_LEAN = 16;
 
 /**
  * How far a held pet leans while its window moves `dx` pixels to the right since the last
- * move: it hangs from the scruff, so the body swings back against the movement. Positive is
+ * move: it hangs from its collar, so the body swings back against the movement. Positive is
  * clockwise (feet to the left).
  */
 export function leanFor(dx: number): number {
