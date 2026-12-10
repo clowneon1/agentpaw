@@ -174,6 +174,21 @@ pub fn effective(state: PetState, since: Instant, now: Instant, timings: &Timing
     }
 }
 
+/// How long a dev test state shows before the pet goes back to its real sessions.
+pub const DEV_HOLD: Duration = Duration::from_secs(30);
+
+/// A session's state now. A dev test state ends after `DEV_HOLD`, so a test press never hides
+/// a real session for long.
+fn session_state(id: &str, e: &SessionEntry, now: Instant, timings: &Timings) -> PetState {
+    let state = effective(e.state, e.since, now, timings);
+    let is_dev = id == DEV_SESSION || id.starts_with(&format!("{DEV_SESSION}:"));
+    if is_dev && now.saturating_duration_since(e.since) > DEV_HOLD && state != PetState::Sleep {
+        PetState::Idle
+    } else {
+        state
+    }
+}
+
 #[derive(Clone)]
 struct SessionEntry {
     state: PetState,
@@ -298,7 +313,7 @@ impl Pet {
         let timings = self.timings();
         let per_session: BTreeMap<String, PetState> = sessions
             .iter()
-            .map(|(id, e)| (id.clone(), effective(e.state, e.since, now, &timings)))
+            .map(|(id, e)| (id.clone(), session_state(id, e, now, &timings)))
             .collect();
         let overall = per_session.values().copied().max().unwrap_or(PetState::Sleep);
         (overall, per_session)
@@ -310,8 +325,8 @@ impl Pet {
         let sessions = self.sessions.lock().unwrap();
         let timings = self.timings();
         let mut top: BTreeMap<String, (PetState, Instant, &SessionEntry)> = BTreeMap::new();
-        for e in sessions.values() {
-            let key = (effective(e.state, e.since, now, &timings), e.since);
+        for (id, e) in sessions.iter() {
+            let key = (session_state(id, e, now, &timings), e.since);
             let project = e.project.clone().unwrap_or_default();
             let beats = top.get(&project).is_none_or(|(s, t, _)| key > (*s, *t));
             if beats {
@@ -778,6 +793,21 @@ mod tests {
         assert_eq!(views.len(), 1, "two sessions in one project make one pet");
         assert_eq!(views[0].state, PetState::Work);
         assert_eq!(views[0].text.as_deref(), Some("running commands"));
+    }
+
+    #[test]
+    fn a_test_state_gives_way_to_the_real_session_after_a_short_hold() {
+        let pet = Pet::default();
+        let start = Instant::now();
+        let test = dev_session(Some("app"));
+        pet.apply_detail("real", "task.end", Some("ok"), Some("app"), None, start);
+        pet.apply_detail(&test, "prompt.submit", None, Some("app"), None, start);
+        assert_eq!(pet.views(start)[0].state, PetState::Think, "the test state shows at first");
+        let later = start + DEV_HOLD + Duration::from_secs(1);
+        assert_eq!(pet.views(later)[0].state, PetState::Idle);
+        assert_eq!(pet.snapshot(later).1[&test], PetState::Idle);
+        pet.apply_detail("real", "tool.start", None, Some("app"), Some("Bash"), later);
+        assert_eq!(pet.views(later)[0].state, PetState::Work, "a real session still drives the pet");
     }
 
     #[test]
