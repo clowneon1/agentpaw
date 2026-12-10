@@ -78,11 +78,12 @@ fn known_grid(columns: u32, rows: u32) -> bool {
 }
 
 /// Characters that ship with the app (app/public/pets). Chosen without an import.
-pub const BUILTIN: [&str; 4] = ["pixel-slime", "byte-ghost", "bolt-bot", "pip-penguin"];
+pub const BUILTIN: [&str; 5] = ["fluffy-dog", "pixel-slime", "byte-ghost", "bolt-bot", "pip-penguin"];
 
-/// Avatars that ship with the app, with their display names: the bundled cat, then BUILTIN.
-const SHIPPED: [(&str, &str); 5] = [
-    (BUNDLED, "Fluffy Dog"),
+/// Avatars that ship with the app, with their display names: the bundled puppy, then BUILTIN.
+const SHIPPED: [(&str, &str); 6] = [
+    (BUNDLED, "Puppy"),
+    ("fluffy-dog", "Fluffy Dog"),
     ("pixel-slime", "Pixel Slime"),
     ("byte-ghost", "Byte Ghost"),
     ("bolt-bot", "Bolt Bot"),
@@ -590,8 +591,10 @@ mod tests {
         let src = write_source(&root, "dog.png", &png_bytes(1536, 1872));
         import(&root, &src, "Snow Wolf").unwrap();
         for (typed, want) in [
-            ("dog", BUNDLED),
-            ("Fluffy Dog", BUNDLED),
+            ("puppy", BUNDLED),
+            ("Puppy", BUNDLED),
+            ("fluffy", "fluffy-dog"),
+            ("Fluffy Dog", "fluffy-dog"),
             ("bundled", BUNDLED),
             ("penguin", "pip-penguin"),
             ("PIP", "pip-penguin"),
@@ -715,11 +718,11 @@ mod tests {
     }
 
     #[test]
-    fn the_default_dog_ships_an_exact_sheet() {
-        let sheet = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/pets/fluffy-dog/fluffy-dog.png");
+    fn the_default_puppy_ships_a_wide_sheet() {
+        let sheet = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/pets/puppy/puppy.png");
         let bytes = std::fs::read(&sheet).expect("the default sheet ships with the app");
         let size = crate::imagesize::size_of(&bytes).expect("a PNG");
-        assert_eq!((size.width, size.height), (1536, 1872));
+        assert_eq!((size.width, size.height), (3072, 1872));
     }
 
 }

@@ -18,7 +18,7 @@ Read this first when starting a new session in this folder.
 - **D1:** the pet window is 256×256. It grows to the right only while the right-click menu is open.
 - **v1 scope:** Claude Code only, in the CLI, VS Code and Antigravity. The hook test passed for all three. Everything else is out of v1.
 - **Approvals:** the native Claude Code prompt stays. The pet shows a summary bubble and an action-required alert. No yes/no from the pet for now.
-- **Art:** the default pet is Fluffy Dog (`app/public/pets/fluffy-dog/`), generated for this project and fitted to the grid with `tools/fit-sheet` from `dev-assets/fluffy-dog/source.png`. The Code Frenzy Cat from agentpets.dev is no longer shipped; it stays in `dev-assets/code-frenzy-cat/` only as the layout reference.
+- **Art:** the default pet is Puppy (`app/public/pets/puppy/`, Page A, 16 x 9), fitted with `tools/fit-sheet` from `dev-assets/new 9x16 puppy.png`; Page B is still to come. Fluffy Dog (`app/public/pets/fluffy-dog/`, 8 x 9) stays as a built-in. The Code Frenzy Cat from agentpets.dev is no longer shipped; it stays in `dev-assets/code-frenzy-cat/` only as the layout reference.
 - **Platform:** Windows first.
 
 ## Current state

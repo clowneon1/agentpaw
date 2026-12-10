@@ -75,11 +75,14 @@ test("the most pet windows is 1 to 16, default 8", () => {
 
 test("built-in characters load from their own folder at the cat's frame size", async () => {
   const { BUILTIN_AVATARS, builtinSheet, BUNDLED_SHEET } = await import("../src/sheet.ts");
-  assert.equal(BUILTIN_AVATARS.length, 4);
+  assert.equal(BUILTIN_AVATARS.length, 5);
+  assert.equal(BUNDLED_SHEET.src, "/pets/puppy/puppy.png");
+  assert.equal(BUNDLED_SHEET.cols, 16);
   for (const a of BUILTIN_AVATARS) {
     const s = builtinSheet(a.id);
     assert.equal(s.src, `/pets/${a.id}/${a.id}.png`);
     assert.equal(s.frameW, BUNDLED_SHEET.frameW);
+    assert.deepEqual([s.cols, s.rows], [8, 9]);
   }
   assert.equal(builtinSheet("not-a-character"), null);
 });
@@ -95,6 +98,6 @@ test("a pose outside the sheet in use falls back to the built-in pose", async ()
   assert.deepEqual(poseOnSheet(right, ANIMS.wait, classic), ANIMS.wait);
   assert.deepEqual(poseOnSheet(right, ANIMS.wait, wide), right);
   for (const anim of Object.values(ANIMS)) assert.equal(fitsSheet(anim, classic), true, "defaults fit every sheet");
-  assert.deepEqual([BUNDLED_SHEET.cols, BUNDLED_SHEET.rows], [8, 9]);
+  assert.deepEqual([BUNDLED_SHEET.cols, BUNDLED_SHEET.rows], [16, 9]);
   assert.deepEqual([sheetFor("x", 192, 208, 16, 9).cols, sheetFor("x", 192, 208).cols], [16, 8]);
 });

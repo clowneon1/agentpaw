@@ -27,18 +27,19 @@ export function poseOnSheet(anim: Anim, fallback: Anim, sheet: { cols: number; r
   return fitsSheet(anim, sheet) ? anim : fallback;
 }
 
-// The default pet, Fluffy Dog. Its frame size is 192 x 208 (1536 x 1872 sheet).
+// The default pet, Puppy: 192 x 208 frames, Page A only (16 x 9, 3072 x 1872 sheet).
 export const BUNDLED_SHEET: Sheet = {
-  src: "/pets/fluffy-dog/fluffy-dog.png",
+  src: "/pets/puppy/puppy.png",
   frameW: 192,
   frameH: 208,
   scale: 0.75,
-  cols: GRID_COLS,
+  cols: 16,
   rows: GRID_ROWS,
 };
 
-/** Characters that ship with the app, drawn by tools/make-sheets. Same frame size as the default dog. */
+/** Characters that ship with the app, drawn by tools/make-sheets. Same frame size as the default puppy, on the classic 8 x 9 grid. */
 export const BUILTIN_AVATARS: { id: string; displayName: string }[] = [
+  { id: "fluffy-dog", displayName: "Fluffy Dog" },
   { id: "pixel-slime", displayName: "Pixel Slime" },
   { id: "byte-ghost", displayName: "Byte Ghost" },
   { id: "bolt-bot", displayName: "Bolt Bot" },
@@ -48,7 +49,7 @@ export const BUILTIN_AVATARS: { id: string; displayName: string }[] = [
 /** The sheet for a built-in character, or null if `id` is not one. */
 export function builtinSheet(id: string): Sheet | null {
   if (!BUILTIN_AVATARS.some((a) => a.id === id)) return null;
-  return { ...BUNDLED_SHEET, src: `/pets/${id}/${id}.png` };
+  return { ...BUNDLED_SHEET, src: `/pets/${id}/${id}.png`, cols: GRID_COLS, rows: GRID_ROWS };
 }
 
 /** Sheet for an imported avatar, from its frame size and grid. */
