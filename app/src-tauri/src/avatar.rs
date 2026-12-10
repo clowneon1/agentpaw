@@ -718,11 +718,11 @@ mod tests {
     }
 
     #[test]
-    fn the_default_puppy_ships_a_wide_sheet() {
+    fn the_default_puppy_ships_both_pages() {
         let sheet = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/pets/puppy/puppy.png");
         let bytes = std::fs::read(&sheet).expect("the default sheet ships with the app");
         let size = crate::imagesize::size_of(&bytes).expect("a PNG");
-        assert_eq!((size.width, size.height), (3072, 1872));
+        assert_eq!((size.width, size.height), (3072, 3744));
     }
 
 }

@@ -27,14 +27,14 @@ export function poseOnSheet(anim: Anim, fallback: Anim, sheet: { cols: number; r
   return fitsSheet(anim, sheet) ? anim : fallback;
 }
 
-// The default pet, Puppy: 192 x 208 frames, Page A only (16 x 9, 3072 x 1872 sheet).
+// The default pet, Puppy: 192 x 208 frames, Pages A and B (16 x 18, 3072 x 3744 sheet).
 export const BUNDLED_SHEET: Sheet = {
   src: "/pets/puppy/puppy.png",
   frameW: 192,
   frameH: 208,
   scale: 0.75,
   cols: 16,
-  rows: GRID_ROWS,
+  rows: 18,
 };
 
 /** Characters that ship with the app, drawn by tools/make-sheets. Same frame size as the default puppy, on the classic 8 x 9 grid. */
