@@ -209,7 +209,7 @@ body,
   50% { transform: translateY(2.5px) scale(0.975); }
 }
 
-/* Held by the collar: the pet hangs from near the top and leans against the way it is carried. */
+/* Held by the scruff: the pet hangs from near the top and leans against the way it is carried. */
 .pet-lean {
   transform-origin: 50% 12%;
   transition: transform 0.18s ease-out;

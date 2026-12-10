@@ -7,8 +7,8 @@ Page A is needed for a working pet.
 
 **The newest prompts come from the app:** Settings › Pet › New character… › Copy prompt. They
 are built from app/src/actions.ts, which describes all 8 frames of every action (body and face),
-never draws human hands (the mouse cursor is the hand), and asks for visible change in every
-frame. The prompts below are an older, shorter version kept for reference.
+never draws hands or a collar (the mouse cursor is the hand; pets are free), keeps the outfit
+the same in every pose, and asks for visible change in every frame. The prompts below are an older, shorter version kept for reference.
 
 Attach a reference image of the character to every prompt. Replace the text in [brackets].
 Then fit the result:
@@ -94,8 +94,8 @@ ROW 4
 ROW 5
   Left (1-8), needs attention loop: looking straight at the viewer, one paw raised and
   waving, eager open-mouth smile, ears perked up.
-  Right (9-16), being petted: eyes closed in bliss, cheeks blushing, leaning into an
-  unseen hand, happy little wiggle.
+  Right (9-16), being petted: eyes closed in bliss, cheeks blushing, head fur pressed
+  down as if stroked, happy little wiggle.
 ROW 6
   Left (1-8), success loop: so happy, eyes closed in a smile, small jumps with both arms
   up, celebrating.
@@ -104,8 +104,8 @@ ROW 6
 ROW 7
   Left (1-8), error loop: sad pout, teary eyes, ears drooping, a little sniffle, then a
   frustrated frown, then sad again.
-  Right (9-16), picked up by the collar: an unseen hand lifts her into the air by the back
-  of her collar, the collar pulled up behind her neck, body hanging straight down below it,
+  Right (9-16), picked up by the scruff: lifted gently into the air by the loose fur at the
+  back of her neck; nothing visible holds her, body hanging straight down below it,
   paws dangling, legs kicking a little, surprised round eyes, swinging slightly left and
   right. Her feet never touch the ground.
 ROW 8
@@ -140,7 +140,7 @@ symbols anywhere.
 | 14 | worried | sleepy owl (late night) |
 | 15 | proud | talks |
 | 16 | big celebration | waves at a friend |
-| 17 | comforts you | love, heart hands |
+| 17 | comforts you | love, a heart made with the paws |
 
 ## Page B prompt
 

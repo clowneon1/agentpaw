@@ -92,9 +92,12 @@ test("every action describes its 8 frames, and no prompt draws a human hand", ()
   for (const a of ACTIONS) {
     assert.equal(a.frames.length, 8, a.id);
     assert.ok(a.prompt.includes("8) "), a.id);
-    assert.equal(/\bhands?\b/i.test(a.prompt.replace(/INVISIBLE hand|never draw the hand/gi, "")), false, a.id);
+    assert.equal(/\bhands?\b/i.test(a.prompt), false, `${a.id} never mentions a hand`);
+    assert.equal(/collar|leash|harness/i.test(a.prompt), false, `${a.id} is a free pet`);
   }
   const prompt = pagePrompt(0, "a pup");
-  assert.ok(prompt.includes("NEVER draw human hands"));
+  assert.ok(prompt.includes("No people and no human hands"));
+  assert.ok(prompt.includes("never a collar, leash, harness"));
+  assert.ok(prompt.includes("exactly the same outfit in every single pose"));
   assert.ok(prompt.includes("the body pose AND the facial expression change"));
 });

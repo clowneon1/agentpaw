@@ -3,8 +3,9 @@
 // (columns 0-7) and the right half (columns 8-15). The prompts ask for them in this order.
 //
 // Each action describes all 8 frames, body and face, so generators draw real in-between
-// frames instead of one pose copied 8 times. No human hands are ever drawn: the user's
-// touch is the mouse cursor, so a pet, a tickle or a lift shows only its effect.
+// frames instead of one pose copied 8 times. Nothing visible ever touches the pet: the
+// user's touch is the mouse cursor, so a pet, a tickle or a lift shows only its effect.
+// Pets are free: no collar, leash or harness, ever.
 
 export interface Action {
   id: string;
@@ -119,7 +120,7 @@ export const ACTIONS: Action[] = [
     "sitting, one paw raised again, tail wagging",
     "back to frame 1, so the loop is seamless",
   ]),
-  A(4, 1, "petted", "Petted", "being petted on the head by an INVISIBLE hand: never draw the hand, only its effect on the fur, ears and face.", [
+  A(4, 1, "petted", "Petted", "being petted on the head. Nothing visible touches it: show only the effect on the fur, ears and face, as if stroked from above.", [
     "looking up expectantly, ears perked, sparkly eyes",
     "the head fur is pressed down from above, ears flattening back, eyes closing",
     "head pushed gently down, eyes closed in bliss, cheeks blushing",
@@ -139,7 +140,7 @@ export const ACTIONS: Action[] = [
     "landing, a proud smile, eyes sparkling",
     "back to frame 1, so the loop is seamless",
   ]),
-  A(5, 1, "tickled", "Tickled", "being tickled by an INVISIBLE hand: never draw the hand, only the giggling and squirming.", [
+  A(5, 1, "tickled", "Tickled", "being tickled. Nothing visible touches it: show only the giggling and squirming.", [
     "surprised, eyes wide, a little jump",
     "a giggle starting, cheeks puffed, eyes squeezed",
     "squirming left, laughing open-mouthed, paws curled",
@@ -159,9 +160,9 @@ export const ACTIONS: Action[] = [
     "looking up again, teary hopeful eyes",
     "back to frame 1, so the loop is seamless",
   ]),
-  A(6, 1, "picked-up", "Picked up", "picked up by the collar: the collar is pulled straight up by an INVISIBLE hand (never draw the hand), lifting the whole body into the air. The feet never touch the ground.", [
-    "the collar tugs up, the body starts lifting, surprised round eyes",
-    "hanging in the air below the collar, paws dangling, mouth in an 'o'",
+  A(6, 1, "picked-up", "Picked up", "picked up by the scruff: lifted gently into the air from above by the loose fur at the back of the neck (or the back of the hood). Nothing visible holds it. The feet never touch the ground.", [
+    "the scruff tugs up, the body starts lifting, surprised round eyes",
+    "hanging in the air from the scruff, paws dangling, mouth in an 'o'",
     "legs kicking a little, ears flying up",
     "swinging slightly left, tail curled up, wide eyes",
     "swinging slightly right, a nervous little smile",
