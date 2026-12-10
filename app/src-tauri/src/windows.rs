@@ -123,9 +123,9 @@ pub fn fold(views: &[PetView], store: &Store) -> Vec<PetView> {
         .hatched
         .iter()
         .map(|project| {
-            let (state, text) = match views.iter().find(|v| &v.project == project) {
-                Some(view) => (view.state, view.text.clone()),
-                None => (PetState::Sleep, None),
+            let (state, text, tool) = match views.iter().find(|v| &v.project == project) {
+                Some(view) => (view.state, view.text.clone(), view.tool.clone()),
+                None => (PetState::Sleep, None, None),
             };
             PetView {
                 project: project.clone(),
@@ -133,6 +133,8 @@ pub fn fold(views: &[PetView], store: &Store) -> Vec<PetView> {
                 text,
                 name: Some(name_of(store, project)),
                 avatar: store.avatars.get(project).cloned(),
+                tool,
+                born: store.born.get(project).copied(),
             }
         })
         .collect()
@@ -334,6 +336,8 @@ pub fn hatch(app: &AppHandle, project: &str, name: Option<&str>, avatar: Option<
     {
         let mut store = pets.store.lock().unwrap();
         hatch_in(&mut store, project, name);
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        store.born.insert(project.to_string(), now);
         if let Some(avatar) = avatar {
             store.avatars.insert(project.to_string(), avatar.to_string());
         }
@@ -475,7 +479,7 @@ mod tests {
     }
 
     fn view(state: PetState) -> PetView {
-        PetView { project: "p".into(), state, text: None, name: None, avatar: None }
+        PetView { project: "p".into(), state, text: None, name: None, avatar: None, tool: None, born: None }
     }
 
     #[test]
@@ -495,7 +499,7 @@ mod tests {
     }
 
     fn pv(project: &str, state: PetState) -> PetView {
-        PetView { project: project.into(), state, text: Some(format!("line {project}")), name: None, avatar: None }
+        PetView { project: project.into(), state, text: Some(format!("line {project}")), name: None, avatar: None, tool: None, born: None }
     }
 
     fn store_with(hatched: &[&str]) -> Store {
@@ -523,6 +527,18 @@ mod tests {
     }
 
     #[test]
+    fn a_pet_hears_its_tool_and_when_it_was_hatched() {
+        let mut store = Store::default();
+        hatch_in(&mut store, "api", None);
+        store.born.insert("api".into(), 1_700_000_000_000);
+        let working = PetView { tool: Some("Grep".into()), ..pv("api", PetState::Work) };
+        let shown = fold(&[working], &store);
+        assert_eq!((shown[0].tool.as_deref(), shown[0].born), (Some("Grep"), Some(1_700_000_000_000)));
+        let asleep = fold(&[], &store);
+        assert_eq!((asleep[0].tool.as_deref(), asleep[0].born), (None, Some(1_700_000_000_000)));
+    }
+
+    #[test]
     fn a_hatched_pet_carries_its_own_avatar() {
         let mut store = Store::default();
         hatch_in(&mut store, "api", Some("Pip"));
@@ -537,7 +553,7 @@ mod tests {
         let mut store = Store::default();
         hatch_in(&mut store, "quiet", Some("Nap"));
         let shown = fold(&[], &store);
-        assert_eq!(shown, vec![PetView { project: "quiet".into(), state: PetState::Sleep, text: None, name: Some("Nap".into()), avatar: None }]);
+        assert_eq!(shown, vec![PetView { project: "quiet".into(), state: PetState::Sleep, text: None, name: Some("Nap".into()), avatar: None, tool: None, born: None }]);
     }
 
     #[test]

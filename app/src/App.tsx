@@ -38,6 +38,7 @@ import {
 import { ATTENTION_REPEAT, CALM_ERRORS, INTERACTION, NUDGE, applyUiTimings, type UiTimings } from "./config";
 import { buildMenu, devStateFor, type MenuItem } from "./menu";
 import {
+  actionAnim,
   clickMoment,
   leanFor,
   momentAnim,
@@ -48,6 +49,44 @@ import {
   MOMENTS,
   type MomentId,
 } from "./moments";
+import {
+  EFFECT_MS,
+  FIDGETS,
+  FIDGET_MIN_MS,
+  FIDGET_SPREAD_MS,
+  LOOP_FPS,
+  MOMENT_EFFECT,
+  NOTICE_COOLDOWN_MS,
+  NOTICE_UNTOUCHED_MS,
+  dayOf,
+  isFreshHatch,
+  isLove,
+  isMorningWake,
+  loopFor,
+  pickFidget,
+  stateEffect,
+  successMoment,
+  type EffectId,
+} from "./life";
+import { EGG_FPS, EGG_FRAMES, eggMs, loadEggSheet, pickEggRow } from "./eggs";
+
+const MORNING_KEY = "agentpaw.morning";
+const hatchSeenKey = (project: string) => `agentpaw.hatchSeen.${project}`;
+
+/** Code-drawn effects over the pet: hearts, Zzz, sparkles, sweat, confetti. */
+function Effects({ id }: { id: EffectId }) {
+  const count = id === "confetti" ? 10 : id === "sweat" ? 1 : id === "zzz" ? 3 : 5;
+  const glyph = id === "hearts" ? "\u2665" : id === "zzz" ? "z" : id === "sparkles" ? "\u2726" : id === "sweat" ? "" : "";
+  return (
+    <div className={`pet-fx fx-${id}`} aria-hidden="true">
+      {Array.from({ length: count }, (_, i) => (
+        <span key={i} style={{ ["--i" as string]: i }}>
+          {glyph}
+        </span>
+      ))}
+    </div>
+  );
+}
 
 const DEV_SHOWN_KEY = "agentpaw.devActionsShown";
 
@@ -72,6 +111,7 @@ function SpritePet({
   playKey,
   onClick,
   onDragStart,
+  onHover,
   sheet,
 }: {
   label: string;
@@ -79,6 +119,7 @@ function SpritePet({
   playKey: string; // a new key starts the frames again from the first
   onClick: () => void;
   onDragStart: () => void;
+  onHover?: () => void;
   sheet: Sheet;
 }) {
   const [frame, setFrame] = useState(0);
@@ -102,6 +143,7 @@ function SpritePet({
     <div
       role="button"
       aria-label={`Pet: ${label}`}
+      onPointerEnter={() => onHover?.()}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         press.current = { x: e.clientX, y: e.clientY, dragging: false };
@@ -171,6 +213,14 @@ function App() {
   const [wokenAt, setWokenAt] = useState<number | null>(null); // woken by a touch while asleep
   const [moment, setMoment] = useState<{ id: MomentId; key: number } | null>(null);
   const [lean, setLean] = useState(0); // degrees, while held
+  const [tool, setTool] = useState<string | null>(null); // the tool in use while working
+  const [born, setBorn] = useState<number | null>(null); // when this pet was hatched
+  const [egg, setEgg] = useState<{ sheet: Sheet | null; row: number; key: number } | null>(null);
+  const [fx, setFx] = useState<{ id: EffectId; key: number } | null>(null);
+  const busySince = useRef<number | null>(null); // Claude thinking or working in one go since
+  const petTimes = useRef<number[]>([]); // recent pets, for love
+  const lastNotice = useRef(0);
+  const playRef = useRef<(id: MomentId) => void>(() => {});
   // The state this window shows: Claude's state, or awake for a while after a touch.
   const live = wokenState(state, wokenAt, Date.now(), idleSleepMs);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -209,7 +259,15 @@ function App() {
       setDetail(mine.text);
       if (mine.name) setName(mine.name); // kept while asleep, when the bridge sends no view
       setOwnAvatar(mine.avatar ?? null);
+      setTool(mine.tool ?? null);
+      setBorn(mine.born ?? null);
+      // Another pet appeared: wave at a friend.
+      const projects = views.map((v) => v.project);
+      const before = knownProjects;
+      knownProjects = projects;
+      if (before && projects.some((p) => p !== PROJECT && !before.includes(p))) playRef.current("friend");
     };
+    let knownProjects: string[] | null = null;
     const unlisten = listen<PetView[]>("pet-projects", (event) => show(event.payload));
     // A window that opens after an event may have missed it, so ask for the latest views.
     invoke<PetView[]>("current_views").then(show).catch(() => {});
@@ -272,21 +330,81 @@ function App() {
     }
   }, [live]);
 
-  // Starts a moment. A held pet stays held until it is put down.
+  const showFx = (id: EffectId) => setFx((f) => ({ id, key: (f?.key ?? 0) + 1 }));
+
+  // Starts a moment, with its effect. A held pet stays held until it is put down.
   const play = (id: MomentId) => {
     if (!playable(id, sheet)) return;
     setMoment((m) => (m?.id === "picked-up" && id !== "landing" ? m : { id, key: (m?.key ?? 0) + 1 }));
+    const effect = MOMENT_EFFECT[id];
+    if (effect) showFx(effect);
   };
+  playRef.current = play;
 
-  // The moment between two states: falls asleep, wakes up.
+  // One-off effects fade on their own.
+  useEffect(() => {
+    if (!fx) return;
+    const timer = window.setTimeout(() => setFx((f) => (f?.key === fx.key ? null : f)), EFFECT_MS);
+    return () => window.clearTimeout(timer);
+  }, [fx]);
+
+  // The moment between two states: falls asleep, wakes up (a morning stretch the first time
+  // each morning), gets to work, and a phew or a celebration after a long task.
   const lastLive = useRef(live);
   useEffect(() => {
     const from = lastLive.current;
     lastLive.current = live;
-    const between = transitionMoment(from, live);
+    const now = Date.now();
+    const busyMs = busySince.current === null ? 0 : now - busySince.current;
+    if (live === "think" || live === "work") busySince.current ??= now;
+    else if (live !== "wait") busySince.current = null;
+    let between = transitionMoment(from, live);
+    if (between === "wake-up") {
+      const today = dayOf(new Date(now));
+      if (isMorningWake(new Date(now).getHours(), localStorage.getItem(MORNING_KEY), today) && playable("morning", sheet)) {
+        localStorage.setItem(MORNING_KEY, today);
+        between = "morning";
+      }
+    }
+    if (live === "success" && from !== "success") between = successMoment(busyMs) ?? between;
     if (between) play(between);
+    if (from !== live) {
+      const effect = stateEffect(live, false);
+      if (effect && !(between && MOMENT_EFFECT[between])) showFx(effect);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live]);
+
+  // A new pet hatches once: an egg (from the egg sheet, or drawn in code), then "just hatched".
+  useEffect(() => {
+    if (!isFreshHatch(born, Date.now(), localStorage.getItem(hatchSeenKey(PROJECT)))) return;
+    localStorage.setItem(hatchSeenKey(PROJECT), String(born));
+    let done = false;
+    let timer = 0;
+    loadEggSheet(sheet.scale).then((eggSheet) => {
+      if (done) return;
+      setEgg({ sheet: eggSheet, row: eggSheet ? pickEggRow(eggSheet.rows, Math.random()) : 0, key: Date.now() });
+      timer = window.setTimeout(() => {
+        setEgg(null);
+        playRef.current("hatched");
+      }, eggMs(eggSheet));
+    });
+    return () => {
+      done = true;
+      window.clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [born]);
+
+  // Popping in when the window opens and when a faded pet comes back.
+  useEffect(() => {
+    playRef.current("pop-in");
+  }, []);
+  const wasAway = useRef(away);
+  useEffect(() => {
+    if (wasAway.current && !away) playRef.current("pop-in");
+    wasAway.current = away;
+  }, [away]);
 
   // A moment ends on its own, then the pet shows whatever the state is by then.
   useEffect(() => {
@@ -346,12 +464,56 @@ function App() {
   useEffect(() => {
     const delay = away ? null : fadeAfterMs(live, hideAfterMs, saying !== null);
     if (delay === null) return;
+    // A small sleepy wave goodbye first, when the sheet has it.
+    const byeMs = momentAnim("bye", sheet) ? momentMs("bye", sheet) ?? 0 : 0;
+    let goTimer = 0;
     const timer = window.setTimeout(() => {
-      setAway(true);
-      invoke("set_pet_away", { project: PROJECT, away: true }).catch(() => {});
+      if (byeMs > 0) playRef.current("bye");
+      goTimer = window.setTimeout(() => {
+        setAway(true);
+        invoke("set_pet_away", { project: PROJECT, away: true }).catch(() => {});
+      }, byeMs);
     }, delay);
+    return () => {
+      window.clearTimeout(timer);
+      window.clearTimeout(goTimer);
+    };
+  }, [live, hideAfterMs, saying, away, wakeKey, sheet]);
+
+  // Now and then an idle pet fidgets: scratches, daydreams, plays with a ball, sneezes.
+  useEffect(() => {
+    if (live !== "idle") return;
+    const available = FIDGETS.filter((f) => momentAnim(f, sheet));
+    if (available.length === 0) return;
+    let timer = 0;
+    const schedule = () => {
+      timer = window.setTimeout(() => {
+        const untouched = Date.now() - lastTouch.current > 30_000;
+        const pick = pickFidget(available, Math.random());
+        if (untouched && pick) playRef.current(pick);
+        schedule();
+      }, FIDGET_MIN_MS + Math.random() * FIDGET_SPREAD_MS);
+    };
+    schedule();
     return () => window.clearTimeout(timer);
-  }, [live, hideAfterMs, saying, away, wakeKey]);
+  }, [live, sheet]);
+
+  // Working or waiting: look again now and then, so deep focus and worry start on time.
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    if (live !== "work" && live !== "wait") return;
+    const id = window.setInterval(() => setTick((t) => t + 1), 15_000);
+    return () => window.clearInterval(id);
+  }, [live]);
+
+  // Noticing you: the mouse comes over a pet left alone for a while.
+  const onHover = () => {
+    const now = Date.now();
+    if (live !== "idle" || moment || now - lastTouch.current < NOTICE_UNTOUCHED_MS) return;
+    if (now - lastNotice.current < NOTICE_COOLDOWN_MS) return;
+    lastNotice.current = now;
+    play("notice");
+  };
 
   // Any activity in its project brings a faded pet back (the app also stops passing clicks).
   useEffect(() => {
@@ -385,6 +547,14 @@ function App() {
   const hops = saying !== null ? 2 : calm ? 0 : cue.hops || (nudged ? 1 : 0);
   const repeating = attention && cue.repeatMs !== null && !calm;
 
+  // Errors again and again: the pet comforts you instead of fussing.
+  const wasCalm = useRef(calm);
+  useEffect(() => {
+    if (calm && !wasCalm.current) play("comfort");
+    wasCalm.current = calm;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [calm]);
+
   // Repeat the cue until the user clicks. After a long wait, the repeat slows down.
   useEffect(() => {
     if (!repeating || cue.repeatMs === null) return;
@@ -414,7 +584,22 @@ function App() {
   const bubble = saying !== null ? sayBubble(saying, name) : bubbleFor(live, acknowledged, message, detail, name);
   // A moment's frames when the sheet has them; otherwise the state's pose, moved by code.
   const momentFrames = moment ? momentAnim(moment.id, sheet) : null;
-  const anim = momentFrames ?? poseOnSheet(anims[shownState], ANIMS[shownState], sheet);
+  // A Page B loop that fits the moment (reading, searching, deep focus, worried, talking).
+  const now = Date.now();
+  const loop =
+    saying !== null
+      ? "talk"
+      : shownState === live
+        ? loopFor(live, {
+            tool,
+            busyMs: busySince.current === null ? 0 : now - busySince.current,
+            stateMs: now - stateSince.current,
+            hour: new Date(now).getHours(),
+          })
+        : null;
+  const loopFrames = loop ? actionAnim(loop, sheet, LOOP_FPS[loop]) : null;
+  const anim = momentFrames ?? loopFrames ?? poseOnSheet(anims[shownState], ANIMS[shownState], sheet);
+  const fxShown: EffectId | null = fx?.id ?? (shownState === "sleep" && !moment ? "zzz" : null);
   const motion = moment && !momentFrames ? MOMENTS[moment.id].fallback : momentFrames ? null : LIFE[shownState];
   const motionClass = motion === null ? "pet-life" : motion.startsWith("moment-") ? `pet-life ${motion}` : `pet-life life-${motion}`;
 
@@ -478,12 +663,30 @@ function App() {
       >
         <div className="pet-lean" style={{ transform: lean ? `rotate(${lean}deg)` : undefined }}>
         <div key={moment?.key ?? "live"} className={motionClass}>
+        {fxShown && <Effects key={fx?.key ?? "zzz"} id={fxShown} />}
+        {egg ? (
+          egg.sheet ? (
+            <SpritePet
+              label="egg"
+              anim={{ row: egg.row, start: 0, frames: EGG_FRAMES, fps: EGG_FPS }}
+              playKey={`egg-${egg.key}`}
+              sheet={egg.sheet}
+              onClick={() => {}}
+              onDragStart={() => {}}
+            />
+          ) : (
+            <div className="pet-egg" style={{ width: sheet.frameW * sheet.scale, height: sheet.frameH * sheet.scale }}>
+              <span className="pet-egg-shell" />
+            </div>
+          )
+        ) : (
         <SpritePet
-          label={moment?.id ?? shownState}
+          label={moment?.id ?? loop ?? shownState}
           anim={anim}
-          playKey={moment ? `moment-${moment.key}` : shownState}
+          playKey={moment ? `moment-${moment.key}` : `${shownState}-${loop ?? ""}`}
           sheet={sheet}
           onDragStart={onDragStart}
+          onHover={onHover}
           onClick={() => {
             const now = Date.now();
             lastTouch.current = now;
@@ -501,10 +704,20 @@ function App() {
             );
             const reaction = clickMoment(live, rapid, INTERACTION.clickHopWhenIdle);
             if (reaction.wake) setWokenAt(now);
+            let pick = reaction.moment;
+            if (pick === "petted") {
+              petTimes.current = [...petTimes.current, now];
+              // Lots of pets in a short while: it makes a heart.
+              if (isLove(petTimes.current, now) && playable("love", sheet)) {
+                petTimes.current = [];
+                pick = "love";
+              }
+            }
             // Petting again mid-pet doesn't restart it; nagging turns it into tickles.
-            if (reaction.moment && !(moment && moment.id === reaction.moment)) play(reaction.moment);
+            if (pick && !(moment && moment.id === pick)) play(pick);
           }}
         />
+        )}
         </div>
         </div>
       </div>

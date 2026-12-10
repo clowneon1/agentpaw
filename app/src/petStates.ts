@@ -52,6 +52,8 @@ export interface PetView {
   text: string | null; // for example "editing App.tsx"; null when unknown
   name?: string | null; // the pet's name, for example "Mochi"
   avatar?: string | null; // a hatched pet's own avatar id; null uses the avatar setting
+  tool?: string | null; // the tool in use while working ("Read", "Grep"); never its input
+  born?: number | null; // when the pet was hatched, ms since 1970
 }
 
 /** This window's view from the list. A project with no sessions is asleep. */

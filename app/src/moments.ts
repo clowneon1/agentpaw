@@ -9,7 +9,31 @@
 import { ACTIONS, onSheet, startColumn } from "./actions.ts";
 import type { Anim, PetState } from "./petStates.ts";
 
-export type MomentId = "petted" | "tickled" | "picked-up" | "landing" | "wake-up" | "fall-asleep";
+export type MomentId =
+  // Page A, life and touch
+  | "petted"
+  | "tickled"
+  | "picked-up"
+  | "landing"
+  | "wake-up"
+  | "fall-asleep"
+  | "pop-in"
+  | "bye"
+  | "notice"
+  | "hatched"
+  // Page B, feelings about the work
+  | "start-work"
+  | "phew"
+  | "celebrate"
+  | "comfort"
+  // Page B, personality and rhythm
+  | "morning"
+  | "love"
+  | "friend"
+  | "scratch"
+  | "daydream"
+  | "ball"
+  | "sneeze";
 
 interface MomentSpec {
   fps: number;
@@ -25,15 +49,35 @@ export const MOMENTS: Record<MomentId, MomentSpec> = {
   landing: { fps: 10, plays: 1, fallback: "moment-landing", fallbackMs: 450 },
   "wake-up": { fps: 8, plays: 1, fallback: "moment-wake", fallbackMs: 600 },
   "fall-asleep": { fps: 5, plays: 1, fallback: null, fallbackMs: 0 },
+  "pop-in": { fps: 10, plays: 1, fallback: "moment-pop", fallbackMs: 500 },
+  bye: { fps: 6, plays: 1, fallback: null, fallbackMs: 0 },
+  notice: { fps: 8, plays: 1, fallback: null, fallbackMs: 0 },
+  hatched: { fps: 5, plays: 1, fallback: "moment-pop", fallbackMs: 700 },
+  "start-work": { fps: 10, plays: 1, fallback: null, fallbackMs: 0 },
+  phew: { fps: 6, plays: 1, fallback: null, fallbackMs: 0 },
+  celebrate: { fps: 10, plays: 2, fallback: "moment-celebrate", fallbackMs: 1000 },
+  comfort: { fps: 5, plays: 1, fallback: null, fallbackMs: 0 },
+  morning: { fps: 6, plays: 1, fallback: "moment-wake", fallbackMs: 600 },
+  love: { fps: 6, plays: 1, fallback: "moment-petted", fallbackMs: 900 },
+  friend: { fps: 8, plays: 1, fallback: null, fallbackMs: 0 },
+  scratch: { fps: 8, plays: 1, fallback: null, fallbackMs: 0 },
+  daydream: { fps: 4, plays: 1, fallback: null, fallbackMs: 0 },
+  ball: { fps: 8, plays: 1, fallback: null, fallbackMs: 0 },
+  sneeze: { fps: 10, plays: 1, fallback: null, fallbackMs: 0 },
 };
 
 const FRAMES = 8;
 
-/** The frames for a moment on this sheet, or null when the sheet doesn't have them. */
-export function momentAnim(id: MomentId, sheet: { cols: number; rows: number }): Anim | null {
+/** The 8 frames of any sheet action at this speed, or null when the sheet doesn't have them. */
+export function actionAnim(id: string, sheet: { cols: number; rows: number }, fps: number): Anim | null {
   const action = ACTIONS.find((a) => a.id === id);
   if (!action || !onSheet(action, sheet)) return null;
-  return { row: action.row, start: startColumn(action), frames: FRAMES, fps: MOMENTS[id].fps };
+  return { row: action.row, start: startColumn(action), frames: FRAMES, fps };
+}
+
+/** The frames for a moment on this sheet, or null when the sheet doesn't have them. */
+export function momentAnim(id: MomentId, sheet: { cols: number; rows: number }): Anim | null {
+  return actionAnim(id, sheet, MOMENTS[id].fps);
 }
 
 /** True if the moment shows anything on this sheet: its frames or its code-drawn movement. */
@@ -64,6 +108,7 @@ export function transitionMoment(from: PetState, to: PetState): MomentId | null 
   if (from === to) return null;
   if (to === "sleep") return from === "idle" ? "fall-asleep" : null;
   if (from === "sleep") return "wake-up";
+  if (from === "think" && to === "work") return "start-work"; // the first tool after a prompt
   return null;
 }
 

@@ -91,15 +91,24 @@ character in the same window. Not yet: half-page uploads, per-generator prompts,
 1. Disappear and return, timings, tray item, nudge before sleep. **Done.**
 2. Pose engine: one-time poses, moments between states, 16-column sheets with 18 rows,
    fallbacks, code-side movement and effects. fit-sheet: 16 columns, white backgrounds.
-   **Done except effects:** moments (app/src/moments.ts) play over the live state and end on
-   their own, so a newer hook shows as soon as one ends.
+   **Done:** moments (app/src/moments.ts) play over the live state and end on their own, so a
+   newer hook shows as soon as one ends. Effects drawn in code: hearts, Zzz, sparkles, sweat,
+   confetti (app/src/life.ts, App.css).
 3. Page A right-half triggers (life and touch), hatch with eggs, walk-left mirroring.
    **Touch done:** click = petted in any state, nagging = tickled, a click or drag wakes a
    sleeping pet (this window only, for the idle-sleep time), drag = picked up leaning against
    the movement, put down = landing, idle to sleep = falls asleep, sleep to awake = wakes up.
-   Sheets without the right half get code-drawn movement instead. Still to do: pop-in, bye,
-   notice, hatch eggs, walk.
-4. Page B triggers (work feelings, rhythm and personality).
+   Sheets without the right half get code-drawn movement instead. **Also done:** pop-in (window
+   opens, or comes back from fading), bye (before fading), notice (mouse over a pet left alone
+   a minute), hatch (egg from public/eggs/eggs.png at random, or a code-drawn egg, then just
+   hatched with confetti). Walking comes with wandering (step 7).
+4. Page B triggers. **Done** (app/src/life.ts): reading for Read and WebFetch, searching for
+   Grep, Glob and WebSearch, deep focus after 3 minutes of work, sleepy owl working 23:00-05:00,
+   worried after 2 minutes of waiting, talk while saying something, start-work on the first
+   tool after a prompt, phew after a 5-minute task, big celebration after 15 minutes, comfort
+   when errors repeat, morning stretch on the first morning wake-up, love after 5 pets in 2
+   minutes, waving at a friend when another pet appears, and idle fidgets (scratch, daydream,
+   ball, sneeze) every 1 to 2.5 minutes. All fall back to the state's own pose.
 5. Avatar creator, prompts per generator, checks with fix prompts, `.agentpaw` files.
    **Character window done;** per-generator prompts and `.agentpaw` files still to do.
 6. Built-in characters redrawn with both pages. Poses tab grouped by page.

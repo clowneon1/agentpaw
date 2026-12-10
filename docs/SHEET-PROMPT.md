@@ -219,6 +219,23 @@ Before finishing, check: 9 rows, 16 poses in every row, the same character as Pa
 symbols anywhere.
 ```
 
+## Egg sheet (optional)
+
+A hatch plays one egg at random from `app/public/eggs/eggs.png`. Without the file, the app draws a
+simple egg itself. One egg per row, 16 frames per row, frames in 192 x 208 proportions, any number
+of rows. Fit it like a page, or draw it exactly to the grid.
+
+```
+Draw ONE sprite sheet of cute hatching eggs. [N] horizontal rows, exactly 16 frames in every
+row. Each row is a different egg: plain cream-white with soft pastel speckles, or pastel
+stripes, or tiny stars, or a soft gradient, each with a clean dark-brown outline. In each row,
+left to right: the egg sits still, wobbles a little, wobbles more, a small crack appears, the
+crack grows, the egg shakes hard, the top half pops off and flies up, and the last frames show
+only the empty bottom half with a few shell pieces. Cute chibi sticker art, soft pastel colours.
+Solid flat chroma-key green background (#00FF00), no green on the eggs. No text, no characters,
+no grid lines, no watermark. Every frame is the same size and evenly spaced.
+```
+
 ## Fix prompts (same chat)
 
 If a few half-rows come out wrong, ask the same chat to redo only those:

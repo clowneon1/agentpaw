@@ -18,12 +18,11 @@ import { ACTIONS } from "../src/actions.ts";
 const CLASSIC = { cols: 8, rows: 9 };
 const PAGE_A = { cols: 16, rows: 9 };
 
-test("every moment is an action on the right half of Page A", () => {
+test("every moment is a sheet action: life and touch on Page A's right half, the rest on Page B", () => {
   for (const id of Object.keys(MOMENTS)) {
     const action = ACTIONS.find((a) => a.id === id);
     assert.ok(action, id);
-    assert.equal(action.page, 0, id);
-    assert.equal(action.half, 1, id);
+    if (action.page === 0 && id !== "hatched") assert.equal(action.half, 1, id);
   }
 });
 
@@ -68,6 +67,7 @@ test("moments between states: falling asleep from idle, waking up from sleep", (
   assert.equal(transitionMoment("sleep", "work"), "wake-up");
   assert.equal(transitionMoment("work", "sleep"), null);
   assert.equal(transitionMoment("idle", "work"), null);
+  assert.equal(transitionMoment("think", "work"), "start-work", "the first tool after a prompt");
   assert.equal(transitionMoment("idle", "idle"), null);
 });
 
