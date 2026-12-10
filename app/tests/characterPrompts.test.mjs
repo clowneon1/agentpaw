@@ -87,3 +87,14 @@ test("each generator gets its own size wording; the layout rules stay the same",
   assert.ok(halfPrompt(0, 0, "x", undefined, "chatgpt").includes("Portrait"));
   assert.ok(fixPrompt(["row 2"], 8).includes("9 rows x 8 poses"));
 });
+
+test("every action describes its 8 frames, and no prompt draws a human hand", () => {
+  for (const a of ACTIONS) {
+    assert.equal(a.frames.length, 8, a.id);
+    assert.ok(a.prompt.includes("8) "), a.id);
+    assert.equal(/\bhands?\b/i.test(a.prompt.replace(/INVISIBLE hand|never draw the hand/gi, "")), false, a.id);
+  }
+  const prompt = pagePrompt(0, "a pup");
+  assert.ok(prompt.includes("NEVER draw human hands"));
+  assert.ok(prompt.includes("the body pose AND the facial expression change"));
+});

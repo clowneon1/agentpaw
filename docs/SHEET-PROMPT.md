@@ -5,6 +5,11 @@ holds two 8-frame actions: the left half (poses 1-8) and the right half (poses 9
 stacks the pages into one sheet of 16 columns x 18 rows (see docs/PET-LIFE-PLAN.md). Only
 Page A is needed for a working pet.
 
+**The newest prompts come from the app:** Settings › Pet › New character… › Copy prompt. They
+are built from app/src/actions.ts, which describes all 8 frames of every action (body and face),
+never draws human hands (the mouse cursor is the hand), and asks for visible change in every
+frame. The prompts below are an older, shorter version kept for reference.
+
 Attach a reference image of the character to every prompt. Replace the text in [brackets].
 Then fit the result:
 

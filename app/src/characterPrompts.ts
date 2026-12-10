@@ -93,15 +93,18 @@ function sheetPrompt(opts: {
     "- No floating symbols: no hearts, no \"Z\" letters, no sparkles, no stars, no confetti, no",
     "  speech bubbles, no motion lines. Small tears or a sweat drop on the face are allowed.",
     "- Every pose is fully solid with a clean dark outline. No transparent, faded or ghosted poses.",
-    `- Consecutive poses in a ${half === null ? "half-row" : "row"} must differ visibly but gently (body height, head angle,`,
-    "  ears, tail, paws, eyelids), like real in-between animation frames. Never draw two",
-    "  identical poses in a row.",
+    "- NEVER draw human hands, fingers or arms, or any other person. When the character is",
+    "  touched (petted, tickled, picked up), the touch comes from an invisible hand: show only",
+    "  its effect on the character (fur pressed down, collar pulled up), never the hand.",
+    "- Every frame is a real animation frame: the body pose AND the facial expression change",
+    "  visibly from one frame to the next, following the frame-by-frame description. Never",
+    "  copy a pose, not even in calm loops like idle or sleep.",
     "",
     `STYLE: ${style}.`,
     "",
     half === null
-      ? "Each half-row is one animation of 8 poses that changes gradually from left to right."
-      : "Each row is one animation of 8 poses that changes gradually from left to right.",
+      ? "Each half-row is one animation of 8 frames, left to right. Frames 1-8 of the left half are poses 1-8; frames 1-8 of the right half are poses 9-16."
+      : "Each row is one animation of 8 frames, left to right: frames 1-8 are poses 1-8.",
     "",
     ...rows,
     "",
