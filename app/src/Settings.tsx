@@ -525,7 +525,7 @@ function TimingsTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: Se
           checked={draft.ui.clickHopWhenIdle}
           onChange={(e) => setFlag("clickHopWhenIdle", e.target.checked)}
         />
-        Hop when an idle pet is clicked
+        An idle pet reacts when clicked (petted, or tickled when clicked again and again)
       </label>
       <label className="flag">
         <input

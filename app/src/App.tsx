@@ -37,6 +37,17 @@ import {
 } from "./attention";
 import { ATTENTION_REPEAT, CALM_ERRORS, INTERACTION, NUDGE, applyUiTimings, type UiTimings } from "./config";
 import { buildMenu, devStateFor, type MenuItem } from "./menu";
+import {
+  clickMoment,
+  leanFor,
+  momentAnim,
+  momentMs,
+  playable,
+  transitionMoment,
+  wokenState,
+  MOMENTS,
+  type MomentId,
+} from "./moments";
 
 const DEV_SHOWN_KEY = "agentpaw.devActionsShown";
 
@@ -46,6 +57,8 @@ const MENU_WINDOW = { w: 400, h: 300 };
 
 // Movement past this many pixels turns a press into a drag, not a click.
 const DRAG_THRESHOLD_PX = 4;
+// A dragged window that stops moving this long has been put down: the pet lands.
+const DROP_AFTER_MS = 350;
 
 function resizeWindow(size: { w: number; h: number }) {
   getCurrentWindow()
@@ -54,18 +67,20 @@ function resizeWindow(size: { w: number; h: number }) {
 }
 
 function SpritePet({
-  state,
+  label,
+  anim,
+  playKey,
   onClick,
+  onDragStart,
   sheet,
-  anims,
 }: {
-  state: PetState;
+  label: string;
+  anim: Anim;
+  playKey: string; // a new key starts the frames again from the first
   onClick: () => void;
+  onDragStart: () => void;
   sheet: Sheet;
-  anims: Record<PetState, Anim>;
 }) {
-  // A pose chosen for a bigger sheet than this one falls back to the built-in pose.
-  const anim = poseOnSheet(anims[state], ANIMS[state], sheet);
   const [frame, setFrame] = useState(0);
   const press = useRef<{ x: number; y: number; dragging: boolean } | null>(null);
 
@@ -77,7 +92,7 @@ function SpritePet({
       1000 / anim.fps,
     );
     return () => window.clearInterval(id);
-  }, [anim.frames, anim.fps]);
+  }, [anim.frames, anim.fps, anim.row, anim.start, playKey]);
 
   const w = sheet.frameW * sheet.scale;
   const h = sheet.frameH * sheet.scale;
@@ -86,7 +101,7 @@ function SpritePet({
   return (
     <div
       role="button"
-      aria-label={`Pet: ${state}`}
+      aria-label={`Pet: ${label}`}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
         press.current = { x: e.clientX, y: e.clientY, dragging: false };
@@ -96,6 +111,7 @@ function SpritePet({
         if (!p || p.dragging) return;
         if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_THRESHOLD_PX) {
           p.dragging = true;
+          onDragStart();
           getCurrentWindow().startDragging().catch(() => {});
         }
       }}
@@ -152,6 +168,11 @@ function App() {
   const clickTimes = useRef<number[]>([]); // recent clicks, for rapid-click detection
   const [errorTimes, setErrorTimes] = useState<number[]>([]); // recent errors, for calm mode
   const stateSince = useRef(Date.now()); // when the current state began
+  const [wokenAt, setWokenAt] = useState<number | null>(null); // woken by a touch while asleep
+  const [moment, setMoment] = useState<{ id: MomentId; key: number } | null>(null);
+  const [lean, setLean] = useState(0); // degrees, while held
+  // The state this window shows: Claude's state, or awake for a while after a touch.
+  const live = wokenState(state, wokenAt, Date.now(), idleSleepMs);
   const [menuOpen, setMenuOpen] = useState(false);
   const [devActionsShown, setDevActionsShown] = useState(
     () => localStorage.getItem(DEV_SHOWN_KEY) !== "0",
@@ -246,21 +267,91 @@ function App() {
     setNudged(false);
     setMessage(pickMessage(ATTENTION_MESSAGES));
     setCueKey((k) => k + 1);
-    if (state === "error") {
+    if (live === "error") {
       setErrorTimes((prev) => [...prev.filter((t) => now - t <= CALM_ERRORS.windowMs), now]);
     }
-  }, [state]);
+  }, [live]);
+
+  // Starts a moment. A held pet stays held until it is put down.
+  const play = (id: MomentId) => {
+    if (!playable(id, sheet)) return;
+    setMoment((m) => (m?.id === "picked-up" && id !== "landing" ? m : { id, key: (m?.key ?? 0) + 1 }));
+  };
+
+  // The moment between two states: falls asleep, wakes up.
+  const lastLive = useRef(live);
+  useEffect(() => {
+    const from = lastLive.current;
+    lastLive.current = live;
+    const between = transitionMoment(from, live);
+    if (between) play(between);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [live]);
+
+  // A moment ends on its own, then the pet shows whatever the state is by then.
+  useEffect(() => {
+    if (!moment) return;
+    const ms = momentMs(moment.id, sheet);
+    if (ms === null) return;
+    const timer = window.setTimeout(() => setMoment((m) => (m?.key === moment.key ? null : m)), ms);
+    return () => window.clearTimeout(timer);
+  }, [moment, sheet]);
+
+  // Woken by touch: Claude doing anything takes over; otherwise it dozes off again later.
+  useEffect(() => {
+    if (wokenAt === null) return;
+    if (state !== "sleep") {
+      setWokenAt(null);
+      return;
+    }
+    const timer = window.setTimeout(() => setWokenAt(null), Math.max(0, wokenAt + idleSleepMs - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [wokenAt, state, idleSleepMs]);
+
+  // Held: the pet leans against the way it is carried, and lands once the window stops moving.
+  const held = moment?.id === "picked-up";
+  useEffect(() => {
+    if (!held) return;
+    let last: { x: number } | null = null;
+    let drop = 0;
+    const putDown = () => {
+      setLean(0);
+      setMoment((m) => (m?.id === "picked-up" ? { id: "landing", key: m.key + 1 } : m));
+    };
+    const settle = () => {
+      window.clearTimeout(drop);
+      drop = window.setTimeout(putDown, DROP_AFTER_MS);
+    };
+    settle(); // a drag that never moves the window still lands
+    const scale = window.devicePixelRatio || 1;
+    const stop = getCurrentWindow().onMoved(({ payload }) => {
+      const x = payload.x / scale;
+      if (last) setLean(leanFor(x - last.x));
+      last = { x };
+      settle();
+    });
+    return () => {
+      window.clearTimeout(drop);
+      stop.then((f) => f()).catch(() => {});
+    };
+  }, [held]);
+
+  const onDragStart = () => {
+    lastTouch.current = Date.now();
+    if (live === "sleep") setWokenAt(Date.now());
+    play("picked-up");
+  };
 
   // A pet asleep for the hide time fades away; its window lets clicks pass through.
   useEffect(() => {
-    const delay = away ? null : fadeAfterMs(state, hideAfterMs, saying !== null);
+    const delay = away ? null : fadeAfterMs(live, hideAfterMs, saying !== null);
     if (delay === null) return;
     const timer = window.setTimeout(() => {
       setAway(true);
       invoke("set_pet_away", { project: PROJECT, away: true }).catch(() => {});
     }, delay);
     return () => window.clearTimeout(timer);
-  }, [state, hideAfterMs, saying, away, wakeKey]);
+  }, [live, hideAfterMs, saying, away, wakeKey]);
 
   // Any activity in its project brings a faded pet back (the app also stops passing clicks).
   useEffect(() => {
@@ -278,19 +369,19 @@ function App() {
       const sinceNudge = lastNudge.current === null ? null : now - lastNudge.current;
       const untouched = Math.min(now - lastTouch.current, now - stateSince.current);
       const after = nudgeAfterMs(NUDGE.afterIdleMs, idleSleepMs);
-      if (shouldNudge(state, untouched, sinceNudge, after, NUDGE.cooldownMs)) {
+      if (shouldNudge(live, untouched, sinceNudge, after, NUDGE.cooldownMs)) {
         lastNudge.current = now;
         setNudged(true);
         setCueKey((k) => k + 1);
       }
     }, NUDGE.checkEveryMs);
     return () => window.clearInterval(id);
-  }, [state, idleSleepMs]);
+  }, [live, idleSleepMs]);
 
-  const cue = cueFor(state);
-  const attention = needsAttention(state, acknowledged);
+  const cue = cueFor(live);
+  const attention = needsAttention(live, acknowledged);
   // Calm mode: after repeated errors, no hop and no repeat. The message stays.
-  const calm = state === "error" && isRepeatedErrors(errorTimes, Date.now(), CALM_ERRORS.count, CALM_ERRORS.windowMs);
+  const calm = live === "error" && isRepeatedErrors(errorTimes, Date.now(), CALM_ERRORS.count, CALM_ERRORS.windowMs);
   const hops = saying !== null ? 2 : calm ? 0 : cue.hops || (nudged ? 1 : 0);
   const repeating = attention && cue.repeatMs !== null && !calm;
 
@@ -298,7 +389,7 @@ function App() {
   useEffect(() => {
     if (!repeating || cue.repeatMs === null) return;
     const base = cue.repeatMs;
-    const slowingOn = ATTENTION_REPEAT.slowingEnabled && ATTENTION_REPEAT.slowStates.includes(state);
+    const slowingOn = ATTENTION_REPEAT.slowingEnabled && ATTENTION_REPEAT.slowStates.includes(live);
     let timer = 0;
     const schedule = () => {
       const elapsed = Date.now() - stateSince.current;
@@ -316,11 +407,16 @@ function App() {
     };
     schedule();
     return () => window.clearTimeout(timer);
-  }, [repeating, cue.repeatMs, state]);
+  }, [repeating, cue.repeatMs, live]);
 
   // After a click, the cat relaxes into the neutral pose and shows the summary.
-  const shownState = saying !== null ? SAY_POSE : poseFor(state, acknowledged);
-  const bubble = saying !== null ? sayBubble(saying, name) : bubbleFor(state, acknowledged, message, detail, name);
+  const shownState = saying !== null ? SAY_POSE : poseFor(live, acknowledged);
+  const bubble = saying !== null ? sayBubble(saying, name) : bubbleFor(live, acknowledged, message, detail, name);
+  // A moment's frames when the sheet has them; otherwise the state's pose, moved by code.
+  const momentFrames = moment ? momentAnim(moment.id, sheet) : null;
+  const anim = momentFrames ?? poseOnSheet(anims[shownState], ANIMS[shownState], sheet);
+  const motion = moment && !momentFrames ? MOMENTS[moment.id].fallback : momentFrames ? null : LIFE[shownState];
+  const motionClass = motion === null ? "pet-life" : motion.startsWith("moment-") ? `pet-life ${motion}` : `pet-life life-${motion}`;
 
   const menuItems = buildMenu({
     devAvailable: import.meta.env.DEV,
@@ -362,7 +458,7 @@ function App() {
       {bubble && !menuOpen && (
         <div
           className={bubble.alert ? "pet-bubble pet-bubble-alert" : "pet-bubble"}
-          data-state={state}
+          data-state={live}
           role="status"
         >
           {bubble.title && (
@@ -380,11 +476,14 @@ function App() {
         className={hops > 0 ? "pet-cat pet-hop" : "pet-cat"}
         style={hops > 0 ? { animationIterationCount: hops } : undefined}
       >
-        <div className={LIFE[shownState] ? `pet-life life-${LIFE[shownState]}` : "pet-life"}>
+        <div className="pet-lean" style={{ transform: lean ? `rotate(${lean}deg)` : undefined }}>
+        <div key={moment?.key ?? "live"} className={motionClass}>
         <SpritePet
-          state={shownState}
+          label={moment?.id ?? shownState}
+          anim={anim}
+          playKey={moment ? `moment-${moment.key}` : shownState}
           sheet={sheet}
-          anims={anims}
+          onDragStart={onDragStart}
           onClick={() => {
             const now = Date.now();
             lastTouch.current = now;
@@ -392,27 +491,21 @@ function App() {
               ...clickTimes.current.filter((t) => now - t <= INTERACTION.rapidClickWindowMs),
               now,
             ];
-            // Any busy state: a click calms the cat and shows the summary.
-            if (isBusy(state)) {
-              setAcknowledged(true);
-              return;
-            }
-            // Rapid clicks get no extra reaction, so the cat doesn't react to every poke.
+            // Any busy state: a click also calms the alert and shows the summary.
+            if (isBusy(live)) setAcknowledged(true);
             const rapid = isRapidClicks(
               clickTimes.current,
               now,
               INTERACTION.rapidClickCount,
               INTERACTION.rapidClickWindowMs,
             );
-            if (rapid) return;
-            if (INTERACTION.clickHopWhenIdle && state === "idle") {
-              setNudged(true);
-              setCueKey((k) => k + 1);
-            } else {
-              setNudged(false);
-            }
+            const reaction = clickMoment(live, rapid, INTERACTION.clickHopWhenIdle);
+            if (reaction.wake) setWokenAt(now);
+            // Petting again mid-pet doesn't restart it; nagging turns it into tickles.
+            if (reaction.moment && !(moment && moment.id === reaction.moment)) play(reaction.moment);
           }}
         />
+        </div>
         </div>
       </div>
 

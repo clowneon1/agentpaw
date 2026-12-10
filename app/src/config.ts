@@ -10,7 +10,7 @@ export const NUDGE = {
 
 // Clicks on the cat when nothing needs attention.
 export const INTERACTION = {
-  clickHopWhenIdle: true, // a small hop when the idle pet is clicked
+  clickHopWhenIdle: true, // an idle pet reacts to clicks (petted, tickled); other states always do
   rapidClickCount: 4, // this many clicks inside the window count as rapid
   rapidClickWindowMs: 3_000, // rapid clicks get no extra reaction
 };

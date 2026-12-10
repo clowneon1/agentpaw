@@ -91,7 +91,14 @@ character in the same window. Not yet: half-page uploads, per-generator prompts,
 1. Disappear and return, timings, tray item, nudge before sleep. **Done.**
 2. Pose engine: one-time poses, moments between states, 16-column sheets with 18 rows,
    fallbacks, code-side movement and effects. fit-sheet: 16 columns, white backgrounds.
+   **Done except effects:** moments (app/src/moments.ts) play over the live state and end on
+   their own, so a newer hook shows as soon as one ends.
 3. Page A right-half triggers (life and touch), hatch with eggs, walk-left mirroring.
+   **Touch done:** click = petted in any state, nagging = tickled, a click or drag wakes a
+   sleeping pet (this window only, for the idle-sleep time), drag = picked up leaning against
+   the movement, put down = landing, idle to sleep = falls asleep, sleep to awake = wakes up.
+   Sheets without the right half get code-drawn movement instead. Still to do: pop-in, bye,
+   notice, hatch eggs, walk.
 4. Page B triggers (work feelings, rhythm and personality).
 5. Avatar creator, prompts per generator, checks with fix prompts, `.agentpaw` files.
    **Character window done;** per-generator prompts and `.agentpaw` files still to do.
