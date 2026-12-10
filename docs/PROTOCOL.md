@@ -67,7 +67,7 @@ When several sessions are active, the pet shows the highest-priority state:
 
 `error` > `wait` > `work` > `think` > `success` > `idle` > `sleep`
 
-Timeouts: `success` and `error` return to the previous state after 4 seconds. `work` and `think` return to `idle` after 30 seconds without a new event, to avoid a stuck pet when an event is lost.
+Timeouts: `success` and `error` return to the previous state after 4 seconds. `work` and `think` last until `task.end` (Claude's Stop hook). A long tool call or a long think sends no event for minutes and must not end them. Only a session with no event at all for the silent-work time (`silentWorkSecs`, default 10 minutes) returns to `idle`: a crashed session, or one interrupted with Esc, which sends no Stop. `SubagentStop` is not a done signal and is not mapped.
 
 ## 4. Adapters
 

@@ -12,7 +12,7 @@ import {
 import { ANIMS } from "../src/petStates.ts";
 
 test("defaults match the bridge defaults", () => {
-  assert.deepEqual(DEFAULT_SETTINGS.timings, { idleSleepSecs: 180, shortStateSecs: 4, stuckStateSecs: 30, hideAfterSecs: 300 });
+  assert.deepEqual(DEFAULT_SETTINGS.timings, { idleSleepSecs: 180, shortStateSecs: 4, silentWorkSecs: 600, hideAfterSecs: 300 });
   assert.equal(DEFAULT_SETTINGS.ui.nudgeAfterSecs, 120);
   assert.equal(DEFAULT_SETTINGS.ui.nudgeCooldownSecs, 600);
   assert.equal(DEFAULT_SETTINGS.avatar, "bundled");
@@ -41,10 +41,11 @@ test("the editor shows the saved pose, or the built-in one for an unsaved state"
   assert.deepEqual(poseShown(saved, "idle"), ANIMS.idle);
 });
 
-test("short state must be less than stuck state", () => {
+test("short state must be less than the working safety time", () => {
   const s = structuredClone(DEFAULT_SETTINGS);
-  s.timings.shortStateSecs = 40;
-  assert.match(firstProblem(s), /Short state must be less/);
+  s.timings.shortStateSecs = 60;
+  s.timings.silentWorkSecs = 60;
+  assert.match(firstProblem(s), /Task finished time must be less/);
 });
 
 test("out-of-range values and bad poses are reported", () => {

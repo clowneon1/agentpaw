@@ -152,14 +152,15 @@ pub fn effect_for(event: &str, status: Option<&str>) -> Effect {
 }
 
 /// Applies the timeouts from the settings. Success and error fall back to idle after the short
-/// timeout. Work and think fall back to idle after the stuck timeout with no new event. Idle
+/// timeout. Work and think last until Stop; only a session silent for the silent-work timeout
+/// (crashed, or interrupted, which sends no Stop) falls back to idle. Idle
 /// with no events for the idle-sleep timeout goes to sleep.
 /// (Simplification: success and error fall back to idle, not to the previous state.)
 pub fn effective(state: PetState, since: Instant, now: Instant, timings: &Timings) -> PetState {
     let age = now.saturating_duration_since(since);
     let base = match state {
         PetState::Success | PetState::Error if age > timings.short_state() => PetState::Idle,
-        PetState::Work | PetState::Think if age > timings.stuck_state() => PetState::Idle,
+        PetState::Work | PetState::Think if age > timings.silent_work() => PetState::Idle,
         s => s,
     };
     if base == PetState::Idle && age > timings.idle_sleep() {
@@ -650,7 +651,7 @@ pub fn start(
                 Ok(None) => {}
                 Err(_) => break,
             }
-            // Checked every tick, so timeouts (success, error, stuck work) reach the UI too.
+            // Checked every tick, so timeouts (success, error, silent work) reach the UI too.
             let views = worker_pet.views(Instant::now());
             if last.as_ref() != Some(&views) {
                 last = Some(views.clone());
@@ -979,9 +980,16 @@ mod tests {
         let t0 = Instant::now();
         assert_eq!(eff(PetState::Success, t0, t0 + Duration::from_secs(5)), PetState::Idle);
         assert_eq!(eff(PetState::Work, t0, t0 + Duration::from_secs(10)), PetState::Work);
-        // Stuck work falls to idle at 30 s; if the configured idle time is shorter, it sleeps first.
-        let after_stuck = if Timings::default().idle_sleep() < Duration::from_secs(31) { PetState::Sleep } else { PetState::Idle };
-        assert_eq!(eff(PetState::Work, t0, t0 + Duration::from_secs(31)), after_stuck);
+        // A long build or a long think sends no hook for minutes: still working, not idle.
+        for state in [PetState::Work, PetState::Think] {
+            assert_eq!(eff(state, t0, t0 + Duration::from_secs(5 * 60)), state);
+            assert_eq!(eff(state, t0, t0 + Timings::default().silent_work()), state);
+        }
+        // Silent past the safety time (crashed, or interrupted with no Stop): it rests. The idle
+        // time has passed as well by then, so it is asleep.
+        let silent = Timings::default().silent_work() + Duration::from_secs(1);
+        assert_eq!(eff(PetState::Work, t0, t0 + silent), PetState::Sleep);
+        assert_eq!(eff(PetState::Think, t0, t0 + silent), PetState::Sleep);
         assert_eq!(eff(PetState::Wait, t0, t0 + Duration::from_secs(600)), PetState::Wait);
     }
 

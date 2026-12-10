@@ -51,7 +51,7 @@ const STATE_LABELS: Record<PetState, string> = {
 const TIMING_FIELDS: { key: LimitKey; label: string }[] = [
   { key: "idleSleepSecs", label: "Sleep after this many seconds with no activity" },
   { key: "shortStateSecs", label: "Task finished or error goes back to idle after" },
-  { key: "stuckStateSecs", label: "Working or thinking goes back to idle after" },
+  { key: "silentWorkSecs", label: "If Claude goes silent mid-task (no Stop), stop showing work after" },
   { key: "hideAfterSecs", label: "A sleeping pet fades away after (seconds, 0 = never)" },
 ];
 

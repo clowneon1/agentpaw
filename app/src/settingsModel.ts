@@ -8,7 +8,7 @@ import { MAX_COLS, MAX_ROWS } from "./sheet.ts";
 export interface TimingsSettings {
   idleSleepSecs: number;
   shortStateSecs: number;
-  stuckStateSecs: number;
+  silentWorkSecs: number;
   hideAfterSecs: number; // a sleeping pet fades away after this long; 0 never
 }
 
@@ -21,7 +21,7 @@ export interface SettingsFull {
 }
 
 export const DEFAULT_SETTINGS: SettingsFull = {
-  timings: { idleSleepSecs: 180, shortStateSecs: 4, stuckStateSecs: 30, hideAfterSecs: 300 },
+  timings: { idleSleepSecs: 180, shortStateSecs: 4, silentWorkSecs: 600, hideAfterSecs: 300 },
   ui: {
     nudgeAfterSecs: 120,
     nudgeCooldownSecs: 600,
@@ -43,7 +43,7 @@ export const DEFAULT_SETTINGS: SettingsFull = {
 export const LIMITS = {
   idleSleepSecs: [10, 86_400],
   shortStateSecs: [1, 60],
-  stuckStateSecs: [5, 3_600],
+  silentWorkSecs: [60, 86_400],
   hideAfterSecs: [0, 86_400],
   nudgeAfterSecs: [5, 86_400],
   nudgeCooldownSecs: [10, 86_400],
@@ -82,7 +82,7 @@ export function poseShown(poses: SettingsFull["poses"], state: PetState): Anim {
 /** Checks a whole draft the same way the bridge does. Returns the first problem, or null. */
 export function firstProblem(s: SettingsFull): string | null {
   const t = s.timings;
-  if (t.shortStateSecs >= t.stuckStateSecs) return "Short state must be less than stuck state.";
+  if (t.shortStateSecs >= t.silentWorkSecs) return "Task finished time must be less than the working safety time.";
   const values: Record<string, unknown> = { ...t, ...s.ui, maxPetWindows: s.maxPetWindows };
   for (const key of Object.keys(LIMITS) as LimitKey[]) {
     const value = values[key];

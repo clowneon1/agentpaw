@@ -22,8 +22,9 @@ pub struct Timings {
     pub idle_sleep_secs: u64,
     /// Success and error fall back to idle after this long.
     pub short_state_secs: u64,
-    /// Work and think fall back to idle after this long with no new event.
-    pub stuck_state_secs: u64,
+    /// Work and think wait for Stop. They fall back to idle only after this long with no event
+    /// at all, for a session that died or was interrupted (Claude Code sends no Stop on Esc).
+    pub silent_work_secs: u64,
     /// A pet asleep this long fades away until its project is active again. 0 never hides it.
     /// Used by the pet windows, not the bridge.
     pub hide_after_secs: u64,
@@ -34,7 +35,7 @@ impl Default for Timings {
         Timings {
             idle_sleep_secs: config::IDLE_SLEEP_SECS,
             short_state_secs: 4,
-            stuck_state_secs: 30,
+            silent_work_secs: config::SILENT_WORK_SECS,
             hide_after_secs: 300,
         }
     }
@@ -47,8 +48,8 @@ impl Timings {
     pub fn short_state(&self) -> Duration {
         Duration::from_secs(self.short_state_secs)
     }
-    pub fn stuck_state(&self) -> Duration {
-        Duration::from_secs(self.stuck_state_secs)
+    pub fn silent_work(&self) -> Duration {
+        Duration::from_secs(self.silent_work_secs)
     }
 }
 
@@ -175,10 +176,10 @@ fn validate_timings(settings: &Settings) -> Result<(), String> {
     let t = &settings.timings;
     check("idleSleepSecs", t.idle_sleep_secs, 10, 86_400)?;
     check("shortStateSecs", t.short_state_secs, 1, 60)?;
-    check("stuckStateSecs", t.stuck_state_secs, 5, 3_600)?;
+    check("silentWorkSecs", t.silent_work_secs, 60, 86_400)?;
     check("hideAfterSecs", t.hide_after_secs, 0, 86_400)?;
-    if t.short_state_secs >= t.stuck_state_secs {
-        return Err("shortStateSecs must be less than stuckStateSecs".into());
+    if t.short_state_secs >= t.silent_work_secs {
+        return Err("shortStateSecs must be less than silentWorkSecs".into());
     }
 
     let u = &settings.ui;
@@ -261,7 +262,7 @@ mod tests {
         let (s, warning) = load(&path);
         assert_eq!(warning, None);
         assert_eq!(s.timings.idle_sleep_secs, 300);
-        assert_eq!(s.timings.stuck_state_secs, 30);
+        assert_eq!(s.timings.silent_work_secs, 600);
     }
 
     #[test]
@@ -297,13 +298,15 @@ mod tests {
         let (s, warning) = load(&path);
         assert_eq!(warning, None);
         assert_eq!((s.timings.idle_sleep_secs, s.timings.hide_after_secs), (600, 300));
+        // The old 30 s "stuck" timeout sent working pets to idle mid-task; it is dropped.
+        assert_eq!(s.timings.silent_work_secs, 600);
     }
 
     #[test]
-    fn short_state_must_be_shorter_than_stuck_state() {
+    fn short_state_must_be_shorter_than_silent_work() {
         let mut s = Settings::default();
-        s.timings.short_state_secs = 40;
-        s.timings.stuck_state_secs = 30;
+        s.timings.short_state_secs = 60;
+        s.timings.silent_work_secs = 60;
         assert!(validate(&s).unwrap_err().contains("shortStateSecs must be less"));
     }
 
@@ -311,7 +314,7 @@ mod tests {
     fn save_refuses_bad_values_and_writes_nothing() {
         let path = temp("refuse");
         let mut s = Settings::default();
-        s.timings.stuck_state_secs = 99_999;
+        s.timings.silent_work_secs = 99_999_999;
         assert!(save(&path, &s).is_err());
         assert!(!path.exists());
     }
