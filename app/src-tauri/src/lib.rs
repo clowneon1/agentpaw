@@ -85,12 +85,67 @@ async fn save_character(
     name: String,
     description: String,
     sheet: String,
+    reference: Option<String>,
 ) -> Result<avatar::AvatarInfo, String> {
     use tauri::Emitter;
     let png = avatar::base64_decode(&sheet).ok_or("the sheet did not arrive intact")?;
-    let saved = avatar::save(&avatars_dir()?, id.as_deref(), &name, &description, &png)?;
+    let root = avatars_dir()?;
+    let saved = avatar::save(&root, id.as_deref(), &name, &description, &png)?;
+    if let Some(reference) = reference {
+        let bytes = avatar::base64_decode(&reference).ok_or("the reference picture did not arrive intact")?;
+        avatar::save_reference(&root, &saved.id, &bytes)?;
+    }
     let _ = app.emit("avatars-changed", &saved.id);
     Ok(saved)
+}
+
+/// A character's reference picture as a data URL, or None.
+#[tauri::command]
+fn avatar_reference(id: String) -> Result<Option<String>, String> {
+    avatar::reference_data_url(&avatars_dir()?, &id)
+}
+
+/// Saves a character as one `.agentpaw` file where the user chooses. None if cancelled.
+#[tauri::command]
+async fn export_character(app: tauri::AppHandle, id: String) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let text = avatar::pack(&avatars_dir()?, &id)?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog()
+        .file()
+        .add_filter("agentpaw character", &["agentpaw"])
+        .set_file_name(format!("{id}.agentpaw"))
+        .save_file(move |picked| {
+            let _ = tx.send(picked);
+        });
+    let Ok(Some(file)) = rx.recv() else { return Ok(None) };
+    let path = file.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(&path, text).map_err(|e| e.to_string())?;
+    Ok(Some(path.display().to_string()))
+}
+
+/// Imports an `.agentpaw` file the user picks, as a new character. None if cancelled.
+#[tauri::command]
+async fn import_character(app: tauri::AppHandle) -> Result<Option<avatar::AvatarInfo>, String> {
+    use tauri::Emitter;
+    use tauri_plugin_dialog::DialogExt;
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.dialog()
+        .file()
+        .add_filter("agentpaw character", &["agentpaw"])
+        .pick_file(move |picked| {
+            let _ = tx.send(picked);
+        });
+    let Ok(Some(file)) = rx.recv() else { return Ok(None) };
+    let path = file.into_path().map_err(|e| e.to_string())?;
+    let size = std::fs::metadata(&path).map_err(|e| e.to_string())?.len();
+    if size > avatar::MAX_PACK_BYTES {
+        return Err("this file is larger than 40 MB".into());
+    }
+    let text = std::fs::read_to_string(&path).map_err(|_| "this is not an .agentpaw file".to_string())?;
+    let saved = avatar::unpack(&avatars_dir()?, &text)?;
+    let _ = app.emit("avatars-changed", &saved.id);
+    Ok(Some(saved))
 }
 
 /// Opens the Character window: for a new character, or to edit an imported one.
@@ -279,6 +334,9 @@ pub fn run() {
             list_avatars,
             avatar_sheet,
             save_character,
+            avatar_reference,
+            export_character,
+            import_character,
             open_character,
             open_settings,
             hatch_pet,

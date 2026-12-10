@@ -409,6 +409,27 @@ export function stackPages(a: Img, b: Img | null): Img {
   return { width: W, height: H, rgba: out };
 }
 
+/**
+ * A whole 16-column page from two fitted halves: the left (poses 1-8) and the right (9-16).
+ * Only the first 8 columns of each are used.
+ */
+export function joinHalves(left: Img, right: Img): Img {
+  const half = FW * HALF;
+  const W = half * 2;
+  const H = FH * PAGE_ROWS;
+  const out = new Uint8ClampedArray(W * H * 4);
+  const copy = (page: Img, left0: number) => {
+    const w = Math.min(page.width, half);
+    for (let y = 0; y < Math.min(page.height, H); y++) {
+      const from = y * page.width * 4;
+      out.set(page.rgba.subarray(from, from + w * 4), (y * W + left0) * 4);
+    }
+  };
+  copy(left, 0);
+  copy(right, half);
+  return { width: W, height: H, rgba: out };
+}
+
 /** The page at `index` (0 = A, 1 = B) of a character sheet, or null if the sheet has none. */
 export function pageOf(sheet: Img, index: number): Img | null {
   const pageH = FH * PAGE_ROWS;

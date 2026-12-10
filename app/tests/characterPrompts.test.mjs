@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { ACTIONS, onSheet, startColumn } from "../src/actions.ts";
-import { fixPrompt, pagePrompt, referencePrompt } from "../src/characterPrompts.ts";
+import { GENERATORS, fixPrompt, halfPrompt, pagePrompt, referencePrompt } from "../src/characterPrompts.ts";
 import { ANIMS } from "../src/petStates.ts";
 
 test("there are 36 actions, one per half-row, with unique ids", () => {
@@ -57,4 +57,33 @@ test("an empty description leaves a placeholder; fix prompts list each problem",
   assert.ok(referencePrompt("  ").includes("[describe your character"));
   const fix = fixPrompt(["row 3 has 7 poses", "row 5 touches"]);
   assert.ok(fix.includes("- row 3 has 7 poses\n- row 5 touches"));
+});
+
+test("a half prompt asks for 8 poses a row, only that half's actions, in order", () => {
+  for (const page of [0, 1]) {
+    for (const half of [0, 1]) {
+      const prompt = halfPrompt(page, half, "a pup");
+      assert.ok(prompt.includes("Exactly 8 poses in every row. 72 poses in total."));
+      assert.equal(prompt.includes("Exactly 16 poses"), false);
+      const mine = ACTIONS.filter((a) => a.page === page && a.half === half).sort((a, b) => a.row - b.row);
+      let at = -1;
+      for (const a of mine) {
+        const next = prompt.indexOf(a.prompt);
+        assert.ok(next > at, `${a.id} in order`);
+        at = next;
+      }
+      const other = ACTIONS.find((a) => a.page === page && a.half !== half);
+      assert.equal(prompt.includes(other.prompt), false);
+    }
+  }
+  assert.ok(halfPrompt(0, 1, "x").includes("identical to the first sheet"));
+});
+
+test("each generator gets its own size wording; the layout rules stay the same", () => {
+  const prompts = GENERATORS.map(([g]) => pagePrompt(0, "a pup", undefined, g));
+  assert.equal(new Set(prompts).size, GENERATORS.length);
+  for (const p of prompts) assert.ok(p.includes("Exactly 16 poses in every row") && p.includes("#00FF00"));
+  assert.ok(pagePrompt(0, "x", undefined, "gemini").includes("16:9"));
+  assert.ok(halfPrompt(0, 0, "x", undefined, "chatgpt").includes("Portrait"));
+  assert.ok(fixPrompt(["row 2"], 8).includes("9 rows x 8 poses"));
 });

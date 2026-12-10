@@ -14,6 +14,7 @@ import {
   isFittedPage,
   stackPages,
   pageOf,
+  joinHalves,
   FW,
   FH,
 } from "../src/fitCore.ts";
@@ -183,4 +184,20 @@ test("an exact sheet is used as it is; pages stack into one character sheet and 
   assert.deepEqual(pageOf(both, 0).rgba, a.rgba);
   assert.equal(pageOf(both, 1).height, 9 * FH);
   assert.equal(pageOf(a, 1), null, "one page only");
+});
+
+test("two fitted halves join into one 16-column page", () => {
+  const half = (value) => {
+    const width = FW * 8, height = FH * 9;
+    const rgba = new Uint8ClampedArray(width * height * 4).fill(value);
+    return { width, height, rgba };
+  };
+  const page = joinHalves(half(10), half(200));
+  assert.equal(page.width, FW * 16);
+  assert.equal(page.height, FH * 9);
+  const at = (x, y) => page.rgba[(y * page.width + x) * 4];
+  assert.equal(at(0, 0), 10);
+  assert.equal(at(FW * 8 - 1, FH * 9 - 1), 10);
+  assert.equal(at(FW * 8, 0), 200);
+  assert.equal(at(FW * 16 - 1, FH * 9 - 1), 200);
 });

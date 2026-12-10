@@ -69,10 +69,9 @@ eggshell hat on the newborn matches (golden is the rare exception).
 
 ## Avatar creator (Settings > Pet > New character / Edit)
 Built: a Character window with name, description, Copy prompt for the reference and both
-pages, Choose image per page (fitted in the app, found counts, problems, Copy fix prompt),
-and a preview that plays any of the 36 actions before saving. Edit reopens a saved
-character in the same window. Not yet: half-page uploads, per-generator prompts,
-`.agentpaw` files, storing the reference image.
+pages, Choose image per page or per half (fitted in the app, found counts, problems, Copy fix
+prompt), and a preview that plays any of the 36 actions before saving. Edit reopens a saved
+character in the same window. See the build order for what else is done.
 
 
 - Step 0, character reference: an image. Either the user's own (a drawing, or a photo of
@@ -110,6 +109,9 @@ character in the same window. Not yet: half-page uploads, per-generator prompts,
    minutes, waving at a friend when another pet appears, and idle fidgets (scratch, daydream,
    ball, sneeze) every 1 to 2.5 minutes. All fall back to the state's own pose.
 5. Avatar creator, prompts per generator, checks with fix prompts, `.agentpaw` files.
-   **Character window done;** per-generator prompts and `.agentpaw` files still to do.
+   **Done:** Character window, prompts worded for ChatGPT, Gemini or other generators, a page
+   from two 9 x 8 halves, the reference picture kept with the character, and `.agentpaw`
+   files (one JSON file: name, description, PNG sheet, reference) via Export… in the Character
+   window and Import… in Settings › Pet.
 6. Built-in characters redrawn with both pages. Poses tab grouped by page.
 7. Later: wandering with the walk rows.

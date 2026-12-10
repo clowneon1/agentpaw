@@ -7,7 +7,7 @@
 
 .character-fields {
   display: grid;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: 200px 1fr 130px;
   gap: 12px;
 }
 
@@ -81,4 +81,31 @@
 .character-preview .sheet-grid {
   margin-top: 0;
   background-color: transparent;
+}
+
+.reference-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.reference-thumb {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  border: 1px solid #dcdce2;
+  border-radius: 6px;
+  background: #fafafa;
+  flex: none;
+}
+
+.slot-row {
+  border-top: 1px dashed #e4e4ea;
+  padding-top: 6px;
+  margin-top: 6px;
+}
+
+.split-flag {
+  margin: 0;
+  font-size: 12px;
 }

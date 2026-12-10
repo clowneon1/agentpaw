@@ -1,15 +1,16 @@
 // Character window: make a new character, or edit one, from generated pages.
-// Page A (required) and Page B (optional) each come from one generated picture; the box a
-// picture goes into decides where it goes, never its file name. The app fits each page itself
-// (fitCore), shows what it found, and previews every action before anything is saved.
+// Page A (required) and Page B (optional) each come from one generated picture, or from two
+// half pictures (9 x 8 each) for generators that can't fit 16 poses in a row. The box a
+// picture goes into decides where it goes, never its file name. The app fits each picture
+// itself (fitCore), shows what it found, and previews every action before anything is saved.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./Settings.css";
 import "./Character.css";
 import { ACTIONS, onSheet, startColumn, type Action } from "./actions";
-import { fixPrompt, pagePrompt, referencePrompt } from "./characterPrompts";
-import { FH, FW, PAGE_ROWS, fitPage, pageOf, stackPages, type FitResult, type Img } from "./fitCore";
+import { GENERATORS, fixPrompt, halfPrompt, pagePrompt, referencePrompt, type Generator } from "./characterPrompts";
+import { FH, FW, PAGE_ROWS, fitPage, joinHalves, pageOf, stackPages, type FitResult, type Img } from "./fitCore";
 import { fileToImg, imgToObjectUrl, imgToPng, toBase64, urlToImg } from "./imageIO";
 
 interface AvatarInfo {
@@ -22,20 +23,41 @@ interface AvatarInfo {
   rows: number;
 }
 
-interface PageState {
-  page: Img | null; // the fitted page
+/** One picture slot: a whole page, or one half of it. */
+interface Slot {
+  page: Img | null; // the fitted picture
   result: FitResult | null; // what the last fit found
   busy: boolean;
   source: string | null; // the chosen file's name, for the user
 }
 
-const EMPTY: PageState = { page: null, result: null, busy: false, source: null };
+/** A page: one whole picture, or two halves joined side by side. */
+interface PageState {
+  split: boolean;
+  whole: Slot;
+  halves: [Slot, Slot];
+}
+
+const EMPTY: Slot = { page: null, result: null, busy: false, source: null };
+const EMPTY_PAGE: PageState = { split: false, whole: EMPTY, halves: [EMPTY, EMPTY] };
 const PAGE_NAMES = ["Page A", "Page B"];
+const HALF_NAMES = ["Left half (poses 1-8)", "Right half (poses 9-16)"];
 const PAGE_HINTS = [
   "Required. Core states (idle, sleep, think, work, needs you, done, error) and life and touch (waking, petted, picked up…).",
   "Optional. Feelings about the work (reading, proud, comforts you…) and personality (sneeze, daydream, love…).",
 ];
 const PREVIEW_FPS = 6;
+const GENERATOR_KEY = "agentpaw.generator";
+
+/** The fitted page: the whole picture, or the halves joined (the left alone is a classic 8-column page). */
+function pageImage(p: PageState): Img | null {
+  if (!p.split) return p.whole.page;
+  const [left, right] = p.halves;
+  if (left.page && right.page) return joinHalves(left.page, right.page);
+  return left.page;
+}
+
+const busy = (p: PageState) => p.whole.busy || p.halves.some((h) => h.busy);
 
 /** Copies text, with a fallback for windows where the clipboard API is not allowed. */
 async function copyText(text: string): Promise<void> {
@@ -51,31 +73,30 @@ async function copyText(text: string): Promise<void> {
   }
 }
 
-/** The page's state after fitting a picture. Runs after a paint, so "Fitting…" shows first. */
-function fitLater(img: Img, source: string, done: (s: PageState) => void) {
-  window.setTimeout(() => {
-    const result = fitPage(img);
-    done({ page: result.sheet, result, busy: false, source });
-  }, 30);
-}
-
 export function CharacterWindow() {
   const startId = (window as unknown as { __CHARACTER_ID__?: string | null }).__CHARACTER_ID__ ?? null;
   const [id, setId] = useState<string | null>(startId);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
-  const [pages, setPages] = useState<[PageState, PageState]>([EMPTY, EMPTY]);
+  const [generator, setGenerator] = useState<Generator>(
+    () => (localStorage.getItem(GENERATOR_KEY) as Generator | null) ?? "chatgpt",
+  );
+  const [reference, setReference] = useState<{ url: string; upload: string | null } | null>(null);
+  const [pages, setPages] = useState<[PageState, PageState]>([EMPTY_PAGE, EMPTY_PAGE]);
   const [status, setStatus] = useState<{ ok: boolean; text: string } | null>(null);
   const [loading, setLoading] = useState(startId !== null);
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const refInput = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     document.body.classList.add("settings-view");
     return () => document.body.classList.remove("settings-view");
   }, []);
 
-  // Editing: load the saved character and split its sheet into pages.
+  useEffect(() => localStorage.setItem(GENERATOR_KEY, generator), [generator]);
+
+  // Editing: load the saved character, its reference picture, and split its sheet into pages.
   useEffect(() => {
     if (startId === null) return;
     (async () => {
@@ -85,16 +106,18 @@ export function CharacterWindow() {
         if (!info) throw new Error("this character no longer exists");
         setName(info.displayName);
         setDescription(info.description ?? "");
+        const refUrl = await invoke<string | null>("avatar_reference", { id: startId }).catch(() => null);
+        if (refUrl) setReference({ url: refUrl, upload: null });
         const sheet = await urlToImg(await invoke<string>("avatar_sheet", { id: startId }));
         const standard = info.frameWidth === FW && info.frameHeight === FH;
+        const saved = (p: Img | null): PageState =>
+          p ? { ...EMPTY_PAGE, whole: { page: p, result: null, busy: false, source: "saved sheet" } } : EMPTY_PAGE;
         if (standard) {
-          const saved = (p: Img | null): PageState =>
-            p ? { page: p, result: null, busy: false, source: "saved sheet" } : EMPTY;
           setPages([saved(pageOf(sheet, 0)), saved(pageOf(sheet, 1))]);
         } else {
           // An older sheet with other frame sizes: fit it again, as Page A.
           const result = fitPage(sheet);
-          setPages([{ page: result.sheet, result, busy: false, source: "saved sheet" }, EMPTY]);
+          setPages([{ ...EMPTY_PAGE, whole: { page: result.sheet, result, busy: false, source: "saved sheet" } }, EMPTY_PAGE]);
         }
       } catch (e) {
         setStatus({ ok: false, text: `Could not open the character: ${e}` });
@@ -104,26 +127,54 @@ export function CharacterWindow() {
     })();
   }, [startId]);
 
-  const setPage = (index: 0 | 1, next: PageState) =>
-    setPages((prev) => (index === 0 ? [next, prev[1]] : [prev[0], next]));
+  /** Changes one slot of one page: the whole picture (half null) or a half. */
+  const setSlot = (index: 0 | 1, half: 0 | 1 | null, slot: Slot) =>
+    setPages((prev) => {
+      const p = prev[index];
+      const next: PageState =
+        half === null ? { ...p, whole: slot } : { ...p, halves: half === 0 ? [slot, p.halves[1]] : [p.halves[0], slot] };
+      return index === 0 ? [next, prev[1]] : [prev[0], next];
+    });
 
-  const choose = async (index: 0 | 1, file: File) => {
+  const setSplit = (index: 0 | 1, split: boolean) =>
+    setPages((prev) => {
+      const next = { ...prev[index], split };
+      return index === 0 ? [next, prev[1]] : [prev[0], next];
+    });
+
+  const choose = async (index: 0 | 1, half: 0 | 1 | null, file: File) => {
     setStatus(null);
-    setPage(index, { ...EMPTY, busy: true, source: file.name });
+    setSlot(index, half, { ...EMPTY, busy: true, source: file.name });
     try {
       const img = await fileToImg(file);
-      fitLater(img, file.name, (s) => setPage(index, s));
+      // Runs after a paint, so "Fitting…" shows first.
+      window.setTimeout(() => {
+        const result = fitPage(img);
+        setSlot(index, half, { page: result.sheet, result, busy: false, source: file.name });
+      }, 30);
       setDirty(true);
     } catch (e) {
-      setPage(index, EMPTY);
+      setSlot(index, half, EMPTY);
+      setStatus({ ok: false, text: `Could not read ${file.name}: ${e}` });
+    }
+  };
+
+  const chooseReference = async (file: File) => {
+    try {
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      setReference({ url: URL.createObjectURL(file), upload: toBase64(bytes) });
+      setDirty(true);
+    } catch (e) {
       setStatus({ ok: false, text: `Could not read ${file.name}: ${e}` });
     }
   };
 
   // The whole sheet as it will be saved.
-  const sheet = useMemo(() => (pages[0].page ? stackPages(pages[0].page, pages[1].page) : null), [pages]);
+  const pageA = useMemo(() => pageImage(pages[0]), [pages]);
+  const pageB = useMemo(() => pageImage(pages[1]), [pages]);
+  const sheet = useMemo(() => (pageA ? stackPages(pageA, pageB) : null), [pageA, pageB]);
 
-  const canSave = name.trim() !== "" && sheet !== null && !saving && !pages.some((p) => p.busy);
+  const canSave = name.trim() !== "" && sheet !== null && !saving && !pages.some(busy);
 
   const save = async () => {
     if (!sheet) return;
@@ -136,9 +187,11 @@ export function CharacterWindow() {
         name: name.trim(),
         description,
         sheet: toBase64(png),
+        reference: reference?.upload ?? null,
       });
       setId(saved.id);
       setDirty(false);
+      if (reference) setReference({ ...reference, upload: null });
       setStatus({ ok: true, text: `Saved "${saved.displayName}". Choose it under Character in Settings, or for one pet under Your pets.` });
     } catch (e) {
       setStatus({ ok: false, text: String(e) });
@@ -146,6 +199,18 @@ export function CharacterWindow() {
       setSaving(false);
     }
   };
+
+  const exportFile = async () => {
+    if (!id) return;
+    try {
+      const path = await invoke<string | null>("export_character", { id });
+      if (path) setStatus({ ok: true, text: `Exported to ${path}. Anyone with agentpaw can import it in Settings › Pet.` });
+    } catch (e) {
+      setStatus({ ok: false, text: String(e) });
+    }
+  };
+
+  const copied = (what: string) => setStatus({ ok: true, text: `${what} copied.` });
 
   if (loading) return <div className="settings">Loading…</div>;
 
@@ -179,19 +244,47 @@ export function CharacterWindow() {
               }}
             />
           </label>
+          <label className="field">
+            Prompts for
+            <select value={generator} onChange={(e) => setGenerator(e.target.value as Generator)}>
+              {GENERATORS.map(([g, label]) => (
+                <option key={g} value={g}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
 
         <div className="page-box">
           <div className="page-head">
             <strong>Step 0 · Character reference</strong>
-            <button onClick={() => copyText(referencePrompt(description)).then(() => setStatus({ ok: true, text: "Reference prompt copied." }))}>
-              Copy prompt
-            </button>
+            <span className="page-buttons">
+              <button onClick={() => copyText(referencePrompt(description, undefined, generator)).then(() => copied("Reference prompt"))}>
+                Copy prompt
+              </button>
+              <button onClick={() => refInput.current?.click()}>{reference ? "Replace picture…" : "Choose picture…"}</button>
+            </span>
+            <input
+              ref={refInput}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              hidden
+              onChange={(e) => {
+                const file = e.target.files?.[0];
+                e.target.value = "";
+                if (file) chooseReference(file);
+              }}
+            />
           </div>
-          <p className="hint">
-            Generate one clean picture of the character first (or use your own drawing), and attach it to both page
-            prompts. It keeps every pose looking like the same character.
-          </p>
+          <div className="reference-row">
+            {reference && <img className="reference-thumb" src={reference.url} alt="Character reference" />}
+            <p className="hint">
+              Generate one clean picture of the character first (or use your own drawing), and attach it to every page
+              prompt. It keeps every pose looking like the same character. It is kept with the character, so you can
+              attach it again later.
+            </p>
+          </div>
         </div>
 
         {([0, 1] as const).map((index) => (
@@ -200,9 +293,21 @@ export function CharacterWindow() {
             index={index}
             state={pages[index]}
             description={description}
-            onChoose={(file) => choose(index, file)}
-            onRemove={index === 1 ? () => (setPage(1, EMPTY), setDirty(true)) : undefined}
-            onCopied={(what) => setStatus({ ok: true, text: `${what} copied.` })}
+            generator={generator}
+            onSplit={(split) => {
+              setSplit(index, split);
+              setDirty(true);
+            }}
+            onChoose={(half, file) => choose(index, half, file)}
+            onRemove={
+              index === 1
+                ? () => {
+                    setPages((prev) => [prev[0], EMPTY_PAGE]);
+                    setDirty(true);
+                  }
+                : undefined
+            }
+            onCopied={copied}
           />
         ))}
 
@@ -212,10 +317,15 @@ export function CharacterWindow() {
       <footer className="settings-footer">
         <div className="settings-status" role="status">
           {status ? <span className={status.ok ? "ok" : "error"}>{status.text}</span> : null}
-          {!status && !pages[0].page ? <span>Add Page A to see the character.</span> : null}
-          {!status && pages[0].page && dirty ? <span>Not saved yet.</span> : null}
+          {!status && !pageA ? <span>Add Page A to see the character.</span> : null}
+          {!status && pageA && dirty ? <span>Not saved yet.</span> : null}
         </div>
         <div className="settings-actions">
+          {id && (
+            <button onClick={exportFile} disabled={dirty} title={dirty ? "Save first" : "Save as one .agentpaw file to share"}>
+              Export…
+            </button>
+          )}
           <button className="primary" onClick={save} disabled={!canSave || (!dirty && id !== null)}>
             {saving ? "Saving…" : "Save character"}
           </button>
@@ -229,6 +339,8 @@ function PageBox({
   index,
   state,
   description,
+  generator,
+  onSplit,
   onChoose,
   onRemove,
   onCopied,
@@ -236,26 +348,83 @@ function PageBox({
   index: 0 | 1;
   state: PageState;
   description: string;
-  onChoose: (file: File) => void;
+  generator: Generator;
+  onSplit: (split: boolean) => void;
+  onChoose: (half: 0 | 1 | null, file: File) => void;
   onRemove?: () => void;
   onCopied: (what: string) => void;
 }) {
-  const input = useRef<HTMLInputElement>(null);
-  const result = state.result;
-  const problems = result?.problems ?? [];
+  const added = pageImage(state) !== null;
+  const problem = (state.split ? state.halves : [state.whole]).some((s) => (s.result?.problems.length ?? 0) > 0);
   return (
-    <div className={problems.length ? "page-box page-box-problem" : "page-box"}>
+    <div className={problem ? "page-box page-box-problem" : "page-box"}>
       <div className="page-head">
         <strong>{PAGE_NAMES[index]}</strong>
-        <span className="hint">{state.busy ? "Fitting…" : state.page ? `✓ ${state.source}` : "not added"}</span>
+        <label className="flag split-flag">
+          <input type="checkbox" checked={state.split} onChange={(e) => onSplit(e.target.checked)} />
+          Two halves (9 x 8 each)
+        </label>
+        <span className="page-buttons">{onRemove && added && <button onClick={onRemove}>Remove</button>}</span>
+      </div>
+      <p className="hint">{PAGE_HINTS[index]}</p>
+      {state.split ? (
+        ([0, 1] as const).map((half) => (
+          <SlotRow
+            key={half}
+            title={HALF_NAMES[half]}
+            slot={state.halves[half]}
+            prompt={() => halfPrompt(index, half, description, undefined, generator)}
+            poses={8}
+            onChoose={(file) => onChoose(half, file)}
+            onCopied={onCopied}
+          />
+        ))
+      ) : (
+        <SlotRow
+          title="Whole page"
+          slot={state.whole}
+          prompt={() => pagePrompt(index, description, undefined, generator)}
+          poses={16}
+          onChoose={(file) => onChoose(null, file)}
+          onCopied={onCopied}
+        />
+      )}
+      {state.split && state.halves[0].page && !state.halves[1].page && (
+        <p className="hint">Add the right half too: on its own the left half is a classic 8-column page, without waking, petting or picking up.</p>
+      )}
+    </div>
+  );
+}
+
+/** One picture: copy its prompt, choose an image, and see what the fit found. */
+function SlotRow({
+  title,
+  slot,
+  prompt,
+  poses,
+  onChoose,
+  onCopied,
+}: {
+  title: string;
+  slot: Slot;
+  prompt: () => string;
+  poses: number;
+  onChoose: (file: File) => void;
+  onCopied: (what: string) => void;
+}) {
+  const input = useRef<HTMLInputElement>(null);
+  const result = slot.result;
+  const problems = result?.problems ?? [];
+  return (
+    <div className="slot-row">
+      <div className="page-head">
+        <span>{title}</span>
+        <span className="hint">{slot.busy ? "Fitting…" : slot.page ? `✓ ${slot.source}` : "not added"}</span>
         <span className="page-buttons">
-          <button onClick={() => copyText(pagePrompt(index, description)).then(() => onCopied(`${PAGE_NAMES[index]} prompt`))}>
-            Copy prompt
+          <button onClick={() => copyText(prompt()).then(() => onCopied(`${title} prompt`))}>Copy prompt</button>
+          <button onClick={() => input.current?.click()} disabled={slot.busy}>
+            {slot.page || problems.length ? "Replace image…" : "Choose image…"}
           </button>
-          <button onClick={() => input.current?.click()} disabled={state.busy}>
-            {state.page || problems.length ? "Replace image…" : "Choose image…"}
-          </button>
-          {onRemove && state.page && <button onClick={onRemove}>Remove</button>}
         </span>
         <input
           ref={input}
@@ -269,17 +438,14 @@ function PageBox({
           }}
         />
       </div>
-      <p className="hint">{PAGE_HINTS[index]}</p>
-      {result && result.found.length > 0 && (
-        <p className="hint">Poses found per row: {result.found.join(" · ")}</p>
-      )}
+      {result && result.found.length > 0 && <p className="hint">Poses found per row: {result.found.join(" · ")}</p>}
       {problems.map((p) => (
         <p key={p} className="error">
           {p}
         </p>
       ))}
       {problems.length > 0 && (
-        <button onClick={() => copyText(fixPrompt(problems)).then(() => onCopied("Fix prompt"))}>Copy fix prompt</button>
+        <button onClick={() => copyText(fixPrompt(problems, poses)).then(() => onCopied("Fix prompt"))}>Copy fix prompt</button>
       )}
       {result?.notes.map((n) => (
         <p key={n} className="hint">
@@ -379,7 +545,7 @@ function Preview({ sheet }: { sheet: Img }) {
         )}
       </div>
       <p className="hint">
-        Check each action plays the right movement. If a row is wrong, replace that page with a corrected picture, or
+        Check each action plays the right movement. If a row is wrong, replace that picture with a corrected one, or
         point the action at other cells later in Settings › Poses.
       </p>
     </div>

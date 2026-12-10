@@ -291,6 +291,109 @@ pub fn data_url(root: &Path, id: &str) -> Result<String, String> {
     Ok(format!("data:{mime};base64,{}", base64(&bytes)))
 }
 
+/// Most a reference picture may weigh.
+const MAX_REFERENCE_BYTES: usize = 10 * 1024 * 1024;
+/// Most an `.agentpaw` file may weigh.
+pub const MAX_PACK_BYTES: u64 = 40 * 1024 * 1024;
+/// The format name inside an `.agentpaw` file.
+pub const PACK_FORMAT: &str = "agentpaw-character";
+const REFERENCE_KINDS: [(&str, &str); 3] = [("png", "image/png"), ("jpg", "image/jpeg"), ("webp", "image/webp")];
+
+/// The file extension and MIME type of a PNG, JPEG or WebP image, from its first bytes.
+fn image_kind(bytes: &[u8]) -> Option<(&'static str, &'static str)> {
+    if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
+        Some(REFERENCE_KINDS[0])
+    } else if bytes.starts_with(&[0xff, 0xd8, 0xff]) {
+        Some(REFERENCE_KINDS[1])
+    } else if bytes.len() >= 12 && &bytes[..4] == b"RIFF" && &bytes[8..12] == b"WEBP" {
+        Some(REFERENCE_KINDS[2])
+    } else {
+        None
+    }
+}
+
+/// A character's reference picture, if it has one: `reference.png`, `.jpg` or `.webp`.
+fn reference_file(root: &Path, id: &str) -> Option<(PathBuf, &'static str)> {
+    REFERENCE_KINDS
+        .iter()
+        .map(|(ext, mime)| (root.join(id).join(format!("reference.{ext}")), *mime))
+        .find(|(path, _)| path.is_file())
+}
+
+/// Keeps the picture the character was drawn from, replacing any earlier one. The app never
+/// reads it; it is there to attach to prompts again later.
+pub fn save_reference(root: &Path, id: &str, bytes: &[u8]) -> Result<(), String> {
+    info(root, id)?;
+    if is_shipped(id) {
+        return Err("a built-in character can't be changed".into());
+    }
+    if bytes.len() > MAX_REFERENCE_BYTES {
+        return Err("the reference picture is larger than 10 MB".into());
+    }
+    let (ext, _) = image_kind(bytes).ok_or("the reference must be a PNG, JPEG or WebP image")?;
+    if let Some((old, _)) = reference_file(root, id) {
+        fs::remove_file(old).map_err(|e| e.to_string())?;
+    }
+    let dir = root.join(id);
+    let tmp = dir.join("reference.tmp");
+    fs::write(&tmp, bytes).map_err(|e| e.to_string())?;
+    fs::rename(&tmp, dir.join(format!("reference.{ext}"))).map_err(|e| e.to_string())
+}
+
+/// The reference picture as a data URL, or None if the character has none.
+pub fn reference_data_url(root: &Path, id: &str) -> Result<Option<String>, String> {
+    info(root, id)?;
+    let Some((path, mime)) = reference_file(root, id) else { return Ok(None) };
+    let bytes = fs::read(path).map_err(|e| e.to_string())?;
+    Ok(Some(format!("data:{mime};base64,{}", base64(&bytes))))
+}
+
+/// A character as one `.agentpaw` file: JSON with its name, description, PNG sheet and
+/// reference picture, so it can be shared and imported elsewhere.
+pub fn pack(root: &Path, id: &str) -> Result<String, String> {
+    let info = info(root, id)?;
+    let sheet = fs::read(sheet_path(root, id)?).map_err(|e| e.to_string())?;
+    if !sheet.starts_with(&[0x89, b'P', b'N', b'G']) {
+        return Err("only PNG sheets can be exported: open the character in the Character window and save it once".into());
+    }
+    let reference = match reference_file(root, id) {
+        Some((path, mime)) => {
+            let bytes = fs::read(path).map_err(|e| e.to_string())?;
+            json!({ "type": mime, "data": base64(&bytes) })
+        }
+        None => Value::Null,
+    };
+    let pack = json!({
+        "format": PACK_FORMAT,
+        "version": 1,
+        "name": info.display_name,
+        "description": info.description,
+        "sheet": base64(&sheet),
+        "reference": reference,
+    });
+    serde_json::to_string(&pack).map_err(|e| e.to_string())
+}
+
+/// Imports an `.agentpaw` file as a new character. The sheet is checked like a saved one. A
+/// broken reference picture is skipped; the character still comes in.
+pub fn unpack(root: &Path, text: &str) -> Result<AvatarInfo, String> {
+    let pack: Value = serde_json::from_str(text).map_err(|_| "this is not an .agentpaw file".to_string())?;
+    if pack.get("format").and_then(Value::as_str) != Some(PACK_FORMAT) {
+        return Err("this is not an .agentpaw file".into());
+    }
+    if pack.get("version").and_then(Value::as_u64) != Some(1) {
+        return Err("this .agentpaw file is from a newer version of agentpaw".into());
+    }
+    let text_of = |key: &str| pack.get(key).and_then(Value::as_str).unwrap_or("");
+    let sheet = base64_decode(text_of("sheet")).ok_or("the sheet in this file is damaged")?;
+    let saved = save(root, None, text_of("name"), text_of("description"), &sheet)?;
+    let reference = pack.get("reference").and_then(|r| r.get("data")).and_then(Value::as_str).and_then(base64_decode);
+    if let Some(bytes) = reference {
+        let _ = save_reference(root, &saved.id, &bytes);
+    }
+    Ok(saved)
+}
+
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
 /// Decodes standard base64 (padding optional). None if it is not base64.
@@ -363,6 +466,48 @@ mod tests {
 
     fn grid(fw: u32, fh: u32, columns: u32, rows: u32) -> Grid {
         Grid { frame_width: fw, frame_height: fh, columns, rows }
+    }
+
+    const JPEG: &[u8] = &[0xff, 0xd8, 0xff, 0xe0, 1, 2, 3];
+
+    #[test]
+    fn a_reference_picture_is_kept_replaced_and_read_back() {
+        let root = temp_root("reference");
+        let saved = save(&root, None, "Snow Pup", "", &png_bytes(1536, 1872)).unwrap();
+        assert_eq!(reference_data_url(&root, &saved.id), Ok(None));
+        save_reference(&root, &saved.id, &png_bytes(10, 10)).unwrap();
+        assert!(reference_data_url(&root, &saved.id).unwrap().unwrap().starts_with("data:image/png;base64,"));
+        save_reference(&root, &saved.id, JPEG).unwrap();
+        assert!(!root.join(&saved.id).join("reference.png").exists(), "the old one is replaced");
+        assert!(reference_data_url(&root, &saved.id).unwrap().unwrap().starts_with("data:image/jpeg;base64,"));
+        assert!(save_reference(&root, &saved.id, b"not an image").is_err());
+        assert!(save_reference(&root, "missing", JPEG).is_err());
+    }
+
+    #[test]
+    fn a_character_packs_into_one_file_and_unpacks_as_a_new_one() {
+        let root = temp_root("pack");
+        let saved = save(&root, None, "Snow Pup", "a fluffy pup", &png_bytes(3072, 3744)).unwrap();
+        save_reference(&root, &saved.id, JPEG).unwrap();
+        let text = pack(&root, &saved.id).unwrap();
+        let other = temp_root("unpack");
+        let back = unpack(&other, &text).unwrap();
+        assert_eq!((back.display_name.as_str(), back.description.as_str()), ("Snow Pup", "a fluffy pup"));
+        assert_eq!((back.columns, back.rows), (16, 18));
+        assert_eq!(fs::read(sheet_path(&other, &back.id).unwrap()).unwrap(), png_bytes(3072, 3744));
+        assert!(reference_data_url(&other, &back.id).unwrap().unwrap().starts_with("data:image/jpeg"));
+        // Importing twice makes a second character, never overwriting the first.
+        assert_ne!(unpack(&other, &text).unwrap().id, back.id);
+    }
+
+    #[test]
+    fn unpack_refuses_other_files_and_newer_versions() {
+        let root = temp_root("unpack-bad");
+        assert!(unpack(&root, "{ nope").unwrap_err().contains("not an .agentpaw"));
+        assert!(unpack(&root, r#"{"format":"other","version":1}"#).unwrap_err().contains("not an .agentpaw"));
+        assert!(unpack(&root, r#"{"format":"agentpaw-character","version":2}"#).unwrap_err().contains("newer"));
+        let bad_sheet = format!(r#"{{"format":"agentpaw-character","version":1,"name":"X","sheet":"{}"}}"#, base64(b"GIF89a"));
+        assert!(unpack(&root, &bad_sheet).unwrap_err().contains("PNG"));
     }
 
     #[test]

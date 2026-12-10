@@ -200,6 +200,15 @@ function PetTab({
   const openCharacter = (id: string | null) =>
     invoke("open_character", { id }).catch((e) => onError(String(e)));
   const editable = avatars.some((a) => a.id === draft.avatar);
+  // An .agentpaw file comes in as a new character, chosen at once (Save to keep the choice).
+  const importFile = async () => {
+    try {
+      const info = await invoke<AvatarInfo | null>("import_character");
+      if (info) setDraft({ ...draft, avatar: info.id });
+    } catch (e) {
+      onError(String(e));
+    }
+  };
 
   const options: AvatarInfo[] = [
     { id: "bundled", displayName: "Fluffy Dog (default)", frameWidth: 0, frameHeight: 0 },
@@ -238,6 +247,9 @@ function PetTab({
           </select>
         </label>
         <button onClick={() => openCharacter(null)}>New character…</button>
+        <button onClick={importFile} title="Add a character someone shared as an .agentpaw file">
+          Import…
+        </button>
         <button
           onClick={() => openCharacter(draft.avatar)}
           disabled={!editable}
