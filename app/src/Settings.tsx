@@ -15,6 +15,7 @@ import {
   LIMITS,
   clampPose,
   firstProblem,
+  hatchRequest,
   poseShown,
   type LimitKey,
   type SettingsFull,
@@ -321,7 +322,14 @@ function PetNames({ options }: { options: AvatarInfo[] }) {
       .then(setPets)
       .catch(() => setPets([]));
   };
-  useEffect(load, []);
+  useEffect(() => {
+    load();
+    // A pet hatched or released elsewhere (terminal, pet menu) shows up here too.
+    const unlisten = listen("pet-projects", load);
+    return () => {
+      unlisten.then((stop) => stop());
+    };
+  }, []);
 
   const rename = (project: string, name: string) => {
     setError(null);
@@ -347,6 +355,7 @@ function PetNames({ options }: { options: AvatarInfo[] }) {
 
   return (
     <>
+      <HatchForm options={options} />
       <h2>Your pets</h2>
       <ul className="pet-names">
         {pets.map((pet) => (
@@ -377,10 +386,97 @@ function PetNames({ options }: { options: AvatarInfo[] }) {
         ))}
       </ul>
       <p className="hint">
-        {error ??
-          (pets.length === 0 ? "No pets yet. " : "") +
-            "Run agentpaw hatch in a project folder, for example agentpaw hatch penguin Pip. With no name the pet is called Flora."}
+        {error ?? (pets.length === 0 ? "No pets yet. Hatch one above." : "Names and characters change at once.")}
       </p>
+    </>
+  );
+}
+
+/** Hatches a pet for a project: one Claude is working in now, or any folder. */
+function HatchForm({ options }: { options: AvatarInfo[] }) {
+  const [seen, setSeen] = useState<string[]>([]);
+  const [project, setProject] = useState("");
+  const [name, setName] = useState("");
+  const [avatar, setAvatar] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
+
+  useEffect(() => {
+    const load = () => {
+      invoke<string[]>("projects_without_pet").then(setSeen).catch(() => setSeen([]));
+    };
+    load();
+    const unlisten = listen("pet-projects", load);
+    return () => {
+      unlisten.then((stop) => stop());
+    };
+  }, []);
+
+  const chooseFolder = async () => {
+    const picked = await invoke<string | null>("pick_folder").catch(() => null);
+    if (picked) {
+      setProject(picked);
+      setMessage(null);
+    }
+  };
+  const hatch = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const done = await invoke<string>("hatch_pet", hatchRequest(project, name, avatar));
+      setMessage({ ok: true, text: `Hatched a pet for ${done}. It follows Claude once the hooks are installed (Hooks tab).` });
+      setProject("");
+      setName("");
+    } catch (e) {
+      setMessage({ ok: false, text: String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <h2>Hatch a pet</h2>
+      <p className="hint">One pet per project. It shows what Claude Code is doing in that folder.</p>
+      <div className="hatch-project">
+        <button onClick={chooseFolder}>Choose project folder…</button>
+        <span className="hatch-chosen" title={project}>{project || "No project chosen"}</span>
+      </div>
+      {seen.length > 0 && (
+        <div className="hatch-seen">
+          <span className="hint">Active now:</span>
+          {seen.map((p) => (
+            <button key={p} aria-pressed={project === p} onClick={() => setProject(p)}>
+              {p}
+            </button>
+          ))}
+        </div>
+      )}
+      <div className="hatch-fields">
+        <label>
+          Name
+          <input value={name} maxLength={24} placeholder="Flora" onChange={(e) => setName(e.target.value)} />
+        </label>
+        <label>
+          Character
+          <select value={avatar} onChange={(e) => setAvatar(e.target.value)}>
+            <option value="">Same as above</option>
+            {options.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.displayName}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button className="primary" onClick={hatch} disabled={!project || busy}>
+          Hatch
+        </button>
+      </div>
+      {message && (
+        <p className={message.ok ? "ok" : "error"} role="status">
+          {message.text}
+        </p>
+      )}
     </>
   );
 }
@@ -637,7 +733,7 @@ function HooksTab({ onMessage }: { onMessage: (m: { ok: boolean; text: string })
     <div className="hooks-tab">
       <h2>Claude Code hooks</h2>
       <p className="hint">
-        The pet listens to seven Claude Code hooks. They run a small helper with Node.js, so Node must be on your PATH.
+        The pet listens to seven Claude Code hooks. They run agentpaw itself; nothing else is needed.
         Other hooks in the file are kept. A backup of the file is made before any change.
       </p>
       <label className="flag">

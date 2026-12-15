@@ -201,20 +201,43 @@ fn on_main(app: &tauri::AppHandle, f: impl FnOnce(&tauri::AppHandle) + Send + 's
     rx.recv().map_err(|e| e.to_string())
 }
 
-/// Gives a project its own pet. Async so it can wait for the main thread.
+/// Hatches a pet from Settings. `project` is a folder path or a project name. Returns the
+/// project's name. Async so it can wait for the main thread.
 #[tauri::command]
-async fn hatch_pet(app: tauri::AppHandle, project: String, name: Option<String>) -> Result<(), String> {
-    on_main(&app, move |app| windows::hatch(app, &project, name.as_deref(), None))
+async fn hatch_pet(
+    app: tauri::AppHandle,
+    project: String,
+    name: Option<String>,
+    avatar: Option<String>,
+) -> Result<String, String> {
+    check_avatar(avatar.as_deref())?;
+    let project = {
+        use tauri::Manager;
+        app.state::<windows::Pets>().check_hatch(&project, windows::cap(&app))?
+    };
+    let hatched = project.clone();
+    on_main(&app, move |app| windows::hatch(app, &project, name.as_deref(), avatar.as_deref()))?;
+    Ok(hatched)
+}
+
+/// Projects with Claude sessions but no pet yet.
+#[tauri::command]
+fn projects_without_pet(pets: tauri::State<'_, windows::Pets>) -> Vec<String> {
+    pets.without_pet()
+}
+
+/// A pet's own avatar must ship with the app or be imported. None follows the setting.
+fn check_avatar(avatar: Option<&str>) -> Result<(), String> {
+    match avatar {
+        Some(id) if !avatar::is_shipped(id) => avatar::info(&avatars_dir()?, id).map(|_| ()),
+        _ => Ok(()),
+    }
 }
 
 /// Gives a hatched pet its own avatar, or None to follow the avatar setting again.
 #[tauri::command]
 async fn set_pet_avatar(app: tauri::AppHandle, project: String, avatar: Option<String>) -> Result<(), String> {
-    if let Some(id) = &avatar {
-        if !avatar::is_shipped(id) {
-            avatar::info(&avatars_dir()?, id)?;
-        }
-    }
+    check_avatar(avatar.as_deref())?;
     on_main(&app, move |app| windows::set_avatar(app, &project, avatar.as_deref()))
 }
 
@@ -265,19 +288,21 @@ async fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
     windows::open_settings(&app)
 }
 
-/// Tray icon: Show sleeping pets, Settings and Quit. Right-click the tray icon to open the menu.
+/// Tray icon: Hatch a pet, Show sleeping pets, Settings and Quit. Right-click the tray icon to open the menu.
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::TrayIconBuilder;
+    let hatch = MenuItem::with_id(app, "hatch", "Hatch a pet…", true, None::<&str>)?;
     let wake = MenuItem::with_id(app, "wake", "Show sleeping pets", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit agentpaw", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&wake, &settings, &quit])?;
+    let menu = Menu::with_items(app, &[&hatch, &wake, &settings, &quit])?;
     let mut tray = TrayIconBuilder::with_id(windows::TRAY_ID)
         .tooltip("agentpaw: all quiet")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
-            "settings" => {
+            // The hatch form is on the Pet tab, which Settings opens on.
+            "settings" | "hatch" => {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
                     let _ = windows::open_settings(&app);
@@ -340,6 +365,7 @@ pub fn run() {
             open_character,
             open_settings,
             hatch_pet,
+            projects_without_pet,
             release_pet,
             rename_pet,
             set_pet_avatar,

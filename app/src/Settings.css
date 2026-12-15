@@ -270,6 +270,40 @@ button.primary {
   box-shadow: 0 -1px 4px rgba(0, 0, 0, 0.04);
 }
 
+/* Hatch form on the Pet tab. */
+.hatch-project,
+.hatch-seen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+}
+.hatch-chosen {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.hatch-seen button[aria-pressed="true"] {
+  outline: 2px solid #3b6fd4;
+}
+.hatch-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: end;
+  gap: 10px;
+  margin: 8px 0;
+}
+.hatch-fields label {
+  display: grid;
+  gap: 4px;
+}
+.settings-body p.ok {
+  color: #1b7f3b;
+}
+.settings-body p.error {
+  color: #b00020;
+}
+
 .pet-names {
   list-style: none;
   padding: 0;

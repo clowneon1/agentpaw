@@ -100,3 +100,8 @@ export function firstProblem(s: SettingsFull): string | null {
   }
   return null;
 }
+
+/** What the hatch form sends: a blank name or character is left out, so the app's defaults apply. */
+export function hatchRequest(project: string, name: string, avatar: string) {
+  return { project, name: name.trim() || null, avatar: avatar || null };
+}

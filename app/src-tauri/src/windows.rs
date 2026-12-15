@@ -75,6 +75,16 @@ impl Pets {
             .collect()
     }
 
+    /// Projects with Claude sessions but no pet yet, for the hatch form.
+    pub fn without_pet(&self) -> Vec<String> {
+        without_pet(&self.last.lock().unwrap(), &self.store.lock().unwrap())
+    }
+
+    /// The project a hatch from Settings is for, or why it can't hatch.
+    pub fn check_hatch(&self, typed: &str, max: usize) -> Result<String, String> {
+        check_hatch(&self.store.lock().unwrap(), typed, max)
+    }
+
     /// Writes the placements to disk. A failure is logged; the pets keep working.
     pub fn save_now(&self) {
         let store = self.store.lock().unwrap().clone();
@@ -93,6 +103,30 @@ pub struct NamedPet {
     pub avatar: Option<String>,
 }
 
+fn without_pet(views: &[PetView], store: &Store) -> Vec<String> {
+    views
+        .iter()
+        .map(|v| v.project.clone())
+        .filter(|p| !p.is_empty() && !store.hatched.contains(p))
+        .collect()
+}
+
+/// `typed` is a folder path or a project name. One pet per project, and no more than `max`,
+/// since a pet past the cap would be hatched without a window.
+fn check_hatch(store: &Store, typed: &str, max: usize) -> Result<String, String> {
+    let project = crate::hook::project_name(typed.trim());
+    if project.is_empty() {
+        return Err("Choose a project folder first.".to_string());
+    }
+    if store.hatched.contains(&project) {
+        return Err(format!("{project} already has a pet: {}.", name_of(store, &project)));
+    }
+    if store.hatched.len() >= max {
+        return Err(format!("You already have {max} pets, the most allowed. Release one or raise the limit."));
+    }
+    Ok(project)
+}
+
 /// Window label for a project. Stable for the same name, and only letters, digits and dashes.
 pub fn label_for(project: &str) -> String {
     let mut hash: u64 = 0xcbf2_9ce4_8422_2325; // FNV-1a
@@ -109,7 +143,7 @@ pub fn init_script(project: &str) -> String {
     format!("window.__PET_PROJECT__ = {value};")
 }
 
-fn cap(app: &AppHandle) -> usize {
+pub fn cap(app: &AppHandle) -> usize {
     let file = app.state::<crate::SettingsFile>();
     let max = file.current.lock().unwrap().max_pet_windows;
     max as usize
@@ -480,6 +514,29 @@ mod tests {
 
     fn view(state: PetState) -> PetView {
         PetView { project: "p".into(), state, text: None, name: None, avatar: None, tool: None, born: None }
+    }
+
+    #[test]
+    fn hatching_from_settings_takes_a_folder_and_refuses_what_cannot_open() {
+        let mut store = Store::default();
+        assert_eq!(check_hatch(&store, r"D:\work\my api\", 2), Ok("my api".to_string()));
+        assert_eq!(check_hatch(&store, "docs", 2), Ok("docs".to_string()));
+        assert!(check_hatch(&store, "  ", 2).is_err());
+        hatch_in(&mut store, "docs", Some("Mochi"));
+        assert!(check_hatch(&store, "C:/x/docs", 2).unwrap_err().contains("Mochi"));
+        hatch_in(&mut store, "api", None);
+        assert!(check_hatch(&store, "web", 2).unwrap_err().contains("2 pets"));
+    }
+
+    #[test]
+    fn projects_without_a_pet_are_offered() {
+        let mut store = Store::default();
+        hatch_in(&mut store, "p", None);
+        let mut other = view(PetState::Work);
+        other.project = "web".into();
+        let mut unnamed = view(PetState::Idle);
+        unnamed.project = String::new();
+        assert_eq!(without_pet(&[view(PetState::Idle), other, unnamed], &store), vec!["web".to_string()]);
     }
 
     #[test]

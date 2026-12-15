@@ -101,3 +101,9 @@ test("a pose outside the sheet in use falls back to the built-in pose", async ()
   assert.deepEqual([BUNDLED_SHEET.cols, BUNDLED_SHEET.rows], [16, 18]);
   assert.deepEqual([sheetFor("x", 192, 208, 16, 9).cols, sheetFor("x", 192, 208).cols], [16, 8]);
 });
+
+test("the hatch form leaves out a blank name and character", async () => {
+  const { hatchRequest } = await import("../src/settingsModel.ts");
+  assert.deepEqual(hatchRequest("D:/x/api", "  ", ""), { project: "D:/x/api", name: null, avatar: null });
+  assert.deepEqual(hatchRequest("api", " Pip ", "pip-penguin"), { project: "api", name: "Pip", avatar: "pip-penguin" });
+});
