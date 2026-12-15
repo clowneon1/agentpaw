@@ -2,12 +2,12 @@
 //
 //   node tools/make-sheets/references.mjs [folder]     default: dev-assets/character-refs
 //
-// Writes lineup.png (all six, large and at desktop size) and one PNG per character.
+// Writes lineup.png (all of them, large and at desktop size) and one PNG per picture.
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFS, FH, FW, STICKER, drawFrame, ell, foot, line, renderPng, st, tf } from "./maple.mjs";
+import { DEFS, FH, FW, STICKER, drawFrame, ell, line, renderPng, st, tf } from "./maple.mjs";
 
 // ---------- shared face ----------
 
@@ -20,49 +20,72 @@ const catSmile = (y, ink, w = 3.2) => line(`M-9,${y} Q-5,${y + 6} 0,${y} Q5,${y 
 const mirror = (f) => f + tf("scale(-1,1)", f);
 const at = (x, y, body) => tf(`translate(${x},${y})`, body);
 
-const BODY = "M96,118 C124,118 140,150 138,176 C136,194 116,197 96,197 C76,197 56,194 54,176 C52,150 68,118 96,118 Z";
 const limb = (d, fill, ink, w = 15.5) => line(d, w + 6.5, ink) + line(d, w, fill);
 
 // ---------- the characters ----------
 
-function dog() {
-  const INK = "#4a3128", FUR = "#fff4e2", SHADE = "#f1dbbd", HOOD = "#c5a9ea", HOOD_DEEP = "#a988d6", PINK = "#f58fa8";
-  const s = (w = 3.6) => st(w, INK);
-  const sleeve = (m) => limb(`M${96 - 28 * m},144 Q${96 - 40 * m},160 ${96 - 25 * m},171`, HOOD, INK) + ell(96 - 20 * m, 178, 10, 9.5, FUR, s());
-  const paw = (x, r) => tf(`translate(${x},189) rotate(${r})`, ell(0, 0, 15, 12, FUR, s()) + ell(0, 2, 6, 4.6, PINK, 'opacity=".75"') + [[-6, -5], [0, -7], [6, -5]].map(([a, b]) => ell(a, b, 2.3, 2.3, PINK, 'opacity=".75"')).join(""));
-  const ear = `<path d="M26,-40 C46,-54 70,-38 75,-8 C79,18 73,36 60,37 C47,38 43,20 43,4 C43,-14 38,-28 26,-40 Z" fill="url(#dogEar)" ${s()}/>${line("M58,14 Q60,24 66,24", 2.4, "#d9b890")}`;
-  return `<path d="M124,184 C150,190 172,170 167,147 C164,136 153,137 152,146 C146,142 139,148 141,157 C136,158 130,166 124,170 Z" fill="${FUR}" ${s()}/>
-    <path d="M52,122 C40,140 60,156 96,156 C132,156 152,140 140,122 Z" fill="${HOOD_DEEP}" ${s()}/>
-    <path d="${BODY}" fill="url(#hoodie)" ${s()}/>
-    ${line("M86,142 L84,158", 3, "#fff")}${line("M106,142 L108,158", 3, "#fff")}
-    ${paw(60, -14)}${paw(132, 14)}${sleeve(1)}${sleeve(-1)}
-    ${at(96, 94, `<path d="M0,-45 C32,-45 55,-26 57,3 C58,29 34,47 0,47 C-34,47 -58,29 -57,3 C-55,-26 -32,-45 0,-45 Z" fill="url(#dogFur)" ${s()}/>
-      <path d="M-17,-41 C-24,-55 -8,-62 -4,-52 C-2,-66 16,-63 12,-50 C22,-56 27,-44 17,-40 L10,-30 L-10,-30 Z" fill="#fffaf0"/>${line("M-17,-40 C-24,-55 -8,-62 -4,-52 C-2,-66 16,-63 12,-50 C22,-56 27,-44 17,-40", 3.6, INK)}
-      ${mirror(ear)}
-      ${ell(-23, -19, 7, 3.6, SHADE)}${ell(23, -19, 7, 3.6, SHADE)}${eyes(24, 4, INK, "#9a5a3a", 1.06)}${blush(36, 21, "#ff97a0", 0.65)}
-      <path d="M-7,13 Q0,9.5 7,13 Q5.5,20 0,21 Q-5.5,20 -7,13 Z" fill="${INK}"/>${ell(-2, 14.2, 2, 1.3, "#c49a8c")}
-      ${catSmile(24, INK)}<path d="M-5,28 Q0,38 5,28 Z" fill="#ff8f9b" ${st(2.4, INK)}/>
-      ${tf("translate(43,-40) rotate(14)", `<path d="M0,0 C-8,-14 -24,-14 -22,0 C-24,13 -8,12 0,0 Z M0,0 C8,-14 24,-14 22,0 C24,13 8,12 0,0 Z" fill="${PINK}" ${s(3.2)}/>${ell(0, 0, 5.5, 6, "#e8728f", s(3))}`)}`)}`;
+/** A cloud of round curls around an ellipse. */
+function curls(cx, cy, rx, ry, n, turn = 0) {
+  const p = Array.from({ length: n }, (_, i) => {
+    const a = turn + (i / n) * Math.PI * 2;
+    return [cx + Math.cos(a) * rx, cy + Math.sin(a) * ry];
+  });
+  return `M${p[0]} ` + p.map((from, i) => {
+    const to = p[(i + 1) % n], r = Math.hypot(to[0] - from[0], to[1] - from[1]) * 0.56;
+    return `A${r},${r} 0 0 1 ${to}`;
+  }).join(" ") + " Z";
 }
 
-function cat() {
-  const INK = "#2f3140", FUR = "#a3adbf", DEEP = "#76819a", WHITE = "#fbfbf7", PINK = "#f3a3ad", HAT = "#ffd24d", HAT_DEEP = "#e8ac1f";
+const bone = (ink) => `<path d="M-19,-4 C-25,-13 -35,-7 -30,0 C-35,7 -25,13 -19,4 L19,4 C25,13 35,7 30,0 C35,-7 25,-13 19,-4 Z" fill="#fffaf0" ${st(3.2, ink)}/>`;
+const fish = (ink) => `<path d="M17,0 L33,-11 Q29,0 33,11 Z" fill="#4fb0d2" ${st(3, ink)}/><path d="M-27,0 C-17,-15 8,-14 20,0 C8,14 -17,15 -27,0 Z" fill="#7fd0e8" ${st(3.2, ink)}/>${line("M-9,-8 Q-4,0 -9,8", 2.4, "#4fb0d2")}${line("M2,-5 Q6,0 2,5", 2.4, "#4fb0d2")}${ell(-17, -2.5, 2.4, 2.6, ink)}`;
+
+/** A chow chow: a lion's mane, small round ears, a curled tail and the breed's blue tongue. */
+function dog(think = false) {
+  const INK = "#4b2d20", FUR = "#eeb36b", MANE = "url(#mane)", LIGHT = "#fff0d2", DEEP = "#cf8d45", TONGUE = "#6672b8";
   const s = (w = 3.6) => st(w, INK);
-  const tail = "M122,184 C158,196 178,172 168,146 C160,124 148,112 162,96 C168,89 178,94 174,103";
-  const paw = (x, r) => tf(`translate(${x},189) rotate(${r})`, ell(0, 0, 14.5, 11.5, WHITE, s()) + ell(0, 2, 5.4, 4.2, PINK) + [[-5.6, -4.6], [0, -6.6], [5.6, -4.6]].map(([a, b]) => ell(a, b, 2.1, 2.1, PINK)).join(""));
-  const arm = (m) => limb(`M${96 - 27 * m},144 Q${96 - 36 * m},162 ${96 - 19 * m},176`, FUR, INK, 14) + ell(96 - 18 * m, 178, 9.6, 9, WHITE, s(3.2)) + line(`M${96 - 34 * m},158 L${96 - 25 * m},161`, 3.4, DEEP);
-  return `${line(tail, 21, INK)}${line(tail, 14.5, FUR)}<path d="${tail}" fill="none" stroke="${DEEP}" stroke-width="14.5" pathLength="100" stroke-dasharray="0 22 6 10 6 10 6 10 6 100"/><path d="${tail}" fill="none" stroke="${WHITE}" stroke-width="14.5" pathLength="100" stroke-dasharray="0 89 11 100"/>${ell(174, 103, 7.2, 7.2, WHITE)}
-    <path d="${BODY}" fill="url(#catFur)" ${s()}/>${ell(96, 168, 23, 27, WHITE)}
-    ${line("M58,158 L66,161", 3.6, DEEP)}${line("M134,158 L126,161", 3.6, DEEP)}
-    ${paw(61, -14)}${paw(131, 14)}${arm(1)}${arm(-1)}
-    ${at(96, 95, `${mirror(`<path d="M18,-34 C26,-52 40,-70 49,-69 C57,-67 59,-38 57,-12 Z" fill="${FUR}" ${s()}/><path d="M31,-37 C37,-50 44,-58 48,-57 C52,-53 52,-38 51,-25 Z" fill="${PINK}"/>`)}
-      <path d="M0,-44 C34,-44 58,-26 60,4 C61,30 36,46 0,46 C-36,46 -61,30 -60,4 C-58,-26 -34,-44 0,-44 Z" fill="url(#catFur)" ${s()}/>
-      ${mirror(line("M47,-1 L57,-3", 3.8, DEEP) + line("M48,9 L58,9", 3.8, DEEP))}
-      <path d="M0,4 C8,4 13,12 22,16 C34,21 32,43 0,43.5 C-32,43 -34,21 -22,16 C-13,12 -8,4 0,4 Z" fill="${WHITE}"/>
-      ${eyes(25, 3, INK, "#8fbf5a", 1.06)}${blush(38, 20, "#ff9aa0", 0.6)}
-      <path d="M-5.5,13.5 Q0,11 5.5,13.5 Q4,18.5 0,19.5 Q-4,18.5 -5.5,13.5 Z" fill="#e27f8d" ${st(2.2, INK)}/>${catSmile(23, INK)}
-      ${mirror(line("M45,18 L66,14", 2.2, INK) + line("M45,25 L65,27", 2.2, INK))}
-      ${tf("translate(-2,-41) rotate(-7)", `<path d="M-21,0 C-22,-27 -11,-33 0,-33 C11,-33 22,-27 21,0 Z" fill="${HAT}" ${s()}/><path d="M-35,3 Q-30,-6 0,-6 Q30,-6 35,3 Q22,10 0,10 Q-22,10 -35,3 Z" fill="${HAT}" ${s()}/>${line("M-19,-8 Q0,-3 19,-8", 4, HAT_DEEP)}${line("M-11,-21 Q-9,-26 -4,-27", 3.4, "#fff3c4")}`)}`)}`;
+  const foot = (x, r) => tf(`translate(${x},189) rotate(${r})`, ell(0, 0, 15.5, 12, LIGHT, s()) + ell(0, 2, 6, 4.6, "#b98066") + [[-6, -5], [0, -7], [6, -5]].map(([a, b]) => ell(a, b, 2.3, 2.3, "#b98066")).join(""));
+  const leg = (m) => limb(`M${96 - 23 * m},146 Q${96 - 27 * m},162 ${96 - 18 * m},176`, FUR, INK, 18) + ell(96 - 17 * m, 178, 11, 9.6, LIGHT, s());
+  const raised = limb("M124,158 Q150,158 134,140", FUR, INK, 17) + ell(132, 138, 10.5, 9.6, LIGHT, s());
+  const ear = `<path d="M26,-44 C24,-62 34,-72 44,-69 C55,-66 58,-52 54,-36 Z" fill="${FUR}" ${s()}/><path d="M34,-47 C33,-57 38,-62 44,-60 C50,-58 50,-50 48,-43 Z" fill="#c98268"/>`;
+  return `<path d="${curls(150, 142, 23, 24, 9, 0.3)}" fill="${MANE}" ${s()}/>${line("M150,128 C164,128 166,148 152,150 C144,150 143,141 149,140", 3, DEEP)}
+    <path d="${curls(96, 164, 43, 29, 13, 0.2)}" fill="${FUR}" ${s()}/>
+    ${foot(60, -14)}${foot(132, 14)}${leg(1)}${think ? "" : leg(-1)}
+    ${at(96, 95, `${mirror(tf("translate(43,-38) scale(.8) translate(-40,40)", ear))}<path d="${curls(0, 2, 62, 51, 17, 0.09)}" fill="${MANE}" ${s()}/>
+      ${mirror(line("M50,-22 Q58,-16 57,-7", 3, DEEP) + line("M54,16 Q53,25 46,31", 3, DEEP) + line("M22,-40 Q32,-40 37,-33", 3, DEEP))}
+      <path d="M0,-31 C27,-32 45,-17 45,5 C45,28 25,42 0,42 C-25,42 -45,28 -45,5 C-45,-17 -27,-32 0,-31 Z" fill="${FUR}"/>
+      ${mirror(line("M2,-24 Q7,-20 6,-14", 2.6, DEEP))}${ell(-21, -15 - (think ? 4 : 0), 7.5, 4, LIGHT)}${ell(21, -15 - (think ? 4 : 0), 7.5, 4, LIGHT)}
+      ${ell(0, 22, 25, 17.5, LIGHT)}${think ? at(3, -4, eyes(22, 4, INK, "#a5653c", 0.96)) : eyes(22, 4, INK, "#a5653c", 0.96)}${blush(35, 19, "#ff9080", 0.6)}
+      ${think ? catSmile(22, INK) + at(0, 30, bone(INK)) : `<path d="M-6,27 Q0,30 6,27 L6,34 C6,41 -6,41 -6,34 Z" fill="${TONGUE}" ${st(2.8, INK)}/>${line("M0,31 L0,35", 1.8, "#4d5797")}${catSmile(23.5, INK)}`}
+      <path d="M-9,11 Q0,6.5 9,11 Q7,19.5 0,20.5 Q-7,19.5 -9,11 Z" fill="${INK}"/>${ell(-2.6, 12.4, 2.4, 1.5, "#b98a75")}
+      ${tf("translate(47,-43) rotate(24) scale(.8)", `<path d="M0,0 C-8,-14 -24,-14 -22,0 C-24,13 -8,12 0,0 Z M0,0 C8,-14 24,-14 22,0 C24,13 8,12 0,0 Z" fill="#f58fa8" ${s(4)}/>${ell(0, 0, 5.5, 6, "#e8728f", s(3.6))}`)}`)}${think ? raised : ""}`;
+}
+
+// Long soft fur: a smooth outline with a few tufts on the cheeks, flanks and tail.
+const CAT_HEAD = "M0,-44 C28,-45 50,-32 56,-8 C58,-3 62,1 67,4 C64,6 61,7 60,9 C62,14 66,18 70,21 C65,23 61,23 58,23 C58,28 60,32 62,36 C54,37 48,35 44,33 C32,44 16,47 0,47 C-16,47 -32,44 -44,33 C-48,35 -54,37 -62,36 C-60,32 -58,28 -58,23 C-61,23 -65,23 -70,21 C-66,18 -62,14 -60,9 C-61,7 -64,6 -67,4 C-62,1 -58,-3 -56,-8 C-50,-32 -28,-45 0,-44 Z";
+const CAT_BODY = "M96,118 C120,118 134,136 138,152 C141,155 145,157 149,158 C146,161 143,163 141,164 C142,170 146,174 150,177 C144,180 139,181 135,181 C130,194 114,197 96,197 C78,197 62,194 57,181 C53,181 48,180 42,177 C46,174 50,170 51,164 C49,163 46,161 43,158 C47,157 51,155 54,152 C58,136 72,118 96,118 Z";
+const CAT_TAIL = "M120,184 C150,197 178,188 183,163 C180,164 177,163 175,161 C183,151 187,138 185,124 C182,126 179,126 176,125 C179,110 172,95 160,91 C147,95 141,110 145,126 C148,143 138,158 120,166 Z";
+const CAT_TAIL_TIP = "M144.5,120 C142,106 148,95 160,91 C172,95 178.5,108 176.5,121 L169,115 L163,126 L155,115 Z";
+
+/** A long-haired cat. She thinks with a fish in her mouth. */
+function cat(think = false) {
+  const INK = "#33304a", FUR = "url(#catFur)", FLAT = "#a9a4c6", DEEP = "#807aa6", WHITE = "#fffdf8", PINK = "#f4a3b4";
+  const s = (w = 3.6) => st(w, INK);
+  const foot = (x, r) => tf(`translate(${x},189) rotate(${r})`, ell(0, 0, 14.5, 11.5, WHITE, s()) + ell(0, 2, 5.4, 4.2, PINK) + [[-5.6, -4.6], [0, -6.6], [5.6, -4.6]].map(([a, b]) => ell(a, b, 2.1, 2.1, PINK)).join(""));
+  const leg = (m) => limb(`M${96 - 25 * m},146 Q${96 - 31 * m},163 ${96 - 18 * m},176`, FLAT, INK, 15) + ell(96 - 17 * m, 178, 9.8, 9, WHITE, s());
+  const raised = limb("M123,158 Q148,158 133,141", FLAT, INK, 15) + ell(131, 139, 9.8, 9, WHITE, s());
+  const ear = `<path d="M18,-36 C26,-54 38,-69 47,-69 C56,-67 59,-40 57,-14 Z" fill="${FLAT}" ${s()}/><path d="M30,-38 C36,-50 42,-57 46,-57 C51,-53 52,-40 51,-27 Z" fill="${PINK}"/><path d="M24,-34 Q34,-38 37,-51 Q41,-42 40,-34 Z" fill="${WHITE}"/>`;
+  return `<path d="${CAT_TAIL}" fill="${FUR}" ${s()}/><path d="${CAT_TAIL_TIP}" fill="${WHITE}"/>${line(CAT_TAIL, 3.6, INK)}
+    ${line("M151,140 Q161,146 171,141", 5, DEEP)}${line("M149,156 Q159,163 169,159", 5, DEEP)}${line("M143,172 Q153,179 163,177", 5, DEEP)}
+    <path d="${CAT_BODY}" fill="${FUR}" ${s()}/>
+    ${foot(61, -14)}${foot(131, 14)}${leg(1)}${think ? "" : leg(-1)}
+    <path d="M66,128 L126,128 C132,142 128,150 121,156 C120,152 119,150 117,148 C116,157 111,163 105,167 C105,162 104,160 103,158 C102,166 99,171 96,175 C93,171 90,166 89,158 C88,160 87,162 87,167 C81,163 76,157 75,148 C73,150 72,152 71,156 C64,150 60,142 66,128 Z" fill="${WHITE}" ${st(3, "#d9d2e6")}/>
+    ${at(96, 95, `${mirror(ear)}<path d="${CAT_HEAD}" fill="${FUR}" ${s()}/>
+      ${line("M0,-34 L0,-27", 5, DEEP)}${mirror(line("M13,-40 L11,-29", 5, DEEP) + line("M46,0 L55,-3", 4, DEEP) + line("M46,11 L55,11", 4, DEEP))}
+      <path d="M0,-8 C5,2 12,11 23,15 C35,21 32,43 0,43.5 C-32,43 -35,21 -23,15 C-12,11 -5,2 0,-8 Z" fill="${WHITE}"/>
+      <path d="M-12,-43 C-10,-56 -2,-60 1,-52 C6,-60 14,-54 11,-43 L6,-38 L-6,-38 Z" fill="#c1bdd9"/>${line("M-12,-43 C-10,-56 -2,-60 1,-52 C6,-60 14,-54 11,-43", 3.6, INK)}
+      ${think ? at(3, -4, eyes(25, 3, INK, "#5cc0b4", 1.08)) : eyes(25, 3, INK, "#5cc0b4", 1.08)}${blush(38, 20, "#ff9ab0", 0.6)}
+      ${mirror(line("M47,19 L68,16", 2.2, INK) + line("M46,26 L67,29", 2.2, INK))}
+      ${think ? at(0, 32, fish(INK)) : catSmile(22.5, INK)}<path d="M-5.5,13.5 Q0,11 5.5,13.5 Q4,18.5 0,19.5 Q-4,18.5 -5.5,13.5 Z" fill="#e8788f" ${st(2.2, INK)}/>`)}${think ? raised : ""}`;
 }
 
 function slime() {
@@ -76,43 +99,15 @@ function slime() {
     ${at(98, 142, `${eyes(25, 0, INK, "#3f9f86", 1.12)}${blush(41, 17, "#ff9fae", 0.75)}<path d="M-10,13 Q0,17 10,13 C10,29 -10,29 -10,13 Z" fill="#b5475a" ${st(3, INK)}/>${ell(0, 22, 5, 2.6, "#ff9fae")}`)}`;
 }
 
-function penguin() {
-  const INK = "#1e2a44", NAVY = "#3f5f95", WHITE = "#fdfdfb", BEAK = "#ffb13d", SCARF = "#ee6a5f", SCARF_DEEP = "#cf4b45";
-  const s = (w = 3.6) => st(w, INK);
-  const flipper = `<path d="M34,-6 C50,0 64,22 62,42 C60,52 50,50 44,42 C38,34 32,22 30,12 Z" fill="${NAVY}" ${s()}/>`;
-  const feet = (x, m) => tf(`translate(${x},192) scale(${m},1)`, `<path d="M-16,4 C-18,-6 -6,-10 2,-8 C12,-8 19,-2 17,5 C13,8 10,5 8,4 C5,8 1,8 -2,4 C-6,8 -12,8 -16,4 Z" fill="${BEAK}" ${s()}/>`);
-  return `<path d="M96,108 C132,108 148,144 144,170 C141,190 118,195 96,195 C74,195 51,190 48,170 C44,144 60,108 96,108 Z" fill="url(#navy)" ${s()}/>${ell(96, 166, 33, 25, WHITE)}${feet(73, 1)}${feet(119, -1)}
-    ${at(96, 138, mirror(flipper))}
-    ${at(96, 92, `${line("M-3,-46 Q-8,-58 -16,-58", 6.5, INK)}${line("M2,-46 Q2,-60 10,-64", 6.5, INK)}
-      <path d="M0,-47 C34,-47 57,-26 57,4 C57,30 34,46 0,46 C-34,46 -57,30 -57,4 C-57,-26 -34,-47 0,-47 Z" fill="url(#navy)" ${s()}/>
-      <path d="M0,-12 C8,-30 46,-28 47,4 C48,30 26,42 0,42 C-26,42 -48,30 -47,4 C-46,-28 -8,-30 0,-12 Z" fill="${WHITE}"/>
-      ${eyes(23, 4, INK, "#4f76b5", 1.04)}${blush(36, 21, "#ff9aa0", 0.65)}
-      <path d="M-11,16 C-6,9 6,9 11,16 C7,21 3,25 0,25 C-3,25 -7,21 -11,16 Z" fill="${BEAK}" ${st(3, INK)}/>${line("M-9.5,16.5 Q0,20 9.5,16.5", 2.2, INK)}`)}
-    <path d="M120,138 C132,146 134,164 130,176 L112,174 C115,162 112,150 108,144 Z" fill="${SCARF}" ${s()}/>${line("M113,164 L131,166", 4.4, "#ffe3d3")}${line("M115,176 L114,182", 3.4, SCARF_DEEP)}${line("M121,177 L120,183", 3.4, SCARF_DEEP)}${line("M127,177 L127,183", 3.4, SCARF_DEEP)}
-    ${line("M54,131 Q96,154 138,131", 20, INK)}${line("M54,131 Q96,154 138,131", 13, SCARF)}<path d="M54,131 Q96,154 138,131" fill="none" stroke="#ffe3d3" stroke-width="13" pathLength="100" stroke-dasharray="0 12 5 18 5 18 5 18 5 100"/>`;
-}
-
-function ghost() {
-  const INK = "#4b4670", WHITE = "#ffffff", MOON = "#ffd772";
-  const s = (w = 3.6) => st(w, INK);
-  const shape = "M94,28 C136,28 156,60 155,100 C154,130 146,146 150,162 C153,174 166,175 174,166 C177,186 156,199 128,194 C76,186 34,156 34,98 C34,58 56,28 94,28 Z";
-  return `<path d="${shape}" fill="url(#mist)" ${s()}/>
-    ${line("M50,92 Q50,60 70,46", 6, WHITE)}
-    ${[-1, 1].map((m) => tf(`translate(${95 + 56 * m},122) scale(${-m},1) rotate(-24)`, `<path d="M16,-10 C-2,-14 -19,-9 -19,1 C-19,11 -2,14 16,10 Z" fill="#fbf9ff"/>${line("M8,-10.5 C-6,-12 -19,-9 -19,1 C-19,11 -6,12 8,10.5", 3.6, INK)}`)).join("")}
-    ${at(95, 92, `${eyes(23, 0, INK, "#8d84c9", 1.12)}${ell(-38, 18, 14, 10, "#ff9fc0", 'opacity=".22"')}${ell(38, 18, 14, 10, "#ff9fc0", 'opacity=".22"')}${blush(38, 18, "#ff8fb4", 0.7)}<path d="M-7,14 Q0,17 7,14 C7,25 -7,25 -7,14 Z" fill="#b3477a" ${st(2.8, INK)}/>${ell(0, 20, 3.4, 1.9, "#ff9fc0")}`)}
-    ${tf("translate(131,50) rotate(20) scale(1.1)", `<path d="M4,-14 C-9,-14 -15,-4 -12,5 C-9,14 3,16 11,9 C2,9 -3,3 -3,-3 C-3,-8 0,-12 4,-14 Z" fill="${MOON}" ${s(3)}/>`)}`;
-}
-
 const maple = () => drawFrame({});
-const CHARACTERS = [["Maple", maple], ["Dog", dog], ["Cat", cat], ["Slime", slime], ["Penguin", penguin], ["Ghost", ghost]];
+const CHARACTERS = [["Maple", maple], ["Dog", () => dog()], ["Cat", () => cat()], ["Slime", slime], ["Dog thinking", () => dog(true)], ["Cat thinking", () => cat(true)]];
 
 // ---------- pictures ----------
 
 const fade = (id, ...stops) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("")}</linearGradient>`;
 const ALL_DEFS = `<defs>${DEFS}${STICKER}
-  ${fade("dogFur", [0, "#fffaf0"], [0.65, "#fff2de"], [1, "#f3dfc2"])}${fade("dogEar", [0, "#fdeed6"], [1, "#ecd0a8"])}${fade("hoodie", [0, "#cfb6f0"], [1, "#b797e2"])}
-  ${fade("catFur", [0, "#b4bdcc"], [0.6, "#a3adbf"], [1, "#919cb1"])}${fade("navy", [0, "#4d70aa"], [0.6, "#3f5f95"], [1, "#344f7f"])}
-  ${fade("jelly", [0, "#b5f5df"], [0.55, "#86e3c6"], [1, "#5fcdad"])}${fade("mist", [0, "#ffffff"], [0.6, "#f4f1fd"], [1, "#d5cdf2"])}</defs>`;
+  ${fade("mane", [0, "#ffe2ab"], [0.6, "#f9cd88"], [1, "#eeb56c"])}${fade("catFur", [0, "#c3bfdb"], [0.6, "#aca7c9"], [1, "#9690b8"])}
+  ${fade("jelly", [0, "#b5f5df"], [0.55, "#86e3c6"], [1, "#5fcdad"])}</defs>`;
 
 const pet = (draw, x, y, scale) => tf(`translate(${x},${y}) scale(${scale})`, `<svg width="${FW}" height="${FH}" viewBox="0 0 ${FW} ${FH}"><g filter="url(#sticker)"><g transform="translate(96,197) scale(.91) translate(-96,-198)">${draw()}</g></g></svg>`);
 
@@ -134,5 +129,5 @@ fs.mkdirSync(out, { recursive: true });
 const [w, h, all] = lineup();
 renderPng(all, w, h, path.join(out, "lineup.png"));
 for (const [name, draw] of CHARACTERS)
-  renderPng(`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1040">${ALL_DEFS}${pet(draw, 0, 0, 5)}</svg>`, 960, 1040, path.join(out, `${name.toLowerCase()}.png`));
+  renderPng(`<svg xmlns="http://www.w3.org/2000/svg" width="960" height="1040">${ALL_DEFS}${pet(draw, 0, 0, 5)}</svg>`, 960, 1040, path.join(out, `${name.toLowerCase().replace(" ", "-")}.png`));
 console.log(`wrote ${out}`);
