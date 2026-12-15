@@ -15,7 +15,8 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { ART } from "./maple-poses.mjs";
 
-const FW = 192, FH = 208, COLS = 16, ROWS = 18;
+export const FW = 192, FH = 208;
+const COLS = 16, ROWS = 18;
 const INK = "#3a1f1c", RUST = "#d9693a", DEEP = "#b24a28", CREAM = "#fff1dc", DARK = "#54302a", BELLY = "#8d5844", BLUSH = "#ff9a8a";
 const LEAF = "#7dbb5a", LEAF_INK = "#3f6b34", PAD = "#e8a08c";
 
@@ -42,10 +43,10 @@ function paw(place, right) {
   return right ? [FW - at[0], at[1]] : at;
 }
 
-const st = (w = 3.6, c = INK) => `stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`;
-const tf = (t, body) => `<g transform="${t}">${body}</g>`;
-const ell = (x, y, rx, ry, fill, extra = "") => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${fill}" ${extra}/>`;
-const line = (d, w = 3.6, c = INK) => `<path d="${d}" fill="none" ${st(w, c)}/>`;
+export const st = (w = 3.6, c = INK) => `stroke="${c}" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round"`;
+export const tf = (t, body) => `<g transform="${t}">${body}</g>`;
+export const ell = (x, y, rx, ry, fill, extra = "") => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${fill}" ${extra}/>`;
+export const line = (d, w = 3.6, c = INK) => `<path d="${d}" fill="none" ${st(w, c)}/>`;
 
 // ---------- body parts ----------
 
@@ -67,7 +68,7 @@ function arm([sx, sy], [hx, hy], side) {
   return `${line(d, 22)}${line(d, 15.5, DARK)}${ell(hx, hy, 9.4, 9, DARK)}${ell(hx - 2, hy - 3, 3.6, 2.4, "#7d4b40")}`;
 }
 
-const foot = (x, y, r = 0, pads = true) =>
+export const foot = (x, y, r = 0, pads = true) =>
   tf(`translate(${x},${y}) rotate(${r})`, ell(0, 0, 15, 12, DARK, st()) + (pads
     ? ell(0, 2, 6, 4.6, PAD) + ell(-6, -5, 2.3, 2.3, PAD) + ell(0, -7, 2.3, 2.3, PAD) + ell(6, -5, 2.3, 2.3, PAD) : ""));
 
@@ -238,7 +239,7 @@ function curl(p) {
   return body + head + tail(`M158,168 C166,194 130,190 112,188 C96,187 ${88},${186 - w} ${78},${184 - w * 1.6}`, 22);
 }
 
-function drawFrame(change) {
+export function drawFrame(change) {
   const p = { ...REST, ...change };
   const art = p.stance === "side" ? side(p) : p.stance === "curl" ? curl(p) : front(p);
   const pivot = p.stance === "hang" ? 46 : 198; // she swings from the scruff, and squashes to the ground
@@ -247,8 +248,13 @@ function drawFrame(change) {
 
 // ---------- render ----------
 
-const DEFS = `<linearGradient id="fur" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e98048"/><stop offset=".6" stop-color="${RUST}"/><stop offset="1" stop-color="#c85a30"/></linearGradient>
+export const DEFS = `<linearGradient id="fur" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e98048"/><stop offset=".6" stop-color="${RUST}"/><stop offset="1" stop-color="#c85a30"/></linearGradient>
     <clipPath id="headClip"><path d="${HEAD}"/></clipPath>`;
+
+/** Puts a thin cream edge around a pet, so it reads on dark wallpapers too. */
+export const STICKER = `<filter id="sticker" filterUnits="userSpaceOnUse" x="0" y="0" width="${FW}" height="${FH}" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceAlpha" stdDeviation="1.5"/><feComponentTransfer result="a"><feFuncA type="linear" slope="9" intercept="-.5"/></feComponentTransfer>
+      <feFlood flood-color="#fffaf2"/><feComposite in2="a" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
 
 /** Her face on a transparent 1024 px square. */
 const iconSvg = () => `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="24 14 144 144"><defs>${DEFS}</defs>${headGroup({ ...REST, mouth: "grin" })}</svg>`;
@@ -259,12 +265,9 @@ export function sheetSvg(actions) {
     if (frames?.length !== 8) throw new Error(`${a.id}: needs 8 frames`);
     return frames.map((f, i) => `<svg x="${(a.half * 8 + i) * FW}" y="${a.row * FH}" width="${FW}" height="${FH}" viewBox="0 0 ${FW} ${FH}" overflow="hidden"><g filter="url(#sticker)"><g transform="translate(96,197) scale(.91) translate(-96,-198)">${drawFrame(f)}</g></g></svg>`);
   });
-  // The sticker filter puts a thin cream edge around her, so she reads on dark wallpapers too.
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${FW * COLS}" height="${FH * ROWS}"><defs>
     ${DEFS}
-    <filter id="sticker" filterUnits="userSpaceOnUse" x="0" y="0" width="${FW}" height="${FH}" color-interpolation-filters="sRGB">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="1.5"/><feComponentTransfer result="a"><feFuncA type="linear" slope="9" intercept="-.5"/></feComponentTransfer>
-      <feFlood flood-color="#fffaf2"/><feComposite in2="a" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    ${STICKER}
   </defs>${cells.join("\n")}</svg>`;
 }
 
@@ -278,21 +281,26 @@ function browser() {
   return found;
 }
 
-async function main() {
-  const here = path.dirname(fileURLToPath(import.meta.url));
-  const { ACTIONS } = await import(pathToFileURL(path.join(here, "../../app/src/actions.ts")).href);
-  const icon = process.argv[2] === "--icon";
-  const [w, h, art] = icon ? [1024, 1024, iconSvg()] : [FW * COLS, FH * ROWS, sheetSvg(ACTIONS)];
-  const out = path.resolve(process.argv[icon ? 3 : 2] ?? path.join(here, "../../app/public/pets/maple/maple.png"));
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "maple-"));
-  const page = path.join(tmp, "sheet.html");
-  fs.writeFileSync(page, `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:transparent;overflow:hidden}svg{display:block}</style>${art}`);
+/** Renders an SVG to a PNG with a transparent background. */
+export function renderPng(svg, w, h, out) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "agentpaw-art-"));
+  const page = path.join(tmp, "art.html");
+  fs.writeFileSync(page, `<!doctype html><meta charset="utf-8"><style>html,body{margin:0;background:transparent;overflow:hidden}svg{display:block}</style>${svg}`);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   execFileSync(browser(), [
     "--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-device-scale-factor=1",
     "--default-background-color=00000000", `--user-data-dir=${path.join(tmp, "profile")}`,
     `--window-size=${w},${h}`, `--screenshot=${out}`, pathToFileURL(page).href,
   ], { stdio: "ignore", timeout: 120_000 });
+}
+
+async function main() {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  const { ACTIONS } = await import(pathToFileURL(path.join(here, "../../app/src/actions.ts")).href);
+  const icon = process.argv[2] === "--icon";
+  const [w, h, art] = icon ? [1024, 1024, iconSvg()] : [FW * COLS, FH * ROWS, sheetSvg(ACTIONS)];
+  const out = path.resolve(process.argv[icon ? 3 : 2] ?? path.join(here, "../../app/public/pets/maple/maple.png"));
+  renderPng(art, w, h, out);
   console.log(`wrote ${out}`);
 }
 
