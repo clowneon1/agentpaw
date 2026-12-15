@@ -10,7 +10,7 @@ Read this first when starting a new session in this folder.
 - Plan: `docs/PLAN.md` (scope, decision log, milestones)
 - Protocol: `docs/PROTOCOL.md` (Pet Bridge Protocol v0.1, with hook test results)
 - Attention and wellbeing design: `docs/ATTENTION.md` (design only, not built)
-- Settings design: `docs/SETTINGS-UI.md` (proposal, not built)
+- UI design prompts: `docs/STITCH-PROMPT.md` (for the redesign; `docs/SETTINGS-UI.md` is the older proposal)
 - Working rules: `CLAUDE.md`
 
 ## Locked decisions
@@ -18,7 +18,7 @@ Read this first when starting a new session in this folder.
 - **D1:** the pet window is 256×256. It grows to the right only while the right-click menu is open.
 - **v1 scope:** Claude Code only, in the CLI, VS Code and Antigravity. The hook test passed for all three. Everything else is out of v1.
 - **Approvals:** the native Claude Code prompt stays. The pet shows a summary bubble and an action-required alert. No yes/no from the pet for now.
-- **Art:** the default pet is Puppy (`app/public/pets/puppy/`, Pages A and B, 16 x 18), fitted with `tools/fit-sheet` from `dev-assets/new 9x16 puppy.png` and `dev-assets/Bnew puppy.png`. Fluffy Dog (`app/public/pets/fluffy-dog/`, 8 x 9) stays as a built-in. The Code Frenzy Cat from agentpets.dev is no longer shipped; it stays in `dev-assets/code-frenzy-cat/` only as the layout reference.
+- **Art:** the default pet is Maple, a red panda drawn by `tools/make-sheets/maple.mjs` (all 36 actions, 16 x 18). Puppy (16 x 18, fitted from `dev-assets/new 9x16 puppy.png` and `dev-assets/Bnew puppy.png`) and Fluffy Dog stay as built-ins. The Code Frenzy Cat from agentpets.dev is not shipped, but it is still in `dev-assets/` and the git history: remove it from both before the repo goes public.
 - **Platform:** Windows first.
 
 ## Current state
@@ -36,14 +36,15 @@ Read this first when starting a new session in this folder.
   - Wait cue repeat slows after 10 min. Defaults in `app/src/config.ts`; the Timings tab overrides them.
   - With Windows animation effects off (reduced motion), no hops and no pulsing bubble.
   - Cloud-shaped bubble, and a "zzz" bubble in sleep.
-  - No pet shows until one is hatched. `agentpaw hatch [avatar] [name]` in a project folder gives that project its pet (one per project); sessions in projects without a pet are only counted in the tray tooltip. Example: for example `agentpaw hatch penguin Pip` (flags: `--avatar`, `--name`, `--project`; `agentpaw release [project]` undoes it). The avatar can be an id, a display name or one word of it (`cat`, `slime`, `ghost`, `bot`, `penguin`, or an imported one); an unknown or ambiguous avatar is refused with the reason. A pet can have its own avatar (also on the Pet tab); without one it follows the Avatar setting. Every pet has a name, "Flora" unless one is given at hatch; the name is the bubble's title and can be changed on the Pet tab. The bubble line is the stage only ("editing App.tsx"). `agentpaw say Hi there!` makes every pet wave and show the message for 6 seconds (`--project <name>` for one pet). "Release this pet" in a pet's menu closes it. The app has no window of its own; it stays in the tray until Quit. Hatched projects are saved in `placements.json`. Up to 8 project pets (Pet tab, 1 to 16). Each pet remembers its position and is moved back on screen after a monitor change.
+  - No pet shows until one is hatched: in Settings, Pet tab, "Hatch a pet" (a folder, or a project Claude is working in now), or from a terminal. The installer does not put `agentpaw` on PATH. `agentpaw hatch [avatar] [name]` in a project folder gives that project its pet (one per project); sessions in projects without a pet are only counted in the tray tooltip. Example: for example `agentpaw hatch penguin Pip` (flags: `--avatar`, `--name`, `--project`; `agentpaw release [project]` undoes it). The avatar can be an id, a display name or one word of it (`cat`, `slime`, `ghost`, `bot`, `penguin`, or an imported one); an unknown or ambiguous avatar is refused with the reason. A pet can have its own avatar (also on the Pet tab); without one it follows the Avatar setting. Every pet has a name, "Flora" unless one is given at hatch; the name is the bubble's title and can be changed on the Pet tab. The bubble line is the stage only ("editing App.tsx"). `agentpaw say Hi there!` makes every pet wave and show the message for 6 seconds (`--project <name>` for one pet). "Release this pet" in a pet's menu closes it. The app has no window of its own; it stays in the tray until Quit. Hatched projects are saved in `placements.json`. Up to 8 project pets (Pet tab, 1 to 16). Each pet remembers its position and is moved back on screen after a monitor change.
   - Single instance: a second copy checks the bridge health endpoint and exits if one is running.
-  - Tray icon: Settings, Quit. Its tooltip summarises what needs you ("1 waiting for you, 2 working").
+  - Tray icon: Hatch a pet, Show sleeping pets, Settings, Quit. Its tooltip summarises what needs you ("1 waiting for you, 2 working").
   - Settings window (tray or pet menu): Pet (character picker, New character… / Edit… open the Character window, cap, hatched pets with Release, start with Windows), Poses, Timings, Hooks (install/remove with preview, consent, backup), About.
   - Right-click menu: Settings, Release this pet, and test actions (dev builds only). Each test sends a real event through the bridge. Show/hide is saved in localStorage.
 - **Verified live:** the cat renders on a transparent background. Drag works. The bridge answers health and auth checks. An idle session went to sleep after 15 s. Test events move the cat between states. Hook JSON run through the relay moves a session through think, work, wait and success, and `SessionEnd` removes it.
 - **Click:** a click on any busy state (work, think, wait, error, success) shows the summary and the neutral pose. The summary is `project` then the status (for example "desktop-pet" / "running Bash").
-- **Not verified on screen:** the menu's window resize, the cloud bubble, the nudge hop, the 2-minute sleep, the click calm-down and summary, the new click hop, calm mode and slower repeat, and how the wrapped bubble looks.
+- **Checked on the installed build:** `tools/smoke/smoke.mjs` (see the smoke checklist in `docs/PRODUCTION-PLAN.md`).
+- **Only a person can check:** how it looks and feels on screen. Dragging, wandering, the egg, the bubble, the right-click menu.
 
 ## Config values (production defaults)
 
@@ -57,13 +58,18 @@ npm install
 npm run tauri dev          # first Rust build takes several minutes
 ```
 
-Tests:
+Tests, from the repo root:
 
 ```powershell
-cd D:\xwork\projects\desktop-pet
-node --test app/tests/attention.test.mjs app/tests/petStates.test.mjs app/tests/menu.test.mjs
-cd app\src-tauri ; cargo test
-cd ..\.. ; cd app ; npm run build
+node --test app/tests/*.test.mjs tools/fit-sheet/*.test.mjs tools/make-sheets/*.test.mjs
+cd app ; npm run build
+cd src-tauri ; cargo test
+```
+
+Smoke checks, with agentpaw not running:
+
+```powershell
+node tools/smoke/smoke.mjs "$env:LOCALAPPDATA/agentpaw/agentpaw.exe"
 ```
 
 Sending a test event by hand (app must be running):
@@ -76,18 +82,13 @@ Stop the dev app if the port is busy: `Get-NetTCPConnection -LocalPort 1420`.
 
 ## Open items
 
-1. **Check on screen:** the right-click menu resize (the window is non-resizable, so this may need a different approach), the cloud bubble, the idle nudge, and the 2-minute sleep.
-2. **Commit and push** `develop` after each tested change. See `git log` for the latest push.
-3. **Remove or keep the probe hooks** in this repo's `.claude/settings.json`. They are local and not committed.
-4. **Install the hooks globally** into `~/.claude/settings.json` from Settings, Hooks tab (preview, consent, backup). Only this project's `.claude/settings.json` has them so far.
-5. **Reminders** (stand-up, water, touch grass): design in `docs/ATTENTION.md`. Intervals stay configurable. Decide defaults later.
-6. **Summary counts** from the bridge (for example "3 tools ran"). Needs the bridge to count tool events per session. Fixed labels for now.
-7. **Sprite row mapping:** confirm the expression choices on a larger view, and decide whether this sheet stays as the dev pet.
-8. **Token file ACL:** `icacls` restriction is not verified.
-9. **UI tests:** only pure logic is tested in Node. The React UI and the full chain (hook relay → bridge → UI) have no automated test. A browser-driver setup would need approval.
+1. **Final build test by hand**, then the merge to `main`. The merge is on hold until that test passes.
+2. **UI redesign** from `docs/STITCH-PROMPT.md`, once the designs exist.
+3. **Decide:** reminders and usage counts (M5, M6) in v1 or later, code signing, a licence, public or private repo.
+4. **Remove or keep the probe hooks** in this repo's `.claude/settings.json`. They are local and not committed.
+5. **Token file ACL:** the `icacls` restriction is not verified.
 
 ## Working notes
 
 - Plan before each change, unless the prompt contains `pskip` for that item (`CLAUDE.md`).
-- Never commit without approval. Leave finished work staged.
 - Windows PowerShell 5.1 adds a byte-order mark with `Set-Content -Encoding utf8`, which breaks Tauri's JSON parser. Write files without a BOM.

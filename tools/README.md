@@ -1,5 +1,9 @@
 # Tools
 
-Developer scripts. Empty for now.
-
-Planned: a script to generate the placeholder sprite sheet in `dev-assets/`.
+| Tool | What it does |
+| --- | --- |
+| `make-sheets/maple.mjs` | Draws Maple, the default character, and the app icon (`--icon`). Poses are in `maple-poses.mjs`. Needs Edge or Chrome |
+| `make-sheets/make-sheets.js` | Draws the four simple built-in characters |
+| `fit-sheet/fit-sheet.mjs` | Fits generated pictures of poses into an exact character sheet |
+| `smoke/smoke.mjs` | Runs the release smoke checks against an installed build, in its own data folder |
+| `hook-probe/` | Logs which Claude Code hooks fire |

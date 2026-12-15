@@ -1,0 +1,294 @@
+// Runs the parts of the release smoke checklist (docs/PRODUCTION-PLAN.md) that a script can
+// check, against an installed build: the real app, its real windows, its real hook command.
+//
+//   node tools/smoke/smoke.mjs "<folder>/agentpaw.exe"      Node 22+, agentpaw not running
+//
+// The app gets its own data folder, so saved pets and settings are never touched. The one
+// thing it changes on this machine is the Start with Windows entry, which it puts back.
+
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const exe = process.argv[2];
+if (!exe || !fs.existsSync(exe)) {
+  console.error('usage: node tools/smoke/smoke.mjs "<folder>/agentpaw.exe"');
+  process.exit(2);
+}
+const BRIDGE = 47821, DEBUG = 9333;
+const home = fs.mkdtempSync(path.join(os.tmpdir(), "agentpaw-smoke-"));
+const data = path.join(home, "agentpaw");
+const env = { ...process.env, APPDATA: home, WEBVIEW2_USER_DATA_FOLDER: path.join(home, "webview"), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${DEBUG}` };
+delete env.CLAUDE_PROJECT_DIR;
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+async function check(name, fn) {
+  try {
+    const note = await fn();
+    results.push(true);
+    console.log(`PASS  ${name}${note ? `  (${note})` : ""}`);
+  } catch (e) {
+    results.push(false);
+    console.log(`FAIL  ${name}\n      ${e.message}`);
+  }
+}
+async function until(what, fn, ms = 10_000) {
+  const end = Date.now() + ms;
+  let last;
+  while (Date.now() < end) {
+    try {
+      last = await fn();
+      if (last) return last;
+    } catch (e) {
+      last = e.message;
+    }
+    await sleep(150);
+  }
+  throw new Error(`${what}: not within ${ms / 1000} s (last: ${JSON.stringify(last)})`);
+}
+const must = (ok, why) => {
+  if (!ok) throw new Error(why);
+};
+
+// ---------- the app ----------
+
+let app;
+const healthy = () => fetch(`http://127.0.0.1:${BRIDGE}/v1/health`).then((r) => r.ok, () => false);
+async function start() {
+  app = spawn(exe, [], { env, stdio: "ignore" });
+  await until("bridge answers", healthy);
+}
+async function stop() {
+  spawnSync("taskkill", ["/PID", String(app.pid), "/T", "/F"], { stdio: "ignore" });
+  await until("bridge stops", async () => !(await healthy()));
+}
+const cli = (args, input) => spawnSync(exe, args, { env, input, cwd: home, encoding: "utf8" });
+async function state(session) {
+  const token = fs.readFileSync(path.join(data, "token"), "utf8").trim();
+  const r = await fetch(`http://127.0.0.1:${BRIDGE}/v1/state`, { headers: { authorization: `Bearer ${token}` } });
+  return (await r.json()).sessions[session];
+}
+const hook = (event, project, extra = {}) =>
+  cli(["hook", "--source", "claude-code"], JSON.stringify({ hook_event_name: event, session_id: `s-${project}`, cwd: path.join(home, project), ...extra }));
+
+// ---------- its windows, over the WebView2 debugging port ----------
+
+async function pages() {
+  const list = await fetch(`http://127.0.0.1:${DEBUG}/json`).then((r) => r.json(), () => []);
+  return list.filter((t) => t.type === "page");
+}
+async function attach(target) {
+  const ws = new WebSocket(target.webSocketDebuggerUrl);
+  await new Promise((ok, no) => ((ws.onopen = ok), (ws.onerror = no)));
+  let id = 0;
+  const waiting = new Map();
+  ws.onmessage = (m) => {
+    const d = JSON.parse(m.data);
+    waiting.get(d.id)?.(d);
+    waiting.delete(d.id);
+  };
+  const send = (method, params = {}) =>
+    new Promise((ok) => {
+      waiting.set(++id, ok);
+      ws.send(JSON.stringify({ id, method, params }));
+    });
+  const run = async (expression) => {
+    const r = await send("Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+    const bad = r.error ?? r.result.exceptionDetails;
+    if (bad) throw new Error(bad.exception?.value ?? bad.exception?.description ?? bad.message ?? "page error");
+    return r.result.result.value;
+  };
+  const invoke = (cmd, args = {}) => run(`window.__TAURI_INTERNALS__.invoke(${JSON.stringify(cmd)}, ${JSON.stringify(args)})`);
+  const text = () => run("document.body.innerText");
+  /** Clicks a button, tab or label by its text. */
+  const press = (label) =>
+    run(`(() => { const e = [...document.querySelectorAll("button,label")].find((b) => b.textContent.trim().startsWith(${JSON.stringify(label)}));
+      if (!e) throw "no control: " + ${JSON.stringify(label)}; if (e.disabled) throw "disabled: " + ${JSON.stringify(label)}; e.click(); return true; })()`);
+  /** Types into a field the way React hears it. */
+  const type = (selector, value) =>
+    run(`(() => { const e = document.querySelector(${JSON.stringify(selector)}); if (!e) throw "no field: " + ${JSON.stringify(selector)};
+      Object.getOwnPropertyDescriptor(e.constructor.prototype, "value").set.call(e, ${JSON.stringify(value)});
+      e.dispatchEvent(new Event(e.tagName === "SELECT" ? "change" : "input", { bubbles: true })); return true; })()`);
+  return { send, run, invoke, text, press, type };
+}
+/** The window whose page matches a test run inside it. */
+async function windowWhere(what, test) {
+  return until(what, async () => {
+    for (const t of await pages()) {
+      const p = await attach(t);
+      if (await p.run(test).catch(() => false)) return p;
+    }
+  }, 20_000);
+}
+const petWindow = (project) => windowWhere(`pet window for ${project}`, `window.__PET_PROJECT__ === ${JSON.stringify(project)} && !!document.querySelector(".pet-window")`);
+const settingsWindow = () => windowWhere("settings window", `!!document.querySelector(".settings-tabs")`);
+const runKey = () => spawnSync("reg", ["query", "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run"], { encoding: "utf8" }).stdout.split(/\r?\n/).find((l) => /agentpaw/i.test(l));
+
+// ---------- the checklist ----------
+
+if (await healthy()) {
+  console.error("agentpaw is already running. Quit it from the tray first.");
+  process.exit(2);
+}
+
+let pet, settings;
+await check("1. starts with no pet window", async () => {
+  await start();
+  await sleep(1500);
+  must((await pages()).length === 0, "a window opened");
+});
+await check("2. a second copy exits by itself", async () => {
+  const second = spawn(exe, [], { env, stdio: "ignore" });
+  await until("second copy exits", () => second.exitCode !== null);
+  must(await healthy(), "the first copy stopped");
+});
+await check("10a. work in a project without a pet opens nothing", async () => {
+  hook("UserPromptSubmit", "web");
+  must((await state("s-web")) === "think", `state is ${await state("s-web")}`);
+  await sleep(1000);
+  must((await pages()).length === 0, "a window opened");
+});
+await check("10b. the hatch command opens a pet as Maple, with her sheet loaded", async () => {
+  const r = cli(["hatch", "maple", "Pip", "--project", "api"]);
+  must(r.status === 0, `hatch failed: ${r.stderr}`);
+  pet = await petWindow("api");
+  await until("sprite shows", () => pet.run(`[...document.querySelectorAll("*")].some((e) => getComputedStyle(e).backgroundImage.includes("maple.png"))`));
+  must((await pet.run(`new Promise((r) => { const i = new Image(); i.onload = () => r(i.width + "x" + i.height); i.onerror = () => r("missing"); i.src = "/pets/maple/maple.png"; })`)) === "3072x3744", "sheet did not load");
+});
+await check("3. think, work, finished, then idle", async () => {
+  hook("UserPromptSubmit", "api");
+  must((await state("s-api")) === "think", "not thinking");
+  hook("PreToolUse", "api", { tool_name: "Edit", tool_input: { file_path: "C:/secret/place/App.tsx" } });
+  must((await state("s-api")) === "work", "not working");
+  const text = await until("bubble names the file", async () => ((await pet.text()).includes("App.tsx") ? pet.text() : null));
+  must(!text.includes("secret"), "the bubble shows the folder");
+  hook("Stop", "api");
+  must((await state("s-api")) === "success", "not finished");
+  await until("idle again", async () => (await state("s-api")) === "idle");
+  return text.replace(/\s+/g, " ").trim();
+});
+await check("4. a click while working shows the summary and she reacts", async () => {
+  hook("PreToolUse", "api", { tool_name: "Bash", tool_input: { command: "x" } });
+  await until("working", async () => /command/i.test(await pet.text()));
+  const at = await pet.run(`(() => { const r = document.querySelector(".pet-cat").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height * 0.6]; })()`);
+  const mouse = (type, more) => pet.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1, ...more });
+  await mouse("mousePressed", { buttons: 1 });
+  await mouse("mouseReleased");
+  await until("petted animation", () => pet.run(`!!document.querySelector('[aria-label*="petted"]')`), 3000);
+  must(/command/i.test(await pet.text()), "the summary is gone");
+});
+await check("4b. a click still counts when an animation starts between press and release", async () => {
+  const label = () => pet.run(`document.querySelector('[aria-label^="Pet:"]')?.getAttribute("aria-label")`);
+  await until("the petting ends", async () => (await label()) !== "Pet: petted");
+  hook("UserPromptSubmit", "api");
+  await until("thinking", async () => (await label()) === "Pet: think");
+  const at = await pet.run(`(() => { const r = document.querySelector(".pet-cat").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height * 0.6]; })()`);
+  const mouse = (type, more) => pet.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1, ...more });
+  await mouse("mousePressed", { buttons: 1 });
+  hook("PreToolUse", "api", { tool_name: "Bash", tool_input: { command: "x" } });
+  await until("the start-work animation", async () => (await label()) === "Pet: start-work", 3000);
+  await mouse("mouseReleased");
+  await until("petted animation", async () => (await label()) === "Pet: petted", 2000);
+});
+await check("10c. Settings offers the active project, and hatches it", async () => {
+  await pet.invoke("open_settings");
+  settings = await settingsWindow();
+  await until("web is offered", async () => (await settings.text()).includes("Active now"));
+  await settings.press("web");
+  await settings.type('.hatch-fields input', "Mochi");
+  await settings.press("Hatch");
+  await petWindow("web");
+  await until("listed", () => settings.run(`[...document.querySelectorAll(".pet-names input")].some((i) => i.value === "Mochi")`));
+});
+await check("10d. a project folder works, and a second pet for it is refused", async () => {
+  must((await settings.invoke("hatch_pet", { project: "D:\\work\\docs", name: null, avatar: "puppy" })) === "docs", "wrong project name");
+  await petWindow("docs");
+  const why = await settings.invoke("hatch_pet", { project: "docs", name: null, avatar: null }).then(() => null, (e) => e.message);
+  must(why?.includes("already has a pet"), `not refused: ${why}`);
+  return why;
+});
+await check("5 and 7. a changed timing saves and applies without a restart", async () => {
+  await settings.press("Timings");
+  await settings.type(".timings-tab input[type=number]", "10");
+  await settings.press("Save");
+  await until("saved", async () => (await settings.text()).includes("Saved."));
+  must(JSON.parse(fs.readFileSync(path.join(data, "settings.json"), "utf8")).timings.idleSleepSecs === 10, "not in settings.json");
+  hook("Stop", "api");
+  await until("sleeps after about 10 s", async () => (await state("s-api")) === "sleep", 20_000);
+});
+await check("6. a bad sheet is refused with a reason; a good one is saved and used", async () => {
+  const tiny = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
+  const args = { id: null, name: "Smoke", description: "", reference: null };
+  const why = await settings.invoke("save_character", { ...args, sheet: tiny }).then(() => null, (e) => e.message);
+  must(why, "a 1x1 picture was accepted");
+  const saved = await settings.run(`(async () => { const b = new Uint8Array(await (await fetch("/pets/pip-penguin/pip-penguin.png")).arrayBuffer()); let s = ""; for (const x of b) s += String.fromCharCode(x);
+    return window.__TAURI_INTERNALS__.invoke("save_character", { ...${JSON.stringify(args)}, sheet: btoa(s) }); })()`);
+  await settings.invoke("set_pet_avatar", { project: "web", avatar: saved.id });
+  must((await settings.invoke("list_pets")).find((p) => p.project === "web").avatar === saved.id, "not applied");
+  return why;
+});
+await check("9. hooks: seven in the preview, installed with a backup, and the installed command works", async () => {
+  const folder = path.join(home, "hooked"), file = path.join(folder, ".claude", "settings.json");
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ model: "keep-me" }));
+  const plan = await settings.invoke("hooks_preview", { scope: "project", folder, remove: false });
+  must(plan.events.length === 7, `${plan.events.length} events`);
+  must(!JSON.parse(fs.readFileSync(file, "utf8")).hooks, "the preview wrote to the file");
+  const done = await settings.invoke("hooks_apply", { scope: "project", folder, remove: false });
+  must(done.backup && fs.existsSync(done.backup), "no backup");
+  const now = JSON.parse(fs.readFileSync(file, "utf8"));
+  must(now.model === "keep-me", "other settings were lost");
+  const command = now.hooks.UserPromptSubmit[0].hooks[0].command;
+  must(!/node/i.test(command), `needs Node: ${command}`);
+  // Claude Code runs hook commands through a shell.
+  execFileSync(command, { shell: true, env, input: JSON.stringify({ hook_event_name: "UserPromptSubmit", session_id: "hooked", cwd: folder }) });
+  must((await state("hooked")) === "think", "the installed command did not reach the pet");
+  await settings.invoke("hooks_apply", { scope: "project", folder, remove: true });
+  must(!fs.readFileSync(file, "utf8").includes("agentpaw"), "hooks left behind");
+});
+await check("13. Start with Windows adds and removes its entry", async () => {
+  const before = await settings.invoke("get_autostart");
+  try {
+    await settings.invoke("set_autostart", { enabled: true });
+    must(runKey()?.includes(path.basename(exe)), "no Run entry");
+    await settings.invoke("set_autostart", { enabled: false });
+    must(!runKey(), "the Run entry stayed");
+  } finally {
+    await settings.invoke("set_autostart", { enabled: before });
+  }
+});
+await check("14. Windows animation effects off: no movement drawn by the app", async () => {
+  await pet.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "reduce" }] });
+  await sleep(300);
+  const moving = await pet.run(`document.getAnimations().filter((a) => a.playState === "running" && a.effect.getComputedTiming().duration > 1).map((a) => a.animationName)`);
+  await pet.send("Emulation.setEmulatedMedia", { features: [] });
+  must(moving.length === 0, `still moving: ${moving.join(", ")}`);
+});
+await check("15. About shows the version", async () => {
+  await settings.press("About");
+  return until("version", async () => (await settings.text()).match(/agentpaw \d+\.\d+\.\d+/)?.[0]);
+});
+await check("11. a moved pet comes back to its spot after a restart", async () => {
+  await pet.invoke("plugin:window|set_position", { value: { Physical: { x: 333, y: 222 } } });
+  await until("position saved", () => JSON.parse(fs.readFileSync(path.join(data, "placements.json"), "utf8")).spots.api?.x === 333 || (cli(["hatch", "--project", "save", "maple"]), false));
+  await stop();
+  await start();
+  pet = await petWindow("api");
+  const at = await pet.invoke("plugin:window|outer_position");
+  must(at.x === 333 && at.y === 222, `came back at ${at.x}, ${at.y}`);
+});
+await check("10e. releasing a pet closes its window and the app keeps running", async () => {
+  const open = (await pages()).length;
+  must(cli(["release", "api"]).status === 0, "release failed");
+  await until("window closes", async () => (await pages()).length === open - 1);
+  must(await healthy(), "the app stopped");
+});
+
+await stop().catch(() => {});
+await sleep(500);
+fs.rmSync(home, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+const failed = results.filter((ok) => !ok).length;
+console.log(`\n${results.length - failed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

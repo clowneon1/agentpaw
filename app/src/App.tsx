@@ -106,6 +106,14 @@ function resizeWindow(size: { w: number; h: number }) {
     .catch(() => {});
 }
 
+/** A press on the pet that hasn't been released yet. Kept outside the sprite: when an animation
+ * starts or ends, React makes a new sprite, and the press must outlive that. */
+interface Press {
+  x: number;
+  y: number;
+  dragging: boolean;
+}
+
 function SpritePet({
   label,
   anim,
@@ -113,6 +121,7 @@ function SpritePet({
   onClick,
   onDragStart,
   onHover,
+  press,
   sheet,
 }: {
   label: string;
@@ -121,10 +130,10 @@ function SpritePet({
   onClick: () => void;
   onDragStart: () => void;
   onHover?: () => void;
+  press: { current: Press | null };
   sheet: Sheet;
 }) {
   const [frame, setFrame] = useState(0);
-  const press = useRef<{ x: number; y: number; dragging: boolean } | null>(null);
 
   useEffect(() => {
     setFrame(0);
@@ -456,6 +465,7 @@ function App() {
     };
   }, [held]);
 
+  const press = useRef<Press | null>(null);
   const onDragStart = () => {
     lastTouch.current = Date.now();
     if (live === "sleep") setWokenAt(Date.now());
@@ -731,6 +741,7 @@ function App() {
               label="egg"
               anim={{ row: egg.row, start: 0, frames: EGG_FRAMES, fps: EGG_FPS }}
               playKey={`egg-${egg.key}`}
+              press={press}
               sheet={egg.sheet}
               onClick={() => {}}
               onDragStart={() => {}}
@@ -745,6 +756,7 @@ function App() {
           label={moment?.id ?? loop ?? shownState}
           anim={anim}
           playKey={moment ? `moment-${moment.key}` : `${shownState}-${loop ?? ""}`}
+          press={press}
           sheet={sheet}
           onDragStart={onDragStart}
           onHover={onHover}

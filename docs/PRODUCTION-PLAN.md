@@ -18,10 +18,10 @@ user controls is the look (which sheet and which rows show each state) and the b
 | --- | --- | --- |
 | Pet states | 7 fixed in Rust (`PetState`) | Same 7, fixed |
 | Hook → state | Fixed in `hook.rs` and `effect_for` | Same, fixed. Install/remove from the app |
-| Avatar | One bundled pet (Puppy, `app/public/pets/puppy/`) | Choose an avatar folder: `pet.json` + 8×9 sheet, checked on import |
+| Avatar | Maple by default, six more built in, imported and self-made characters | Choose an avatar folder: `pet.json` + 8×9 sheet, checked on import |
 | Rows per state | Hardcoded in `petStates.ts` (`ANIMS`) | Per-state row, start, frames, fps, edited in a settings window with a sheet preview |
 | Timings | Constants in `config.ts`, `config.rs`, `bridge.rs`; rebuild to change | `settings.json`, validated, editable in the app, with reset to defaults |
-| Windows | One window per hatched project (max 8); no close | No pet until hatched; one pet per project, hatched with `agentpaw hatch`; remember positions; keep on screen across monitors |
+| Windows | One window per hatched project (max 8); no close | No pet until hatched; one pet per project, hatched from Settings or `agentpaw hatch`; remember positions; keep on screen across monitors |
 | Menus | Right-click on the pet (test actions in debug builds only) | Tray icon menu (Settings, Quit) and pet menu (Settings, Hatch / Release) |
 | Settings window | None | Tabs: Pet (avatar), Poses, Timings, Hooks, About |
 | Summary text | `project: status`, tool name only | Keep. Add per-session counts for the summary |
@@ -82,36 +82,52 @@ Status: built, not yet checked on screen. Each pet remembers its window position
 - Lift the 8-window cap to a setting, default 8.
 
 ### M5 — Reminders
+Status: not built.
+
 - Stand-up, water and touch-grass reminders as specified in ATTENTION.md. Off until the user
   turns them on. Intervals configurable in the Timings tab.
 
 ### M6 — Tracking
+Status: not built.
+
 - Per-project counts (tools run, tasks finished, waits) and daily totals, kept in a local file.
 - Shown in the summary and in a small stats view. Counts only, no content.
 
 ### M7 — Release
-Status: partly built. Reduced motion follows the Windows setting (no hops or pulsing). Start with Windows is a toggle on the Pet tab (current user's Run key, no admin). Production defaults: sleep after 10 min, nudge after 15 min, at most every 30 min. Tray tooltip summarises what needs you. Release build checked: `npm run tauri build -- --bundles nsis` builds with no warnings and makes `agentpaw_0.1.0_x64-setup.exe` (3.85 MiB); the release binary relays hook events. Version 0.1.0 shows on the About tab. Still to do: run the smoke checklist on the installed build, code signing, and a licence check for the bundled cat.
+Status: partly built. Reduced motion follows the Windows setting (no hops or pulsing). Start with Windows is a toggle on the Pet tab (current user's Run key, no admin). Production defaults: sleep after 10 min, nudge after 15 min, at most every 30 min. Tray tooltip summarises what needs you. Release build checked: `npm run tauri build -- --bundles nsis` builds with no warnings and makes `agentpaw_0.1.0_x64-setup.exe`; the release binary relays hook events. Version 0.1.0 shows on the About tab. 2026-12-15: the installer was rebuilt with Maple, the Hatch form and a new icon (17.7 MiB), and the scripted smoke checks pass on the installed copy. Still to do: the checks by hand below, code signing, and a licence.
 
 - Reduced-motion setting from ANIMATION.md.
 - Release build checked on Windows. Autostart option. Installer and version number.
 - Manual smoke checklist (below), run before each release.
 
-## Smoke checklist (manual, per release)
-1. Start the app once. No pet window, the tray icon is there, no errors in the terminal.
-2. Start a second copy. It exits without a second window.
-3. Run a prompt in a project. Its pet appears, shows think then work, and goes idle.
-4. Click the pet during work. It relaxes and shows the summary.
-5. Change a timing in settings. The change applies without a restart.
-6. Swap the avatar for a valid 8×9 sheet. Invalid sheets are rejected with a reason.
-7. Close the settings window. Settings are saved.
-8. Quit from the tray. No process remains on port 47821.
-9. Install hooks from the Hooks tab (user scope). Preview lists seven events; a backup is shown. A new Claude Code session moves its pet. Uninstall Node first to prove it is not needed.
-10. Work in a project: no pet reacts. Run `agentpaw hatch` in the project folder: a pet named Flora opens and shows that project's sessions. Restart: it is still hatched. Release it: it closes, and the app keeps running in the tray.
-11. Drag a pet, restart: it comes back to the same spot. Unplug its monitor: it moves back on screen within a few seconds.
-12. Hover the tray icon: the tooltip names what is waiting or working.
-13. Turn on Start with Windows, sign out and in: the pet starts. Turn it off: the Run entry is gone.
-14. Turn off Windows animation effects: no hops or pulsing bubble.
-15. About tab shows the version from the installer.
+## Smoke checklist (per release, on the installed build)
+
+**By script:** quit agentpaw, then `node tools/smoke/smoke.mjs "$env:LOCALAPPDATA/agentpaw/agentpaw.exe"`.
+It drives the installed app's real windows and hook command, in a data folder of its own. Last run
+2026-12-15: 17 of 17 passed. The numbers are the ones it prints.
+
+1. Starts with no pet window.
+2. A second copy exits without opening anything.
+3. A hatched pet thinks, works (naming the file, never its folder), finishes and goes idle.
+4. A click while working shows the summary and she reacts, even if an animation starts mid-click.
+5. A changed timing applies without a restart. 7. It is saved to `settings.json`.
+6. A bad sheet is refused with a reason; a good one is saved and used.
+9. Hooks: seven in the preview, a backup, other settings kept, the installed command reaches the pet without Node, and removal leaves nothing.
+10. No pet for a project until it is hatched: from the terminal, from an active project in Settings, or by folder. A second pet is refused. Release closes the window and the app keeps running.
+11. A moved pet comes back to its spot after a restart.
+13. Start with Windows adds and removes its Run entry.
+14. With Windows animation effects off, the app draws no movement.
+15. About shows the installer's version.
+
+**By hand:**
+
+- [ ] Tray: the icon shows Maple, the tooltip names what is waiting or working, every menu item works, and Quit leaves no process and frees port 47821.
+- [ ] Settings › Hatch a pet › Choose project folder… opens the folder picker and hatches that folder.
+- [ ] Hooks installed for your account, then a new Claude Code session moves its pet.
+- [ ] Drag a pet: she hangs, then lands where you let go. Leave her idle: she sometimes takes a walk.
+- [ ] The egg, the bubble and the right-click menu look right. Nothing is cut off.
+- [ ] Unplug a monitor with a pet on it: she moves back on screen within a few seconds.
+- [ ] Start with Windows on, sign out and in: she is there.
 
 ## Decisions (answered)
 
