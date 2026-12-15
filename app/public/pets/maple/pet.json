@@ -1,0 +1,8 @@
+{
+  "id": "maple",
+  "displayName": "Maple",
+  "description": "A round little red panda with a leaf on her head. The default pet.",
+  "spritesheetPath": "maple.png",
+  "frameWidth": 192,
+  "frameHeight": 208
+}

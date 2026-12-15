@@ -27,9 +27,9 @@ export function poseOnSheet(anim: Anim, fallback: Anim, sheet: { cols: number; r
   return fitsSheet(anim, sheet) ? anim : fallback;
 }
 
-// The default pet, Puppy: 192 x 208 frames, Pages A and B (16 x 18, 3072 x 3744 sheet).
+// The default pet, Maple (tools/make-sheets/maple.mjs): 192 x 208 frames, Pages A and B (16 x 18, 3072 x 3744 sheet).
 export const BUNDLED_SHEET: Sheet = {
-  src: "/pets/puppy/puppy.png",
+  src: "/pets/maple/maple.png",
   frameW: 192,
   frameH: 208,
   scale: 0.75,
@@ -37,8 +37,9 @@ export const BUNDLED_SHEET: Sheet = {
   rows: 18,
 };
 
-/** Characters that ship with the app, drawn by tools/make-sheets. Same frame size as the default puppy, on the classic 8 x 9 grid. */
-export const BUILTIN_AVATARS: { id: string; displayName: string }[] = [
+/** The other characters that ship with the app: 192 x 208 frames on the classic 8 x 9 grid, unless `full`. */
+export const BUILTIN_AVATARS: { id: string; displayName: string; full?: boolean }[] = [
+  { id: "puppy", displayName: "Puppy", full: true }, // both pages, like the default
   { id: "fluffy-dog", displayName: "Fluffy Dog" },
   { id: "pixel-slime", displayName: "Pixel Slime" },
   { id: "byte-ghost", displayName: "Byte Ghost" },
@@ -48,8 +49,10 @@ export const BUILTIN_AVATARS: { id: string; displayName: string }[] = [
 
 /** The sheet for a built-in character, or null if `id` is not one. */
 export function builtinSheet(id: string): Sheet | null {
-  if (!BUILTIN_AVATARS.some((a) => a.id === id)) return null;
-  return { ...BUNDLED_SHEET, src: `/pets/${id}/${id}.png`, cols: GRID_COLS, rows: GRID_ROWS };
+  const found = BUILTIN_AVATARS.find((a) => a.id === id);
+  if (!found) return null;
+  const src = `/pets/${id}/${id}.png`;
+  return found.full ? { ...BUNDLED_SHEET, src } : { ...BUNDLED_SHEET, src, cols: GRID_COLS, rows: GRID_ROWS };
 }
 
 /** Sheet for an imported avatar, from its frame size and grid. */

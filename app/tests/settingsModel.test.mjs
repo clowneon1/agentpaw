@@ -75,14 +75,14 @@ test("the most pet windows is 1 to 16, default 8", () => {
 
 test("built-in characters load from their own folder at the cat's frame size", async () => {
   const { BUILTIN_AVATARS, builtinSheet, BUNDLED_SHEET } = await import("../src/sheet.ts");
-  assert.equal(BUILTIN_AVATARS.length, 5);
-  assert.equal(BUNDLED_SHEET.src, "/pets/puppy/puppy.png");
+  assert.equal(BUILTIN_AVATARS.length, 6);
+  assert.equal(BUNDLED_SHEET.src, "/pets/maple/maple.png");
   assert.deepEqual([BUNDLED_SHEET.cols, BUNDLED_SHEET.rows], [16, 18]);
   for (const a of BUILTIN_AVATARS) {
     const s = builtinSheet(a.id);
     assert.equal(s.src, `/pets/${a.id}/${a.id}.png`);
     assert.equal(s.frameW, BUNDLED_SHEET.frameW);
-    assert.deepEqual([s.cols, s.rows], [8, 9]);
+    assert.deepEqual([s.cols, s.rows], a.id === "puppy" ? [16, 18] : [8, 9]);
   }
   assert.equal(builtinSheet("not-a-character"), null);
 });

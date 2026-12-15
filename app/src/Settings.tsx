@@ -212,8 +212,8 @@ function PetTab({
   };
 
   const options: AvatarInfo[] = [
-    { id: "bundled", displayName: "Puppy (default)", frameWidth: 0, frameHeight: 0 },
-    ...BUILTIN_AVATARS.map((a) => ({ ...a, frameWidth: 0, frameHeight: 0 })),
+    { id: "bundled", displayName: "Maple (default)", frameWidth: 0, frameHeight: 0 },
+    ...BUILTIN_AVATARS.map(({ id, displayName }) => ({ id, displayName, frameWidth: 0, frameHeight: 0 })),
     ...avatars,
   ];
   const BUILTIN_COUNT = options.length - avatars.length;

@@ -78,11 +78,12 @@ fn known_grid(columns: u32, rows: u32) -> bool {
 }
 
 /// Characters that ship with the app (app/public/pets). Chosen without an import.
-pub const BUILTIN: [&str; 5] = ["fluffy-dog", "pixel-slime", "byte-ghost", "bolt-bot", "pip-penguin"];
+pub const BUILTIN: [&str; 6] = ["puppy", "fluffy-dog", "pixel-slime", "byte-ghost", "bolt-bot", "pip-penguin"];
 
-/// Avatars that ship with the app, with their display names: the bundled puppy, then BUILTIN.
-const SHIPPED: [(&str, &str); 6] = [
-    (BUNDLED, "Puppy"),
+/// Avatars that ship with the app, with their display names: the bundled Maple, then BUILTIN.
+const SHIPPED: [(&str, &str); 7] = [
+    (BUNDLED, "Maple"),
+    ("puppy", "Puppy"),
     ("fluffy-dog", "Fluffy Dog"),
     ("pixel-slime", "Pixel Slime"),
     ("byte-ghost", "Byte Ghost"),
@@ -591,8 +592,9 @@ mod tests {
         let src = write_source(&root, "dog.png", &png_bytes(1536, 1872));
         import(&root, &src, "Snow Wolf").unwrap();
         for (typed, want) in [
-            ("puppy", BUNDLED),
-            ("Puppy", BUNDLED),
+            ("maple", BUNDLED),
+            ("Maple", BUNDLED),
+            ("puppy", "puppy"),
             ("fluffy", "fluffy-dog"),
             ("Fluffy Dog", "fluffy-dog"),
             ("bundled", BUNDLED),
@@ -713,13 +715,15 @@ mod tests {
                 .join(format!("{id}.png"));
             let bytes = std::fs::read(&sheet).unwrap_or_else(|_| panic!("missing {}", sheet.display()));
             let size = crate::imagesize::size_of(&bytes).expect("a PNG");
-            assert_eq!(grid_of(size), Ok(grid(192, 208, 8, 9)));
+            // Puppy has both pages; the rest use the classic grid (BUILTIN_AVATARS in sheet.ts).
+            let want = if id == "puppy" { grid(192, 208, 16, 18) } else { grid(192, 208, 8, 9) };
+            assert_eq!(grid_of(size), Ok(want));
         }
     }
 
     #[test]
-    fn the_default_puppy_ships_both_pages() {
-        let sheet = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/pets/puppy/puppy.png");
+    fn the_default_character_ships_both_pages() {
+        let sheet = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/pets/maple/maple.png");
         let bytes = std::fs::read(&sheet).expect("the default sheet ships with the app");
         let size = crate::imagesize::size_of(&bytes).expect("a PNG");
         assert_eq!((size.width, size.height), (3072, 3744));
