@@ -1,28 +1,39 @@
 # agentpaw
 
 A desktop pet for Windows that shows what Claude Code is doing. Each project gets its own pet: it
-thinks, types, waits for you, celebrates and naps along with that project's sessions. It works with
-the Claude Code CLI and the extension in VS Code and Antigravity.
+thinks, types, waits for you, celebrates and naps along with that project's sessions.
 
-Status: **version 0.1.0, in final testing.** Not released yet.
+<p>
+  <img src="dev-assets/character-refs/maple.png" alt="Maple, a red panda" height="150">
+  <img src="dev-assets/character-refs/slime.png" alt="Slime, a round blue blob" height="150">
+  <img src="dev-assets/character-refs/clad.png" alt="Clad, a boxy coral critter" height="150">
+</p>
 
-## Use it
+It works with the Claude Code CLI and the extension in VS Code and Antigravity. Maple, Slime and
+Clad are built in, and you can make your own character.
 
-1. Run the installer, `agentpaw_0.1.0_x64-setup.exe`. It is not code signed, so Windows may warn
-   you. agentpaw starts in the tray; no window opens.
+## Install
+
+Needs Windows 10 or 11, and Claude Code.
+
+1. Download the installer from the [latest release](https://github.com/clowneon1/agentpaw/releases/latest)
+   and run it. It is not code signed yet, so Windows may warn you: choose **More info**, then
+   **Run anyway**. agentpaw starts in the tray; no window opens.
 2. Right-click the tray icon and choose **Settings…**. On the **Hooks** tab, install the Claude
    Code hooks. You see what changes first, and a backup of the file is kept.
 3. On the **Pet** tab, under **Hatch a pet**, choose a project folder and press **Hatch**. Sessions
    that are already running may need a restart to pick up the hooks.
 
-Click the pet to pet it, drag it anywhere, right-click it for its menu. Maple the red panda is the
-default; the Pet tab also has Slime and Clad, and you can make your own.
+Click the pet to pet it, drag it anywhere, right-click it for its menu.
+
+**Uninstall:** first remove the hooks (**Hooks** tab, **Remove the pet's hooks instead**), then
+uninstall agentpaw in Windows Settings, Apps.
 
 ## Privacy
 
-Everything stays on your computer. The app listens on 127.0.0.1 only, behind a token, and makes no
-network calls. It receives event names, tool names, project folder names, and the name (not the
-path) of a file or the host of a web page being read. Never prompts, code or output.
+Everything stays on your computer. The app listens on 127.0.0.1 only, behind a token, and sends
+nothing to the internet. It receives event names, tool names, project folder names, and the name
+(not the path) of a file or the host of a web page being read. Never prompts, code or output.
 
 ## Layout
 
@@ -31,7 +42,7 @@ path) of a file or the host of a web page being read. Never prompts, code or out
 | `app/` | The app: Rust bridge and windows (`src-tauri/`), React UI (`src/`), characters (`public/pets/`) |
 | `docs/` | Plans and design. Start with [HANDOFF.md](docs/HANDOFF.md) |
 | `tools/` | Character drawing and fitting, smoke checks ([README](tools/README.md)) |
-| `dev-assets/` | Source art. Not shipped |
+| `dev-assets/` | Pictures of the characters. Not shipped |
 
 ## Develop
 
@@ -47,13 +58,13 @@ npm run tauri build -- --bundles nsis    # build the installer
 Tests, from the repo root:
 
 ```powershell
-node --test app/tests/*.test.mjs tools/fit-sheet/*.test.mjs tools/make-sheets/*.test.mjs
+node --test app/tests/*.test.mjs tools/*/*.test.mjs
 cd app/src-tauri; cargo test
 ```
 
 ## Code signing policy
 
-Releases are not signed yet. Once the project is accepted: free code signing provided by
+Releases are not signed yet. Once the project is accepted by SignPath: free code signing provided by
 [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
 - Committers, reviewers and approvers: [clowneon1](https://github.com/clowneon1)
@@ -62,4 +73,7 @@ Releases are not signed yet. Once the project is accepted: free code signing pro
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Claude and Claude Code are trademarks of Anthropic. agentpaw is an independent project, not
+made or endorsed by Anthropic.
+
+Made with love by [clowneon1](https://github.com/clowneon1).

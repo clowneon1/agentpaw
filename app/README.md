@@ -14,12 +14,9 @@ npm run tauri dev
 
 ## Layout
 
-- `src/` React UI (sprite renderer, later the overlay controls)
-- `src-tauri/` Rust backend (window setup, bridge server, state machine, later)
-- `public/` static files served by Vite
+- `src/`: React UI (pet, bubble, menu, Settings and Character windows)
+- `src-tauri/`: Rust side (windows, tray, bridge server, hook command, settings)
+- `public/pets/`: the characters that ship
+- `tests/`: Node tests for the UI rules
 
-## Next steps
-
-- Make the window transparent, borderless, always-on-top, and click-through except over the pet
-- Render the sprite sheet from `dev-assets/`
-- Add the localhost bridge from `docs/PROTOCOL.md`
+How it fits together: [docs/HANDOFF.md](../docs/HANDOFF.md).

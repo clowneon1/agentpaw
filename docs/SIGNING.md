@@ -6,7 +6,7 @@ builds an unsigned installer.
 
 ## Set up once
 
-1. Make the repo public, with a cleaned history (see `HANDOFF.md`).
+1. Make the repo public. Done 2026-12-16.
 2. Turn on two-factor login for GitHub. SignPath requires it there too.
 3. Publish a first, unsigned release (steps below). SignPath only accepts projects that are already released.
 4. Apply at https://signpath.org/apply. Windows will show **SignPath Foundation** as the publisher.
@@ -34,7 +34,7 @@ builds an unsigned installer.
 ## Make a release
 
 1. Set the same version in `app/src-tauri/tauri.conf.json`, `app/src-tauri/Cargo.toml` and `app/package.json`.
-2. Push a tag: `git tag v0.1.0` then `git push origin v0.1.0`. The workflow stops if the tag and version differ.
+2. Push a tag: `git tag v1.0.0` then `git push origin v1.0.0`. The workflow stops if the tag and version differ.
 3. Once signing is set up, approve two requests in SignPath, each within 2 hours: first the app,
    then the installer. SignPath can't open an NSIS installer, so the app is signed first and packed
    again (`tools/release/repack.mjs`).

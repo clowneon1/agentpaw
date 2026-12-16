@@ -4,7 +4,7 @@ Read this first when starting a new session in this folder.
 
 ## Where things are
 
-- Repo: https://github.com/clowneon1/agentpaw (private). Local folder: `D:\xwork\projects\desktop-pet`
+- Repo: https://github.com/clowneon1/agentpaw (public since v1.0.0, with a cleaned history). Local folder: `D:\xwork\projects\desktop-pet`
 - **Working branch: `develop`.** Use only this branch until the project is stable. No feature branches for now (see `CLAUDE.md`).
 - `main` has PR #1 merged (bridge server, dev pet, hook test results). `develop` is ahead of it.
 - Plan: `docs/PLAN.md` (scope, decision log, milestones)
@@ -18,7 +18,7 @@ Read this first when starting a new session in this folder.
 - **D1:** the pet window is 256×256. It grows to the right only while the right-click menu is open.
 - **v1 scope:** Claude Code only, in the CLI, VS Code and Antigravity. The hook test passed for all three. Everything else is out of v1.
 - **Approvals:** the native Claude Code prompt stays. The pet shows a summary bubble and an action-required alert. No yes/no from the pet for now.
-- **Art:** the default pet is Maple, a red panda drawn by `tools/make-sheets/maple.mjs` (all 36 actions, 16 x 18). Slime and Clad, with the same 36 actions, are drawn by `tools/make-sheets/critters.mjs`. No other character ships; pets saved with an earlier one move to Maple or Slime at startup (`RETIRED` in `avatar.rs`). Clad was called Claude until 2026-12-16; renamed because Anthropic's [trademark guidelines](https://www.anthropic.com/legal/trademark-guidelines) need its approval for any use of its names or brand elements. Its look (coral box, four legs) is still close to the Claude Code mascot. The Code Frenzy Cat from agentpets.dev (licence unknown) is deleted, but it is still in the git history, including `main`: publish only a cleaned history.
+- **Art:** the default pet is Maple, a red panda drawn by `tools/make-sheets/maple.mjs` (all 36 actions, 16 x 18). Slime and Clad, with the same 36 actions, are drawn by `tools/make-sheets/critters.mjs`. No other character ships; pets saved with an earlier one move to Maple or Slime at startup (`RETIRED` in `avatar.rs`). Clad was called Claude until 2026-12-16; renamed because Anthropic's [trademark guidelines](https://www.anthropic.com/legal/trademark-guidelines) need its approval for any use of its names or brand elements. Its look (coral box, four legs) is still close to the Claude Code mascot. Art whose rights are unclear was left out of the public history.
 - **Platform:** Windows first.
 
 ## Current state
@@ -82,8 +82,8 @@ Stop the dev app if the port is busy: `Get-NetTCPConnection -LocalPort 1420`.
 
 ## Open items
 
-1. **Final build test by hand**, then the merge to `main`. The merge is on hold until that test passes.
-2. **UI redesign: built, check it on Windows.** The Settings tabs, the Character window, the pet's bubble and its right-click menu follow the designs in `dev-assets/stitch_agentpaw_desktop_pet_ui/` (rules in `agentpaw_design_system.md`).
+1. **Checks by hand** from the smoke checklist in `PRODUCTION-PLAN.md`, on the installed v1.0.0.
+2. **UI redesign: built, check it on Windows.** The Settings tabs, the Character window, the pet's bubble and its right-click menu follow the Stitch designs (not in the public repo).
    - All colours, type and shared controls are in `app/src/theme.css`, with a light and a dark set of tokens. `useTheme.ts` sets `data-theme` on each window.
    - Theme setting (Pet tab, Appearance): System default (follows Windows), Light or Dark. Saved in `settings.json` as `theme`; the Settings window previews it before Save, the other windows change on Save.
    - Atkinson Hyperlegible is bundled (`@fontsource/atkinson-hyperlegible`), so no web fonts are loaded.
@@ -91,7 +91,7 @@ Stop the dev app if the port is busy: `Get-NetTCPConnection -LocalPort 1420`.
    - Checked on Windows in the release build, light and dark: every window, the bubble and the menu. The smoke script covers the see-through pet window and the theme change (with a simulated system setting; the real Windows switch is still a check by hand).
 3. **Decide:** usage counts (M6) in v1 or later. Decided 2026-12-16: MIT licence; reminders (M5) after v1. The repo goes public, with a cleaned history, and SignPath Foundation signs the releases (`docs/SIGNING.md`; not applied for yet).
 4. **Remove or keep the probe hooks** in this repo's `.claude/settings.json`. They are local and not committed.
-5. **Token file ACL:** the `icacls` restriction is not verified.
+5. **Token file ACL:** checked 2026-12-16; only the user, SYSTEM and administrators have access.
 
 ## Working notes
 

@@ -6,6 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from "
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import "./Settings.css";
 import { ANIMS, STATES, type Anim, type PetState } from "./petStates";
 import { BUILTIN_AVATARS, fitsSheet, GRID_COLS, GRID_ROWS, type Sheet } from "./sheet";
@@ -986,6 +987,8 @@ function HooksTab() {
   );
 }
 
+const AUTHOR = { name: "clowneon1", url: "https://github.com/clowneon1" };
+
 function AboutTab({ avatar }: { avatar: string }) {
   const [version, setVersion] = useState("");
   const sheet = useSheet(avatar);
@@ -1011,6 +1014,19 @@ function AboutTab({ avatar }: { avatar: string }) {
         <p className="hint">Hooks are installed from the Hooks tab, for your account or for one project folder.</p>
         <p className="hint">Settings file: %APPDATA%\agentpaw\settings.json</p>
       </div>
+      <p className="about-credit">
+        Made with love by{" "}
+        <a
+          href={AUTHOR.url}
+          title={AUTHOR.url}
+          onClick={(e) => {
+            e.preventDefault(); // in the browser, not in this window
+            openUrl(AUTHOR.url).catch(() => {});
+          }}
+        >
+          {AUTHOR.name}
+        </a>
+      </p>
     </div>
   );
 }

@@ -438,6 +438,15 @@
   max-width: 64ch;
 }
 
+.about-credit {
+  margin: 0;
+}
+
+.about-credit a {
+  color: inherit;
+  font-weight: 700;
+}
+
 .about-notes {
   display: flex;
   flex-direction: column;

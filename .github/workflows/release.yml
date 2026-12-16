@@ -7,7 +7,7 @@ on:
   push:
     tags: ["v*"]
     branches: [develop]
-    paths: [.github/workflows/release.yml, "tools/release/**"]
+    paths: [.github/workflows/release.yml, "tools/release/**", "tools/smoke/**"]
   workflow_dispatch:
 
 permissions:
@@ -54,6 +54,10 @@ jobs:
       - name: Build the app and installer
         working-directory: app
         run: npm run tauri build -- --bundles nsis
+
+      - name: Smoke test the app # real windows, in a data folder of its own
+        timeout-minutes: 10
+        run: node tools/smoke/smoke.mjs app/src-tauri/target/release/agentpaw.exe
 
       # SignPath can't open an NSIS installer, so the app is signed first and packed again.
       - name: Upload the app for signing

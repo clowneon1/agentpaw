@@ -411,6 +411,9 @@ body,
   left: 212px;
   top: 16px;
   width: 184px;
+  max-height: calc(100% - 32px); /* a long list scrolls inside the window */
+  overflow-y: auto;
+  scrollbar-width: thin;
   box-sizing: border-box;
   margin: 0;
   padding: 4px;

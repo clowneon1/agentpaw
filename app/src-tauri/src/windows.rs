@@ -11,6 +11,7 @@
 use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tauri::{AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
 
@@ -31,6 +32,10 @@ pub struct Pets {
     opened: Mutex<HashSet<String>>,
     /// Pets that have faded away: their windows let clicks pass through.
     away: Mutex<HashSet<String>>,
+    /// Pets whose windows let the mouse pass now: faded, or the mouse is beside the pet.
+    passing: Mutex<HashSet<String>>,
+    /// Whether a mouse button was down at the last look.
+    mouse_down: AtomicBool,
     last: Mutex<Vec<PetView>>,
     store: Mutex<Store>,
     path: PathBuf,
@@ -43,6 +48,8 @@ impl Pets {
         Pets {
             opened: Mutex::new(HashSet::new()),
             away: Mutex::new(HashSet::new()),
+            passing: Mutex::new(HashSet::new()),
+            mouse_down: AtomicBool::new(false),
             last: Mutex::new(Vec::new()),
             store: Mutex::new(placement::load(&path)),
             path,
@@ -217,9 +224,84 @@ pub fn sleeping(shown: &[PetView]) -> usize {
 }
 
 fn pass_clicks(app: &AppHandle, project: &str, pass: bool) {
-    if let Some(window) = app.get_webview_window(&label_for(project)) {
-        let _ = window.set_ignore_cursor_events(pass);
+    let pets = app.state::<Pets>();
+    let mut passing = pets.passing.lock().unwrap();
+    if passing.contains(project) == pass {
+        return;
     }
+    if let Some(window) = app.get_webview_window(&label_for(project))
+        && window.set_ignore_cursor_events(pass).is_ok()
+    {
+        if pass {
+            passing.insert(project.to_string());
+        } else {
+            passing.remove(project);
+        }
+    }
+}
+
+/// The page's answer to `pet-cursor`: whether the mouse is on the pet. A faded pet never takes
+/// the mouse. Main thread only.
+pub fn set_solid(app: &AppHandle, project: &str, solid: bool) {
+    let pets = app.state::<Pets>();
+    if pets.away.lock().unwrap().contains(project) || mouse_held() {
+        return;
+    }
+    pass_clicks(app, project, !solid);
+}
+
+/// Tells the pet window under the mouse where the mouse is. A window that lets the mouse pass
+/// gets no mouse events of its own, so the app has to look. Main thread only.
+pub fn track_cursor(app: &AppHandle) {
+    use tauri::Emitter;
+    let pets = app.state::<Pets>();
+    let held = mouse_held();
+    if pets.mouse_down.swap(held, Ordering::Relaxed) && !held {
+        // Windows keeps the release of a window drag to itself; a held pet lands on this.
+        let _ = app.emit("mouse-released", ());
+    }
+    let projects: Vec<String> = {
+        let away = pets.away.lock().unwrap();
+        pets.opened.lock().unwrap().iter().filter(|p| !away.contains(*p)).cloned().collect()
+    };
+    // Nothing changes mid-press, so a drag or a click is never cut off.
+    if projects.is_empty() || held {
+        return;
+    }
+    let Ok(cursor) = app.cursor_position() else { return };
+    for project in projects {
+        let label = label_for(&project);
+        let Some(window) = app.get_webview_window(&label) else { continue };
+        let (Ok(at), Ok(size), Ok(scale)) = (window.inner_position(), window.inner_size(), window.scale_factor()) else {
+            continue;
+        };
+        let inside = local_point((cursor.x, cursor.y), (at.x, at.y), (size.width, size.height), scale);
+        if let Some((x, y)) = inside {
+            let _ = app.emit_to(label.as_str(), "pet-cursor", serde_json::json!({ "x": x, "y": y }));
+        }
+    }
+}
+
+/// A screen point in a window's own logical pixels, or None when it is outside the window.
+fn local_point(cursor: (f64, f64), at: (i32, i32), size: (u32, u32), scale: f64) -> Option<(f64, f64)> {
+    let (x, y) = (cursor.0 - f64::from(at.0), cursor.1 - f64::from(at.1));
+    let inside = x >= 0.0 && y >= 0.0 && x < f64::from(size.0) && y < f64::from(size.1);
+    (inside && scale > 0.0).then(|| (x / scale, y / scale))
+}
+
+#[cfg(windows)]
+fn mouse_held() -> bool {
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn GetAsyncKeyState(key: i32) -> i16;
+    }
+    // Left and right button; the top bit is "down now".
+    [1, 2].iter().any(|key| unsafe { GetAsyncKeyState(*key) } < 0)
+}
+
+#[cfg(not(windows))]
+fn mouse_held() -> bool {
+    false
 }
 
 /// A pet window faded away (`away`) or came back. Main thread only.
@@ -296,6 +378,7 @@ fn open(app: &AppHandle, project: &str, slot: usize) {
             let pets = handle.state::<Pets>();
             pets.opened.lock().unwrap().remove(&owner);
             pets.away.lock().unwrap().remove(&owner);
+            pets.passing.lock().unwrap().remove(&owner);
             pets.save_now();
         }
         _ => {}
@@ -502,6 +585,16 @@ pub fn open_settings(app: &AppHandle) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_mouse_is_placed_in_the_windows_own_pixels() {
+        let (at, size) = ((-100, 50), (384, 384)); // a 256 px window at 150 %
+        assert_eq!(local_point((-100.0, 50.0), at, size, 1.5), Some((0.0, 0.0)));
+        assert_eq!(local_point((50.0, 200.0), at, size, 1.5), Some((100.0, 100.0)));
+        for outside in [(-101.0, 60.0), (0.0, 49.0), (284.0, 60.0), (0.0, 434.0)] {
+            assert_eq!(local_point(outside, at, size, 1.5), None, "{outside:?}");
+        }
+    }
 
     #[test]
     fn labels_are_stable_distinct_and_valid() {

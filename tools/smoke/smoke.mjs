@@ -171,6 +171,25 @@ await check("10b2. Slime and Clad ship full sheets", async () => {
   for (const id of ["slime", "clad"])
     must((await pet.run(`new Promise((r) => { const i = new Image(); i.onload = () => r(i.width + "x" + i.height); i.onerror = () => r("missing"); i.src = "/pets/${id}/${id}.png"; })`)) === "3072x3744", `${id}: sheet did not load`);
 });
+await check("17. only the pet takes the mouse; clicks beside it reach what is behind", async () => {
+  // The pet's window is moved under the mouse, so the mouse itself is left alone.
+  const under = () => {
+    const r = spawnSync("powershell", ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", path.join(import.meta.dirname, "under-mouse.ps1")], { encoding: "utf8" });
+    must(r.status === 0, `could not look under the mouse: ${r.stderr}`);
+    return JSON.parse(r.stdout);
+  };
+  const size = await pet.run("devicePixelRatio");
+  const takes = async (x, y) => {
+    const { mouse } = under();
+    await pet.invoke("plugin:window|set_position", { value: { Physical: { x: Math.round(mouse.x - x * size), y: Math.round(mouse.y - y * size) } } });
+    await sleep(500);
+    return under().pid === app.pid;
+  };
+  await until("the pet takes the mouse", () => takes(128, 145), 20_000);
+  for (const [x, y] of [[8, 248], [248, 8], [60, 60]])
+    await until(`the empty spot ${x},${y} lets the mouse pass`, async () => !(await takes(x, y)), 20_000);
+  await until("the pet takes the mouse again", () => takes(128, 145), 20_000);
+});
 await check("3. think, work, finished, then idle", async () => {
   hook("UserPromptSubmit", "api");
   must((await state("s-api")) === "think", "not thinking");
@@ -193,7 +212,7 @@ await check("4. a click while working shows the summary and she reacts", async (
   await until("petted animation", () => pet.run(`!!document.querySelector('[aria-label*="petted"]')`), 3000);
   must(/command/i.test(await pet.text()), "the summary is gone");
 });
-await check("4b. a click still counts when an animation starts between press and release", async () => {
+await check("4b. held, the pet is picked up until it is let go, whatever Claude does meanwhile", async () => {
   const label = () => pet.run(`document.querySelector('[aria-label^="Pet:"]')?.getAttribute("aria-label")`);
   await until("the petting ends", async () => (await label()) !== "Pet: petted");
   hook("UserPromptSubmit", "api");
@@ -201,10 +220,22 @@ await check("4b. a click still counts when an animation starts between press and
   const at = await pet.run(`(() => { const r = document.querySelector(".pet-cat").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height * 0.6]; })()`);
   const mouse = (type, more) => pet.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1, ...more });
   await mouse("mousePressed", { buttons: 1 });
+  await until("picked up", async () => (await label()) === "Pet: picked-up", 2000);
   hook("PreToolUse", "api", { tool_name: "Bash", tool_input: { command: "x" } });
-  await until("the start-work animation", async () => (await label()) === "Pet: start-work", 3000);
+  await sleep(1200);
+  must((await label()) === "Pet: picked-up", `put down early: ${await label()}`);
   await mouse("mouseReleased");
-  await until("petted animation", async () => (await label()) === "Pet: petted", 2000);
+  await until("landing", async () => (await label()) === "Pet: landing", 1000);
+  await until("back to work", async () => !/landing|picked-up|petted/.test(await label()), 3000);
+  must((await state("s-api")) === "work", `state is ${await state("s-api")}`);
+});
+await check("18. a long menu scrolls inside the window", async () => {
+  await pet.run(`document.querySelector(".pet-cat").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
+  await until("the menu opens", () => pet.run(`innerWidth > 300 && !!document.querySelector(".pet-menu")`));
+  const r = await pet.run(`(() => { const m = document.querySelector(".pet-menu"); for (let i = 0; i < 12; i++) m.append(m.lastElementChild.cloneNode(true));
+    m.scrollTop = 9999; const b = m.getBoundingClientRect(); const last = m.lastElementChild.getBoundingClientRect(); return { scrolled: m.scrollTop > 0, fits: b.bottom <= innerHeight, reached: last.bottom <= b.bottom }; })()`);
+  await pet.run(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+  must(r.scrolled && r.fits && r.reached, JSON.stringify(r));
 });
 await check("10c. Settings offers the active project, and hatches it", async () => {
   await pet.invoke("open_settings");
@@ -300,8 +331,9 @@ await check("14. Windows animation effects off: no movement drawn by the app", a
   await pet.send("Emulation.setEmulatedMedia", { features: [] });
   must(moving.length === 0, `still moving: ${moving.join(", ")}`);
 });
-await check("15. About shows the version", async () => {
+await check("15. About shows the version and who made it", async () => {
   await settings.press("About");
+  must((await settings.run(`document.querySelector(".about-credit a")?.href`)) === "https://github.com/clowneon1", "no link to the author");
   return until("version", async () => (await settings.text()).match(/agentpaw \d+\.\d+\.\d+/)?.[0]);
 });
 await check("11. a moved pet comes back to its spot after a restart", async () => {

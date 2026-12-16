@@ -282,6 +282,12 @@ async fn set_pet_away(app: tauri::AppHandle, project: String, away: bool) -> Res
     on_main(&app, move |app| windows::set_away(app, &project, away))
 }
 
+/// Whether the mouse is on the pet itself, in answer to `pet-cursor`.
+#[tauri::command]
+async fn set_pet_solid(app: tauri::AppHandle, project: String, solid: bool) -> Result<(), String> {
+    on_main(&app, move |app| windows::set_solid(app, &project, solid))
+}
+
 /// Opens the settings window. Used by the pet menu.
 #[tauri::command]
 async fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
@@ -370,6 +376,7 @@ pub fn run() {
             rename_pet,
             set_pet_avatar,
             set_pet_away,
+            set_pet_solid,
             list_pets,
             get_autostart,
             set_autostart,
@@ -395,6 +402,14 @@ pub fn run() {
                 std::thread::sleep(std::time::Duration::from_secs(3));
                 let main = watch.clone();
                 let _ = watch.run_on_main_thread(move || windows::relayout(&main));
+            });
+
+            // Only the pet's own pixels take the mouse; the rest of its window lets it pass.
+            let pointer = app.handle().clone();
+            std::thread::spawn(move || loop {
+                std::thread::sleep(std::time::Duration::from_millis(30));
+                let main = pointer.clone();
+                let _ = pointer.run_on_main_thread(move || windows::track_cursor(&main));
             });
 
             // Fail open: a missing or broken settings file means the defaults, with a warning.

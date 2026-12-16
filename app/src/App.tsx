@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { LogicalSize, PhysicalPosition } from "@tauri-apps/api/dpi";
 import { listen } from "@tauri-apps/api/event";
 import { currentMonitor, getCurrentWindow } from "@tauri-apps/api/window";
+import { getCurrentWebviewWindow } from "@tauri-apps/api/webviewWindow";
 import "./App.css";
 import {
   ANIMS,
@@ -39,6 +40,7 @@ import { ATTENTION_REPEAT, CALM_ERRORS, INTERACTION, NUDGE, applyUiTimings, type
 import { buildMenu, devStateFor, type MenuItem } from "./menu";
 import { useTheme } from "./useTheme";
 import { CheckIcon } from "./icons";
+import { onPet, type ShownFrame } from "./petHit";
 import {
   actionAnim,
   clickMoment,
@@ -99,8 +101,10 @@ const MENU_WINDOW = { w: 400, h: 300 };
 
 // Movement past this many pixels turns a press into a drag, not a click.
 const DRAG_THRESHOLD_PX = 4;
-// A dragged window that stops moving this long has been put down: the pet lands.
-const DROP_AFTER_MS = 350;
+// A press this long without moving picks the pet up; a shorter one is a click.
+const HOLD_MS = 180;
+// A held pet hangs straight again this long after the window stops moving.
+const SWING_MS = 150;
 
 function resizeWindow(size: { w: number; h: number }) {
   getCurrentWindow()
@@ -113,7 +117,9 @@ function resizeWindow(size: { w: number; h: number }) {
 interface Press {
   x: number;
   y: number;
-  dragging: boolean;
+  dragging: boolean; // Windows is moving the window, and keeps the release to itself
+  held: boolean; // picked up, whether or not it moved
+  timer: number;
 }
 
 function SpritePet({
@@ -121,18 +127,22 @@ function SpritePet({
   anim,
   playKey,
   onClick,
-  onDragStart,
+  onHold,
+  onLetGo,
   onHover,
   press,
+  shown,
   sheet,
 }: {
   label: string;
   anim: Anim;
   playKey: string; // a new key starts the frames again from the first
   onClick: () => void;
-  onDragStart: () => void;
+  onHold: () => void;
+  onLetGo: () => void;
   onHover?: () => void;
   press: { current: Press | null };
+  shown: { current: ShownFrame | null }; // told which frame is on screen
   sheet: Sheet;
 }) {
   const [frame, setFrame] = useState(0);
@@ -150,31 +160,57 @@ function SpritePet({
   const w = sheet.frameW * sheet.scale;
   const h = sheet.frameH * sheet.scale;
   const column = anim.start + (frame % anim.frames);
+  const el = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const now = el.current ? { el: el.current, sheet, row: anim.row, column } : null;
+    shown.current = now;
+    return () => {
+      if (shown.current === now) shown.current = null;
+    };
+  }, [shown, sheet, anim.row, column]);
 
   return (
     <div
+      ref={el}
       role="button"
       aria-label={`Pet: ${label}`}
       onPointerEnter={() => onHover?.()}
       onPointerDown={(e) => {
         if (e.button !== 0) return;
-        press.current = { x: e.clientX, y: e.clientY, dragging: false };
+        window.clearTimeout(press.current?.timer);
+        const p: Press = { x: e.clientX, y: e.clientY, dragging: false, held: false, timer: 0 };
+        p.timer = window.setTimeout(() => {
+          p.held = true;
+          onHold();
+        }, HOLD_MS);
+        press.current = p;
       }}
       onPointerMove={(e) => {
         const p = press.current;
+        if (p?.held && e.buttons === 0) {
+          press.current = null; // let go without us hearing it
+          onLetGo();
+          return;
+        }
         if (!p || p.dragging) return;
         if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_THRESHOLD_PX) {
+          window.clearTimeout(p.timer);
           p.dragging = true;
-          onDragStart();
+          if (!p.held) onHold();
+          p.held = true;
           getCurrentWindow().startDragging().catch(() => {});
         }
       }}
       onPointerUp={() => {
         const p = press.current;
         press.current = null;
-        if (p && !p.dragging) onClick();
+        window.clearTimeout(p?.timer);
+        if (p?.held) onLetGo();
+        else if (p) onClick();
       }}
       onPointerCancel={() => {
+        window.clearTimeout(press.current?.timer);
+        if (press.current?.held) onLetGo();
         press.current = null;
       }}
       style={{
@@ -235,6 +271,7 @@ function App() {
   const petTimes = useRef<number[]>([]); // recent pets, for love
   const lastNotice = useRef(0);
   const playRef = useRef<(id: MomentId) => void>(() => {});
+  const press = useRef<Press | null>(null);
   const [walking, setWalking] = useState<{ walk: Walk; y: number; scale: number } | null>(null);
   // The state this window shows: Claude's state, or awake for a while after a touch.
   const live = wokenState(state, wokenAt, Date.now(), idleSleepMs);
@@ -251,6 +288,23 @@ function App() {
     setMenuOpen(false);
     resizeWindow(PET_WINDOW);
   };
+
+  // Only the pet itself takes the mouse. While the mouse is over this window the app sends where
+  // it is, and the answer says whether the window should take it or let it pass behind.
+  const shownFrame = useRef<ShownFrame | null>(null);
+  const menuOpenNow = useRef(menuOpen);
+  menuOpenNow.current = menuOpen;
+  useEffect(() => {
+    const unlisten = getCurrentWebviewWindow().listen<{ x: number; y: number }>("pet-cursor", (e) => {
+      const held = press.current !== null && !press.current.dragging;
+      const frame = shownFrame.current;
+      const solid = menuOpenNow.current || held || frame === null || onPet(frame, e.payload);
+      invoke("set_pet_solid", { project: PROJECT, solid }).catch(() => {});
+    });
+    return () => {
+      unlisten.then((stop) => stop());
+    };
+  }, []);
 
   // Escape closes the menu.
   useEffect(() => {
@@ -441,36 +495,43 @@ function App() {
     return () => window.clearTimeout(timer);
   }, [wokenAt, state, idleSleepMs]);
 
-  // Held: the pet leans against the way it is carried, and lands once the window stops moving.
+  // Held: the pet stays picked up until the button is let go, then lands and goes back to its
+  // state. It leans against the way it is carried.
+  const putDown = () => {
+    setLean(0);
+    setMoment((m) => (m?.id === "picked-up" ? { id: "landing", key: m.key + 1 } : m));
+  };
+  // Windows takes the mouse while it moves the window, so the app tells when it is let go.
+  useEffect(() => {
+    const unlisten = listen("mouse-released", () => {
+      if (!press.current?.held) return; // a plain press ends in the page itself
+      press.current = null;
+      putDown();
+    });
+    return () => {
+      unlisten.then((stop) => stop());
+    };
+  }, []);
   const held = moment?.id === "picked-up";
   useEffect(() => {
     if (!held) return;
     let last: { x: number } | null = null;
-    let drop = 0;
-    const putDown = () => {
-      setLean(0);
-      setMoment((m) => (m?.id === "picked-up" ? { id: "landing", key: m.key + 1 } : m));
-    };
-    const settle = () => {
-      window.clearTimeout(drop);
-      drop = window.setTimeout(putDown, DROP_AFTER_MS);
-    };
-    settle(); // a drag that never moves the window still lands
+    let swing = 0;
     const scale = window.devicePixelRatio || 1;
     const stop = getCurrentWindow().onMoved(({ payload }) => {
       const x = payload.x / scale;
       if (last) setLean(leanFor(x - last.x));
       last = { x };
-      settle();
+      window.clearTimeout(swing);
+      swing = window.setTimeout(() => setLean(0), SWING_MS);
     });
     return () => {
-      window.clearTimeout(drop);
+      window.clearTimeout(swing);
       stop.then((f) => f()).catch(() => {});
     };
   }, [held]);
 
-  const press = useRef<Press | null>(null);
-  const onDragStart = () => {
+  const pickUp = () => {
     lastTouch.current = Date.now();
     if (live === "sleep") setWokenAt(Date.now());
     play("picked-up");
@@ -743,9 +804,11 @@ function App() {
               anim={{ row: egg.row, start: 0, frames: EGG_FRAMES, fps: EGG_FPS }}
               playKey={`egg-${egg.key}`}
               press={press}
+              shown={shownFrame}
               sheet={egg.sheet}
               onClick={() => {}}
-              onDragStart={() => {}}
+              onHold={() => {}}
+              onLetGo={() => {}}
             />
           ) : (
             <div className="pet-egg" style={{ width: sheet.frameW * sheet.scale, height: sheet.frameH * sheet.scale }}>
@@ -758,8 +821,10 @@ function App() {
           anim={anim}
           playKey={moment ? `moment-${moment.key}` : `${shownState}-${loop ?? ""}`}
           press={press}
+          shown={shownFrame}
           sheet={sheet}
-          onDragStart={onDragStart}
+          onHold={pickUp}
+          onLetGo={putDown}
           onHover={onHover}
           onClick={() => {
             const now = Date.now();
