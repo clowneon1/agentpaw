@@ -18,15 +18,21 @@ const eyes = (gap, y, ink, glow, s) => eye(-gap, y, ink, glow, s) + eye(gap, y, 
 const blush = (gap, y, color = "#ff9a8a", o = 0.6) => ell(-gap, y, 8.5, 5.4, color, `opacity="${o}"`) + ell(gap, y, 8.5, 5.4, color, `opacity="${o}"`);
 const at = (x, y, body) => tf(`translate(${x},${y})`, body);
 
+/** Pondering: a glance up and to the side, one brow raised, the other eye narrowed, a pursed mouth. */
+const ponder = (gap, ink, glow) => {
+  const glance = (x, sy) => tf(`translate(${x},0) scale(1,${sy})`, ell(0, 0, 10, 12, ink) + ell(-2.5, 5.6, 5.6, 4.4, glow, 'opacity=".85"') + ell(3.8, -5.2, 4, 4.2, "#fff") + ell(-3.6, 2.6, 1.6, 1.6, "#fff", 'opacity=".8"'));
+  return at(7, -7, glance(-gap, 0.68) + glance(gap, 1) + line(`M${-gap - 10},-13 L${-gap + 9},-11`, 4, ink) + line(`M${gap - 10},-20 Q${gap + 1},-28 ${gap + 11},-20`, 4, ink) + line("M-4,20 Q0,16 4,19 Q8,22 12,18", 3.4, ink));
+};
+
 const limb = (d, fill, ink, w = 15.5) => line(d, w + 6.5, ink) + line(d, w, fill);
 
 // ---------- the characters ----------
 
 /**
  * A round sky-blue slime with a small star glowing inside. It has no paws: it acts by changing shape.
- * sx, sy: stretch; up: height off the ground; face: what it feels; back, front: things around it.
+ * sx, sy: stretch; up: height off the ground; lean: degrees; face: what it feels; back, front: things around it.
  */
-function slime({ sx = 1, sy = 1, up = 0, face = "calm", back = "", front = "" } = {}) {
+function slime({ sx = 1, sy = 1, up = 0, face = "calm", lean = 0, back = "", front = "" } = {}) {
   const INK = "#22527f", SHINE = "#f4fcff";
   const shape = "M0,-112 C46,-112 78,-76 78,-39 C78,-9 54,0 0,0 C-54,0 -78,-9 -78,-39 C-78,-76 -46,-112 0,-112 Z";
   const star = "M0,-9 L2.6,-3 L9,-2.6 L4,1.8 L5.6,8.2 L0,4.6 L-5.6,8.2 L-4,1.8 L-9,-2.6 L-2.6,-3 Z";
@@ -35,14 +41,14 @@ function slime({ sx = 1, sy = 1, up = 0, face = "calm", back = "", front = "" } 
   const smile = line("M-8,14 Q0,21 8,14", 3.4, INK);
   const FACES = {
     calm: eyes(26, 0, INK, "#4f9bd0", 0.98) + smile,
-    think: at(4, -5, eyes(26, 0, INK, "#4f9bd0", 0.98)) + line("M-2,16 Q4,17 9,13", 3.4, INK),
+    think: at(-6, 12, ponder(26, INK, "#4f9bd0")),
     work: at(0, 4, eyes(26, 0, INK, "#4f9bd0", 0.94)) + line("M-6,15 Q0,19 6,15", 3.4, INK),
     happy: arcs(5) + open,
     sleep: arcs(-4) + ell(0, 15, 4, 3.4, "#b5475a", st(2.6, INK)),
   };
   // The face and the star keep their own shape when the body is squashed.
   const on = (x, y, body) => at(x * sx, y * sy, body);
-  return at(96, 197 - up, `${back}<g transform="scale(${sx},${sy})"><path d="${shape}" fill="url(#jelly)"/>
+  return tf(`translate(96,${197 - up}) skewX(${-lean})`, `${back}<g transform="scale(${sx},${sy})"><path d="${shape}" fill="url(#jelly)"/>
       <clipPath id="jellyClip"><path d="${shape}"/></clipPath><g clip-path="url(#jellyClip)">
         ${ell(0, 6, 74, 24, "#3f8fce", 'opacity=".4"')}<path d="M66,-70 C76,-40 66,-14 30,-8 C58,-4 84,-14 82,-44 Z" fill="#e2f7ff" opacity=".55"/></g></g>
     <path d="${shape.replace(/(-?\d+),(-?\d+)/g, (_, x, y) => `${x * sx},${y * sy}`)}" fill="none" ${st(3.8, INK)}/>
@@ -53,36 +59,27 @@ function slime({ sx = 1, sy = 1, up = 0, face = "calm", back = "", front = "" } 
 }
 
 const JELLY_INK = "#22527f";
-// Thinking: a bit of its own jelly rises into a question mark.
-const question = limb("M-13,-137 C-13,-157 17,-157 15,-138 C14,-127 0,-128 0,-104", "#a9e2fb", JELLY_INK, 8);
 const laptop = `<path d="M-35,-28 L35,-28 L41,1 L-41,1 Z" fill="#e9eef4" ${st(3.4, JELLY_INK)}/>${tf("translate(0,-13)", '<path d="M0,-9 L2.6,-3 L9,-2.6 L4,1.8 L5.6,8.2 L0,4.6 L-5.6,8.2 L-4,1.8 L-9,-2.6 L-2.6,-3 Z" fill="#ffd970"/>')}`;
 const drops = [[-74, 4, 5], [-56, 12, 3.4], [72, 6, 4.4], [54, 14, 3.2]].map(([x, y, q]) => ell(x, y, q, q, "#a9e2fb", st(2.6, JELLY_INK))).join("");
 const zzz = line("M52,-92 L64,-92 L52,-78 L64,-78", 4, JELLY_INK) + line("M72,-116 L81,-116 L72,-105 L81,-105", 3.4, JELLY_INK);
 
 /**
- * Claude: a boxy coral critter on four stubby legs, with a spark on its head that lights up with ideas.
- * pose: "stand", "think" (the spark flares, one arm to the chin) or "work" (behind a laptop).
+ * Claude: a boxy coral critter on four stubby legs.
+ * pose: "stand", "think" (a pondering face, one arm to the chin) or "work" (behind a laptop).
  */
 function claude(pose = "stand") {
-  const INK = "#5a2a1e", FLAT = "#dd7f5f", GLOW = "#ffd58a", think = pose === "think", work = pose === "work";
+  const INK = "#5a2a1e", FLAT = "#dd7f5f", think = pose === "think", work = pose === "work";
   const s = (w = 3.6) => st(w, INK);
-  const rays = (n, len, turn) => Array.from({ length: n }, (_, i) => {
-    const a = turn + (i / n) * Math.PI * 2, q = i % 2 ? len * 0.78 : len;
-    return `M0,0 L${(Math.cos(a) * q).toFixed(1)},${(Math.sin(a) * q).toFixed(1)}`;
-  }).join(" ");
-  const spark = (size, color) => line(rays(8, size, -Math.PI / 2), 11, INK) + line(rays(8, size, -Math.PI / 2), 5, color);
   const leg = (x) => `<path d="M${x - 8.5},-34 L${x - 8.5},-6 Q${x - 8.5},0 ${x - 2.5},0 L${x + 2.5},0 Q${x + 8.5},0 ${x + 8.5},-6 L${x + 8.5},-34 Z" fill="${FLAT}" ${s()}/>`;
   const arm = (m) => limb(`M${52 * m},-62 L${70 * m},-58`, FLAT, INK, 17);
   const look = eyes(25, 0, INK, "#b8664a", 1.08);
   const smile = line("M-8,15 Q0,22 8,15", 3.4, INK);
   return at(96, 197, `${leg(-41)}${leg(-17)}${leg(17)}${leg(41)}${work ? "" : arm(-1)}${think || work ? "" : arm(1)}
-    ${line("M0,-112 L0,-124", 5, INK)}
     <path d="M-38,-114 L38,-114 Q58,-114 58,-94 L58,-42 Q58,-22 38,-22 L-38,-22 Q-58,-22 -58,-42 L-58,-94 Q-58,-114 -38,-114 Z" fill="url(#coral)" ${s()}/>
     ${line("M-46,-88 Q-45,-102 -32,-103", 6, "#ffd9c4")}${ell(-47, -77, 2.8, 3.4, "#ffd9c4")}
-    ${at(0, think ? -138 : -134, spark(think ? 18 : 13, think ? GLOW : "#f6a585"))}
-    ${at(think ? 3 : 0, -72 - (think ? 4 : 0) + (work ? -5 : 0), look)}${at(0, -72 + (work ? -5 : 0), blush(43, 15, "#ff8f86", 0.6) + (think ? line("M-5,17 Q1,18 6,14", 3.4, INK) : smile))}
-    ${think ? limb("M56,-44 Q40,-34 24,-45", FLAT, INK, 15) + [[-30, -140, 3.4], [-42, -126, 2.4], [32, -146, 3.4], [44, -130, 2.4]].map(([x, y, q]) => ell(x, y, q, q, GLOW, st(2.2, INK))).join("") : ""}
-    ${work ? `<path d="M-36,-34 L36,-34 L42,0 L-42,0 Z" fill="#e9eef4" ${st(3.4, INK)}/>${at(0, -17, line(rays(8, 9, -Math.PI / 2), 3.4, "#e08a68"))}${limb("M58,-50 Q56,-32 42,-24", FLAT, INK, 14)}${limb("M-58,-50 Q-56,-32 -42,-24", FLAT, INK, 14)}` : ""}`);
+    ${at(0, work ? -77 : -72, blush(43, 15, "#ff8f86", 0.6) + (think ? ponder(25, INK, "#b8664a") : look + smile))}
+    ${think ? limb("M56,-44 Q40,-34 24,-45", FLAT, INK, 15) : ""}
+    ${work ? `<path d="M-36,-34 L36,-34 L42,0 L-42,0 Z" fill="#e9eef4" ${st(3.4, INK)}/>${line("M-10,-24 L-3,-17 L-10,-10", 3.6, FLAT)}${line("M2,-10 L11,-10", 3.6, FLAT)}${limb("M58,-50 Q56,-32 42,-24", FLAT, INK, 14)}${limb("M-58,-50 Q-56,-32 -42,-24", FLAT, INK, 14)}` : ""}`);
 }
 
 const maple = () => drawFrame({});
@@ -90,7 +87,7 @@ const CHARACTERS = [
   ["Maple", maple],
   ["Slime", () => slime()],
   ["Claude", () => claude()],
-  ["Slime thinking", () => slime({ face: "think", back: question })],
+  ["Slime thinking", () => slime({ face: "think", lean: 6, sx: 0.97, sy: 1.04 })],
   ["Claude thinking", () => claude("think")],
   ["Claude working", () => claude("work")],
   ["Slime working", () => slime({ face: "work", sy: 1.04, front: laptop })],
