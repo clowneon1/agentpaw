@@ -1,111 +1,165 @@
-/* Character window: builds on Settings.css. */
+/* Character window layout. Builds on Settings.css (window frame) and theme.css (controls). */
+
 .character .settings-body {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: var(--space-xl);
 }
 
 .character-fields {
   display: grid;
-  grid-template-columns: 200px 1fr 130px;
-  gap: 12px;
+  grid-template-columns: minmax(0, 1fr) 200px;
+  gap: var(--space-md) var(--space-lg);
 }
 
-.character .field input,
-.character .field textarea {
-  font: inherit;
-  padding: 4px 6px;
-  border: 1px solid #d0d0da;
-  border-radius: 6px;
-  background: #fff;
-  resize: vertical;
+.looks-field {
+  grid-column: 1 / -1;
 }
 
-.page-box {
-  background: #fff;
-  border: 1px solid #dcdce2;
-  border-radius: 8px;
-  padding: 10px 12px;
+.reference-card {
+  display: flex;
+  align-items: center;
+  gap: var(--space-lg);
+  padding: var(--space-lg);
 }
 
-.page-box-problem {
-  border-color: #e3a0ab;
+.reference-thumb,
+.reference-empty {
+  box-sizing: border-box;
+  flex: none;
+  width: 96px;
+  height: 96px;
+  border-radius: var(--radius);
 }
 
-.page-box p {
-  margin: 4px 0;
+.reference-thumb {
+  object-fit: contain;
+  border: 1px solid var(--outline);
+  background: var(--surface-raised);
 }
 
-.page-box .error {
-  color: #b00020;
-  font-size: 12px;
+.reference-empty {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed var(--outline);
+  background: var(--surface);
+  color: var(--on-surface-muted);
+}
+
+.reference-empty svg {
+  width: 24px;
+  height: 24px;
 }
 
 .page-head {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: var(--space-md);
 }
 
-.page-head .hint {
+.page-head h2 {
   flex: 1;
+}
+
+.page-head .optional {
+  font-weight: 400;
+}
+
+.split-flag {
+  flex: none;
+}
+
+.page-hint {
+  margin-top: calc(-1 * var(--space-sm));
+}
+
+.slot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+  padding: var(--space-md) var(--space-lg);
+}
+
+.slot-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.slot-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-md);
+  min-width: 0;
+}
+
+.slot-title .label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.page-buttons {
-  display: flex;
-  gap: 6px;
-  margin-left: auto;
+.slot-buttons {
+  flex: none;
+  justify-content: flex-end;
 }
 
-.character-preview .preview-row {
+/* A picture the fit could not use: the whole row turns red, with the reason. */
+.card.page-problem {
+  border-color: var(--error);
+  overflow: hidden;
+}
+
+.slot-problem {
+  background: var(--error-soft);
+  color: var(--on-error-soft);
+}
+
+.slot-error svg {
+  color: var(--error);
+}
+
+.preview-card {
   display: flex;
   align-items: flex-start;
-  gap: 14px;
-  flex-wrap: wrap;
+  gap: var(--space-lg);
+  padding: var(--space-lg);
+  overflow-x: auto;
+}
+
+.preview-side {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: var(--space-sm);
+  width: 160px;
 }
 
 .preview-stage {
-  flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
+  box-sizing: border-box;
+  height: 140px;
+  padding: var(--space-sm);
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
   text-align: center;
-  border: 1px dashed #bbb;
-  border-radius: 8px;
-  background: repeating-conic-gradient(#f0f0f4 0% 25%, #fff 0% 50%) 50% / 16px 16px;
 }
 
-.character-preview .sheet-grid {
-  margin-top: 0;
-  background-color: transparent;
+.preview-side select {
+  width: 100%;
 }
 
-.reference-row {
-  display: flex;
-  gap: 12px;
-  align-items: flex-start;
-}
-
-.reference-thumb {
-  width: 72px;
-  height: 72px;
-  object-fit: contain;
-  border: 1px solid #dcdce2;
-  border-radius: 6px;
-  background: #fafafa;
-  flex: none;
-}
-
-.slot-row {
-  border-top: 1px dashed #e4e4ea;
-  padding-top: 6px;
-  margin-top: 6px;
-}
-
-.split-flag {
-  margin: 0;
-  font-size: 12px;
+@media (max-width: 680px) {
+  .character-fields {
+    grid-template-columns: 1fr;
+  }
+  .slot-row {
+    flex-wrap: wrap;
+  }
 }

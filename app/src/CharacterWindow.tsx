@@ -8,6 +8,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import "./Settings.css";
 import "./Character.css";
+import { useTheme } from "./useTheme";
+import { AlertIcon, CheckIcon, ImageIcon, Note } from "./icons";
 import { ACTIONS, onSheet, startColumn, type Action } from "./actions";
 import { GENERATORS, fixPrompt, halfPrompt, pagePrompt, referencePrompt, type Generator } from "./characterPrompts";
 import { FH, FW, PAGE_ROWS, fitPage, joinHalves, pageOf, stackPages, type FitResult, type Img } from "./fitCore";
@@ -88,6 +90,7 @@ export function CharacterWindow() {
   const [saving, setSaving] = useState(false);
   const [dirty, setDirty] = useState(false);
   const refInput = useRef<HTMLInputElement>(null);
+  useTheme();
 
   useEffect(() => {
     document.body.classList.add("settings-view");
@@ -212,15 +215,14 @@ export function CharacterWindow() {
 
   const copied = (what: string) => setStatus({ ok: true, text: `${what} copied.` });
 
-  if (loading) return <div className="settings">Loading…</div>;
+  if (loading) return <div className="settings ui settings-message">Loading…</div>;
 
   return (
-    <div className="settings character">
+    <div className="settings ui character">
       <section className="settings-body">
-        <h2>{id ? "Edit character" : "New character"}</h2>
         <div className="character-fields">
-          <label className="field">
-            Name
+          <label className="field name-field">
+            <span>Name</span>
             <input
               value={name}
               maxLength={40}
@@ -231,8 +233,18 @@ export function CharacterWindow() {
               }}
             />
           </label>
-          <label className="field">
-            What it looks like (used in the prompts)
+          <label className="field generator-field">
+            <span>Prompts for</span>
+            <select value={generator} onChange={(e) => setGenerator(e.target.value as Generator)}>
+              {GENERATORS.map(([g, label]) => (
+                <option key={g} value={g}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="field looks-field">
+            <span>What it looks like (used in the prompts)</span>
             <textarea
               value={description}
               maxLength={400}
@@ -244,22 +256,25 @@ export function CharacterWindow() {
               }}
             />
           </label>
-          <label className="field">
-            Prompts for
-            <select value={generator} onChange={(e) => setGenerator(e.target.value as Generator)}>
-              {GENERATORS.map(([g, label]) => (
-                <option key={g} value={g}>
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
         </div>
 
-        <div className="page-box">
-          <div className="page-head">
-            <strong>Step 0 · Character reference</strong>
-            <span className="page-buttons">
+        <section className="group">
+          <div>
+            <h2>Character reference</h2>
+            <p className="hint">
+              Generate one clean picture of the character first (or use your own drawing), and attach it to every page
+              prompt. It keeps every pose looking like the same character, and is kept with the character.
+            </p>
+          </div>
+          <div className="card reference-card">
+            {reference ? (
+              <img className="reference-thumb" src={reference.url} alt="Character reference" />
+            ) : (
+              <span className="reference-empty" aria-hidden="true">
+                <ImageIcon />
+              </span>
+            )}
+            <span className="button-row">
               <button onClick={() => copyText(referencePrompt(description, undefined, generator)).then(() => copied("Reference prompt"))}>
                 Copy prompt
               </button>
@@ -277,15 +292,7 @@ export function CharacterWindow() {
               }}
             />
           </div>
-          <div className="reference-row">
-            {reference && <img className="reference-thumb" src={reference.url} alt="Character reference" />}
-            <p className="hint">
-              Generate one clean picture of the character first (or use your own drawing), and attach it to every page
-              prompt. It keeps every pose looking like the same character. It is kept with the character, so you can
-              attach it again later.
-            </p>
-          </div>
-        </div>
+        </section>
 
         {([0, 1] as const).map((index) => (
           <PageBox
@@ -316,9 +323,10 @@ export function CharacterWindow() {
 
       <footer className="settings-footer">
         <div className="settings-status" role="status">
-          {status ? <span className={status.ok ? "ok" : "error"}>{status.text}</span> : null}
+          {status ? <Note ok={status.ok}>{status.text}</Note> : null}
           {!status && !pageA ? <span>Add Page A to see the character.</span> : null}
           {!status && pageA && dirty ? <span>Not saved yet.</span> : null}
+          {!status && pageA && !dirty ? <span>All changes saved.</span> : null}
         </div>
         <div className="settings-actions">
           {id && (
@@ -357,42 +365,54 @@ function PageBox({
   const added = pageImage(state) !== null;
   const problem = (state.split ? state.halves : [state.whole]).some((s) => (s.result?.problems.length ?? 0) > 0);
   return (
-    <div className={problem ? "page-box page-box-problem" : "page-box"}>
+    <section className="group">
       <div className="page-head">
-        <strong>{PAGE_NAMES[index]}</strong>
+        <h2>
+          {PAGE_NAMES[index]}
+          {index === 1 && <span className="hint optional"> (optional)</span>}
+        </h2>
+        {onRemove && added && (
+          <button className="quiet" onClick={onRemove}>
+            Remove
+          </button>
+        )}
         <label className="flag split-flag">
           <input type="checkbox" checked={state.split} onChange={(e) => onSplit(e.target.checked)} />
           Two halves (9 x 8 each)
         </label>
-        <span className="page-buttons">{onRemove && added && <button onClick={onRemove}>Remove</button>}</span>
       </div>
-      <p className="hint">{PAGE_HINTS[index]}</p>
-      {state.split ? (
-        ([0, 1] as const).map((half) => (
+      <p className="hint page-hint">{PAGE_HINTS[index]}</p>
+      <div className={problem ? "card page-card page-problem" : "card page-card"}>
+        {state.split ? (
+          ([0, 1] as const).map((half) => (
+            <SlotRow
+              key={half}
+              title={HALF_NAMES[half]}
+              slot={state.halves[half]}
+              prompt={() => halfPrompt(index, half, description, undefined, generator)}
+              poses={8}
+              onChoose={(file) => onChoose(half, file)}
+              onCopied={onCopied}
+            />
+          ))
+        ) : (
           <SlotRow
-            key={half}
-            title={HALF_NAMES[half]}
-            slot={state.halves[half]}
-            prompt={() => halfPrompt(index, half, description, undefined, generator)}
-            poses={8}
-            onChoose={(file) => onChoose(half, file)}
+            title="Whole page"
+            slot={state.whole}
+            prompt={() => pagePrompt(index, description, undefined, generator)}
+            poses={16}
+            onChoose={(file) => onChoose(null, file)}
             onCopied={onCopied}
           />
-        ))
-      ) : (
-        <SlotRow
-          title="Whole page"
-          slot={state.whole}
-          prompt={() => pagePrompt(index, description, undefined, generator)}
-          poses={16}
-          onChoose={(file) => onChoose(null, file)}
-          onCopied={onCopied}
-        />
-      )}
+        )}
+      </div>
       {state.split && state.halves[0].page && !state.halves[1].page && (
-        <p className="hint">Add the right half too: on its own the left half is a classic 8-column page, without waking, petting or picking up.</p>
+        <p className="hint">
+          Add the right half too: on its own the left half is a classic 8-column page, without waking, petting or
+          picking up.
+        </p>
       )}
-    </div>
+    </section>
   );
 }
 
@@ -415,43 +435,65 @@ function SlotRow({
   const input = useRef<HTMLInputElement>(null);
   const result = slot.result;
   const problems = result?.problems ?? [];
+  const bad = problems.length > 0;
   return (
-    <div className="slot-row">
-      <div className="page-head">
-        <span>{title}</span>
-        <span className="hint">{slot.busy ? "Fitting…" : slot.page ? `✓ ${slot.source}` : "not added"}</span>
-        <span className="page-buttons">
-          <button onClick={() => copyText(prompt()).then(() => onCopied(`${title} prompt`))}>Copy prompt</button>
-          <button onClick={() => input.current?.click()} disabled={slot.busy}>
-            {slot.page || problems.length ? "Replace image…" : "Choose image…"}
-          </button>
-        </span>
-        <input
-          ref={input}
-          type="file"
-          accept="image/png,image/jpeg,image/webp"
-          hidden
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            e.target.value = "";
-            if (file) onChoose(file);
-          }}
-        />
+    <div className={bad ? "card-row slot-row slot-problem" : "card-row slot-row"}>
+      <div className="slot-text">
+        {bad ? (
+          problems.map((p) => (
+            <span key={p} className="with-icon slot-error">
+              <AlertIcon />
+              <span>{p}</span>
+            </span>
+          ))
+        ) : (
+          <span className="slot-title">
+            {slot.page && !slot.busy ? (
+              <span className="with-icon">
+                <span className="ok with-icon">
+                  <CheckIcon />
+                </span>
+                <span className="label">{slot.source}</span>
+              </span>
+            ) : (
+              <span className="label">{title}</span>
+            )}
+            {!slot.page && <span className="hint">{slot.busy ? "Fitting…" : "not added"}</span>}
+          </span>
+        )}
+        {slot.page && !bad && <span className="hint">{title}</span>}
+        {result && result.found.length > 0 && (
+          <span className="hint">
+            Poses found per row: <span className="num">{result.found.join(" · ")}</span>
+          </span>
+        )}
+        {result?.notes.map((n) => (
+          <span key={n} className="hint">
+            Fixed: {n}
+          </span>
+        ))}
       </div>
-      {result && result.found.length > 0 && <p className="hint">Poses found per row: {result.found.join(" · ")}</p>}
-      {problems.map((p) => (
-        <p key={p} className="error">
-          {p}
-        </p>
-      ))}
-      {problems.length > 0 && (
-        <button onClick={() => copyText(fixPrompt(problems, poses)).then(() => onCopied("Fix prompt"))}>Copy fix prompt</button>
-      )}
-      {result?.notes.map((n) => (
-        <p key={n} className="hint">
-          Fixed: {n}
-        </p>
-      ))}
+      <span className="button-row slot-buttons">
+        {bad ? (
+          <button onClick={() => copyText(fixPrompt(problems, poses)).then(() => onCopied("Fix prompt"))}>Copy fix prompt</button>
+        ) : (
+          <button onClick={() => copyText(prompt()).then(() => onCopied(`${title} prompt`))}>Copy prompt</button>
+        )}
+        <button onClick={() => input.current?.click()} disabled={slot.busy}>
+          {slot.page || bad ? "Replace image…" : "Choose image…"}
+        </button>
+      </span>
+      <input
+        ref={input}
+        type="file"
+        accept="image/png,image/jpeg,image/webp"
+        hidden
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          if (file) onChoose(file);
+        }}
+      />
     </div>
   );
 }
@@ -485,8 +527,9 @@ function Preview({ sheet }: { sheet: Img }) {
 
   const action = ACTIONS.find((a) => a.id === actionId) ?? ACTIONS[0];
   const here = onSheet(action, { cols, rows });
-  const big = 0.75;
-  const small = Math.min(0.2, 640 / (cols * FW));
+  const stage = 136; // the playing frame fits this box
+  const big = Math.min(stage / FW, stage / FH);
+  const small = Math.min(0.17, 500 / (cols * FW));
   const column = startColumn(action) + frame;
 
   const option = (a: Action) => (
@@ -497,29 +540,30 @@ function Preview({ sheet }: { sheet: Img }) {
   );
 
   return (
-    <div className="character-preview">
+    <section className="group">
       <h2>Preview</h2>
-      <label className="field state-picker">
-        Action
-        <select value={actionId} onChange={(e) => setActionId(e.target.value)}>
-          <optgroup label="Page A">{ACTIONS.filter((a) => a.page === 0).map(option)}</optgroup>
-          <optgroup label="Page B">{ACTIONS.filter((a) => a.page === 1).map(option)}</optgroup>
-        </select>
-      </label>
-      <div className="preview-row">
-        <div className="preview-stage" style={{ width: FW * big, height: FH * big }}>
-          {url && here && (
-            <div
-              style={{
-                width: FW * big,
-                height: FH * big,
-                backgroundImage: `url(${url})`,
-                backgroundSize: `${cols * FW * big}px ${rows * FH * big}px`,
-                backgroundPosition: `${-column * FW * big}px ${-action.row * FH * big}px`,
-              }}
-            />
-          )}
-          {!here && <p className="hint">Not on this sheet yet: add {action.page ? "Page B" : "a 16-column Page A"}.</p>}
+      <div className="card preview-card">
+        <div className="preview-side">
+          <div className="preview-stage">
+            {url && here && (
+              <div
+                role="img"
+                aria-label={`${action.label} playing`}
+                style={{
+                  width: FW * big,
+                  height: FH * big,
+                  backgroundImage: `url(${url})`,
+                  backgroundSize: `${cols * FW * big}px ${rows * FH * big}px`,
+                  backgroundPosition: `${-column * FW * big}px ${-action.row * FH * big}px`,
+                }}
+              />
+            )}
+            {!here && <p className="hint">Not on this sheet yet: add {action.page ? "Page B" : "a 16-column Page A"}.</p>}
+          </div>
+          <select aria-label="Action" value={actionId} onChange={(e) => setActionId(e.target.value)}>
+            <optgroup label="Page A">{ACTIONS.filter((a) => a.page === 0).map(option)}</optgroup>
+            <optgroup label="Page B">{ACTIONS.filter((a) => a.page === 1).map(option)}</optgroup>
+          </select>
         </div>
         {url && (
           <div
@@ -536,6 +580,7 @@ function Preview({ sheet }: { sheet: Img }) {
                 key={a.id}
                 type="button"
                 title={a.label}
+                aria-label={a.label}
                 className={a.id === actionId ? "cell in-pose" : "cell"}
                 style={{ left: startColumn(a) * FW * small, top: a.row * FH * small, width: 8 * FW * small, height: FH * small }}
                 onClick={() => setActionId(a.id)}
@@ -548,6 +593,6 @@ function Preview({ sheet }: { sheet: Img }) {
         Check each action plays the right movement. If a row is wrong, replace that picture with a corrected one, or
         point the action at other cells later in Settings › Poses.
       </p>
-    </div>
+    </section>
   );
 }
