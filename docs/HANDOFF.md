@@ -83,7 +83,11 @@ Stop the dev app if the port is busy: `Get-NetTCPConnection -LocalPort 1420`.
 ## Open items
 
 1. **Final build test by hand**, then the merge to `main`. The merge is on hold until that test passes.
-2. **UI redesign** from `docs/STITCH-PROMPT.md`, once the designs exist.
+2. **UI redesign**, next. The designs are in `dev-assets/stitch_agentpaw_desktop_pet_ui/`: one folder per screen with a `code.html`, light and `_dark`, and the rules in `agentpaw_design_system.md`.
+   - The HTML is a visual guide, not code to paste: several files are over 800 KB because of an embedded picture, so read them in parts. The `components/` folder the rules mention was not exported; use `10._component_sheet`.
+   - Change `app/src/Settings.tsx`, `CharacterWindow.tsx`, `App.tsx` and their CSS. Keep the behaviour and the `invoke` calls.
+   - The designs predate the final characters: the built-in list is Maple, Slime and Claude, and Claude is coral, so "only Maple is orange" means the interface, not the pets.
+   - A Linux or cloud session can run `npm run build` and `node --test tests/*.test.mjs` in `app`, and `node --test tools/*/*.test.mjs`. The app itself, the installer and `tools/smoke` need Windows.
 3. **Decide:** reminders and usage counts (M5, M6) in v1 or later, code signing, a licence, public or private repo.
 4. **Remove or keep the probe hooks** in this repo's `.claude/settings.json`. They are local and not committed.
 5. **Token file ACL:** the `icacls` restriction is not verified.

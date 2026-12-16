@@ -25,3 +25,6 @@ dev-assets/**/*.local.*
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# This machine's Claude Code settings: hooks with absolute Windows paths
+.claude/settings*.json*
