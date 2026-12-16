@@ -7,6 +7,7 @@ import {
   clampPose,
   clampTo,
   firstProblem,
+  footerStatus,
   outOfRange,
   poseShown,
 } from "../src/settingsModel.ts";
@@ -121,4 +122,14 @@ test("outOfRange lists every number outside its range, and nothing for the defau
   assert.deepEqual(outOfRange(bad), ["idleSleepSecs", "rapidClickCount", "maxPetWindows"]);
   // Not a number is out of range too.
   assert.deepEqual(outOfRange({ ...DEFAULT_SETTINGS, maxPetWindows: Number.NaN }), ["maxPetWindows"]);
+});
+
+test("the footer drops Saved at the next edit, and keeps an error", () => {
+  const saved = { ok: true, text: "Saved." }, failed = { ok: false, text: "No disk" };
+  assert.deepEqual(footerStatus(null, null, false), { ok: null, text: "All changes saved." });
+  assert.deepEqual(footerStatus(null, null, true), { ok: null, text: "Unsaved changes." });
+  assert.deepEqual(footerStatus(null, saved, false), saved);
+  assert.deepEqual(footerStatus(null, saved, true), { ok: null, text: "Unsaved changes." });
+  assert.deepEqual(footerStatus(null, failed, true), failed);
+  assert.deepEqual(footerStatus("Fix it", saved, true), { ok: false, text: "Fix it" });
 });

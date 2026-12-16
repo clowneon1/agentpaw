@@ -118,3 +118,15 @@ export function outOfRange(s: SettingsFull): LimitKey[] {
     return typeof value === "number" && !(value >= min && value <= max);
   });
 }
+
+/** The footer line: a wrong number first, then the last result, then whether anything is unsaved.
+ * "Saved" goes away at the next edit; an error stays. `ok: null` is a plain line. */
+export function footerStatus(
+  problem: string | null,
+  message: { ok: boolean; text: string } | null,
+  dirty: boolean,
+): { ok: boolean | null; text: string } {
+  if (problem) return { ok: false, text: problem };
+  if (message && !(message.ok && dirty)) return message;
+  return { ok: null, text: dirty ? "Unsaved changes." : "All changes saved." };
+}

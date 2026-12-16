@@ -14,6 +14,7 @@ import {
   LIMITS,
   clampPose,
   firstProblem,
+  footerStatus,
   hatchRequest,
   outOfRange,
   poseShown,
@@ -153,6 +154,8 @@ export function SettingsWindow() {
     ? `Fix: ${SHORT_LABELS[wrong[0]]} must be ${LIMITS[wrong[0]][0]} to ${LIMITS[wrong[0]][1]}.`
     : firstProblem(draft);
 
+  const status = footerStatus(problem, message, dirty);
+
   const save = async () => {
     setMessage(null);
     try {
@@ -199,9 +202,7 @@ export function SettingsWindow() {
 
       <footer className="settings-footer">
         <div className="settings-status" role="status">
-          {problem ? <Note ok={false}>{problem}</Note> : null}
-          {!problem && message ? <Note ok={message.ok}>{message.text}</Note> : null}
-          {!problem && !message ? <span>{dirty ? "Unsaved changes." : "All changes saved."}</span> : null}
+          {status.ok === null ? <span>{status.text}</span> : <Note ok={status.ok}>{status.text}</Note>}
         </div>
         <div className="settings-actions">
           <button onClick={() => setDraft(DEFAULT_SETTINGS)} title="Back to the shipped defaults (not saved yet)">

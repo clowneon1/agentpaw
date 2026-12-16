@@ -214,7 +214,7 @@ await check("10c. Settings offers the active project, and hatches it", async () 
   await settings.type('.hatch-fields input', "Mochi");
   await settings.press("Hatch");
   await petWindow("web");
-  await until("listed", () => settings.run(`[...document.querySelectorAll(".pet-names input")].some((i) => i.value === "Mochi")`));
+  await until("listed", () => settings.run(`[...document.querySelectorAll("input.pet-name")].some((i) => i.value === "Mochi")`));
 });
 await check("10d. a project folder works, and a second pet for it is refused", async () => {
   must((await settings.invoke("hatch_pet", { project: "D:\\work\\docs", name: null, avatar: "slime" })) === "docs", "wrong project name");
@@ -225,12 +225,32 @@ await check("10d. a project folder works, and a second pet for it is refused", a
 });
 await check("5 and 7. a changed timing saves and applies without a restart", async () => {
   await settings.press("Timings");
-  await settings.type(".timings-tab input[type=number]", "10");
+  await settings.type("#t-idleSleepSecs", "10");
   await settings.press("Save");
   await until("saved", async () => (await settings.text()).includes("Saved."));
   must(JSON.parse(fs.readFileSync(path.join(data, "settings.json"), "utf8")).timings.idleSleepSecs === 10, "not in settings.json");
   hook("Stop", "api");
   await until("sleeps after about 10 s", async () => (await state("s-api")) === "sleep", 20_000);
+});
+await check("16. the theme reaches every window, follows Windows, and the pet stays see-through", async () => {
+  const theme = (p) => p.run("document.documentElement.dataset.theme");
+  const clear = () => pet.run(`[document.documentElement, document.body, document.querySelector(".pet-window")].every((e) => getComputedStyle(e).backgroundColor === "rgba(0, 0, 0, 0)" && getComputedStyle(e).colorScheme === "normal")`);
+  await settings.press("Pet");
+  for (const choice of ["dark", "light"]) {
+    await settings.type("#theme", choice);
+    await settings.press("Save");
+    await until("saved", async () => (await settings.text()).includes("Saved."));
+    await until(`${choice} in the pet window`, async () => (await theme(pet)) === choice);
+    must((await theme(settings)) === choice, `Settings is not ${choice}`);
+    must(await clear(), `the pet window has a background in ${choice}`);
+  }
+  await settings.type("#theme", "system");
+  await settings.press("Save");
+  for (const choice of ["dark", "light"]) {
+    await pet.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: choice }] });
+    await until(`system ${choice} in the pet window`, async () => (await theme(pet)) === choice);
+  }
+  await pet.send("Emulation.setEmulatedMedia", { features: [] });
 });
 await check("6. a bad sheet is refused with a reason; a good one is saved and used", async () => {
   const tiny = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";

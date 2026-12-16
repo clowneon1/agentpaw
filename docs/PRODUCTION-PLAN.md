@@ -94,7 +94,7 @@ Status: not built.
 - Shown in the summary and in a small stats view. Counts only, no content.
 
 ### M7 — Release
-Status: partly built. Reduced motion follows the Windows setting (no hops or pulsing). Start with Windows is a toggle on the Pet tab (current user's Run key, no admin). Production defaults: sleep after 10 min, nudge after 15 min, at most every 30 min. Tray tooltip summarises what needs you. Release build checked: `npm run tauri build -- --bundles nsis` builds with no warnings and makes `agentpaw_0.1.0_x64-setup.exe`; the release binary relays hook events. Version 0.1.0 shows on the About tab. 2026-12-15: the installer was rebuilt with Maple, the Hatch form and a new icon (17.7 MiB), and the scripted smoke checks pass on the installed copy. Still to do: the checks by hand below, code signing, and a licence.
+Status: partly built. Reduced motion follows the Windows setting (no hops or pulsing). Start with Windows is a toggle on the Pet tab (current user's Run key, no admin). Production defaults: sleep after 10 min, nudge after 15 min, at most every 30 min. Tray tooltip summarises what needs you. Release build checked: `npm run tauri build -- --bundles nsis` builds with no warnings and makes `agentpaw_0.1.0_x64-setup.exe`; the release binary relays hook events. Version 0.1.0 shows on the About tab. 2026-12-16: the installer was rebuilt with the new look and the three characters (11.3 MiB), and the scripted smoke checks pass on that build (not yet on an installed copy). Still to do: the checks by hand below, code signing, and a licence.
 
 - Reduced-motion setting from ANIMATION.md.
 - Release build checked on Windows. Autostart option. Installer and version number.
@@ -104,7 +104,7 @@ Status: partly built. Reduced motion follows the Windows setting (no hops or pul
 
 **By script:** quit agentpaw, then `node tools/smoke/smoke.mjs "$env:LOCALAPPDATA/agentpaw/agentpaw.exe"`.
 It drives the installed app's real windows and hook command, in a data folder of its own. Last run
-2026-12-15: 17 of 17 passed. The numbers are the ones it prints.
+2026-12-16, on the release build before installing: 20 of 20 passed. The numbers are the ones it prints.
 
 1. Starts with no pet window.
 2. A second copy exits without opening anything.
@@ -118,6 +118,7 @@ It drives the installed app's real windows and hook command, in a data folder of
 13. Start with Windows adds and removes its Run entry.
 14. With Windows animation effects off, the app draws no movement.
 15. About shows the installer's version.
+16. The theme reaches the Settings and pet windows, follows the system setting while running (simulated), and the pet window stays see-through.
 
 **By hand:**
 
