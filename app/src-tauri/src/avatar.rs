@@ -562,7 +562,7 @@ mod tests {
 
     #[test]
     fn ids_are_safe_folder_names() {
-        assert!(valid_id("code-frenzy-cat"));
+        assert!(valid_id("three-word-cat"));
         assert!(!valid_id(""));
         assert!(!valid_id("../escape"));
         assert!(!valid_id("Upper"));

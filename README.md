@@ -50,3 +50,7 @@ Tests, from the repo root:
 node --test app/tests/*.test.mjs tools/fit-sheet/*.test.mjs tools/make-sheets/*.test.mjs
 cd app/src-tauri; cargo test
 ```
+
+## License
+
+[MIT](LICENSE)

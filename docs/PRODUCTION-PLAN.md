@@ -82,7 +82,7 @@ Status: built, not yet checked on screen. Each pet remembers its window position
 - Lift the 8-window cap to a setting, default 8.
 
 ### M5 — Reminders
-Status: not built.
+Status: not built. After v1 (decided 2026-12-16).
 
 - Stand-up, water and touch-grass reminders as specified in ATTENTION.md. Off until the user
   turns them on. Intervals configurable in the Timings tab.
@@ -94,7 +94,7 @@ Status: not built.
 - Shown in the summary and in a small stats view. Counts only, no content.
 
 ### M7 — Release
-Status: partly built. Reduced motion follows the Windows setting (no hops or pulsing). Start with Windows is a toggle on the Pet tab (current user's Run key, no admin). Production defaults: sleep after 10 min, nudge after 15 min, at most every 30 min. Tray tooltip summarises what needs you. Release build checked: `npm run tauri build -- --bundles nsis` builds with no warnings and makes `agentpaw_0.1.0_x64-setup.exe`; the release binary relays hook events. Version 0.1.0 shows on the About tab. 2026-12-16: the installer was rebuilt with the new look and the three characters (11.3 MiB), and the scripted smoke checks pass on that build (not yet on an installed copy). Still to do: the checks by hand below, code signing, and a licence.
+Status: partly built. Reduced motion follows the Windows setting (no hops or pulsing). Start with Windows is a toggle on the Pet tab (current user's Run key, no admin). Production defaults: sleep after 10 min, nudge after 15 min, at most every 30 min. Tray tooltip summarises what needs you. Release build checked: `npm run tauri build -- --bundles nsis` builds with no warnings and makes `agentpaw_0.1.0_x64-setup.exe`; the release binary relays hook events. Version 0.1.0 shows on the About tab. 2026-12-16: the installer was rebuilt with the new look and the three characters (11.3 MiB), and the scripted smoke checks pass on that build (not yet on an installed copy). Still to do: the checks by hand below, and code signing. The licence is MIT.
 
 - Reduced-motion setting from ANIMATION.md.
 - Release build checked on Windows. Autostart option. Installer and version number.

@@ -18,7 +18,7 @@ Read this first when starting a new session in this folder.
 - **D1:** the pet window is 256×256. It grows to the right only while the right-click menu is open.
 - **v1 scope:** Claude Code only, in the CLI, VS Code and Antigravity. The hook test passed for all three. Everything else is out of v1.
 - **Approvals:** the native Claude Code prompt stays. The pet shows a summary bubble and an action-required alert. No yes/no from the pet for now.
-- **Art:** the default pet is Maple, a red panda drawn by `tools/make-sheets/maple.mjs` (all 36 actions, 16 x 18). Slime and Claude, with the same 36 actions, are drawn by `tools/make-sheets/critters.mjs`. No other character ships; pets saved with an earlier one move to Maple or Slime at startup (`RETIRED` in `avatar.rs`). Before a public release, check Anthropic's brand rules for the name and look of "Claude", or rename it. The Code Frenzy Cat from agentpets.dev is not shipped, but it is still in `dev-assets/` and the git history: remove it from both before the repo goes public.
+- **Art:** the default pet is Maple, a red panda drawn by `tools/make-sheets/maple.mjs` (all 36 actions, 16 x 18). Slime and Claude, with the same 36 actions, are drawn by `tools/make-sheets/critters.mjs`. No other character ships; pets saved with an earlier one move to Maple or Slime at startup (`RETIRED` in `avatar.rs`). Before a public release, rename and restyle "Claude": Anthropic's [trademark guidelines](https://www.anthropic.com/legal/trademark-guidelines) need its approval for any use of its names or brand elements. The Code Frenzy Cat from agentpets.dev (licence unknown) is deleted, but it is still in the git history, including `main`: publish only a cleaned history.
 - **Platform:** Windows first.
 
 ## Current state
@@ -89,7 +89,7 @@ Stop the dev app if the port is busy: `Get-NetTCPConnection -LocalPort 1420`.
    - Atkinson Hyperlegible is bundled (`@fontsource/atkinson-hyperlegible`), so no web fonts are loaded.
    - Not built: the window title bars stay native, and the first-start proposal (`11._first_start_proposal`) is only a proposal. The tray menu is native Windows, so it can't be styled.
    - Checked on Windows in the release build, light and dark: every window, the bubble and the menu. The smoke script covers the see-through pet window and the theme change (with a simulated system setting; the real Windows switch is still a check by hand).
-3. **Decide:** reminders and usage counts (M5, M6) in v1 or later, code signing, a licence, public or private repo.
+3. **Decide:** usage counts (M6) in v1 or later, how to sign, public or private repo. Decided 2026-12-16: MIT licence; reminders (M5) after v1. Signing: Azure Artifact Signing takes individuals only from the US and Canada; SignPath Foundation is free but needs a public repo, an existing release and an automated build.
 4. **Remove or keep the probe hooks** in this repo's `.claude/settings.json`. They are local and not committed.
 5. **Token file ACL:** the `icacls` restriction is not verified.
 
