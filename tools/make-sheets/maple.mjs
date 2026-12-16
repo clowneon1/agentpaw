@@ -16,7 +16,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { ART } from "./maple-poses.mjs";
 
 export const FW = 192, FH = 208;
-const COLS = 16, ROWS = 18;
+export const SHEET_W = FW * 16, SHEET_H = FH * 18; // 16 x 18 frames
 const INK = "#3a1f1c", RUST = "#d9693a", DEEP = "#b24a28", CREAM = "#fff1dc", DARK = "#54302a", BELLY = "#8d5844", BLUSH = "#ff9a8a";
 const LEAF = "#7dbb5a", LEAF_INK = "#3f6b34", PAD = "#e8a08c";
 
@@ -259,14 +259,15 @@ export const STICKER = `<filter id="sticker" filterUnits="userSpaceOnUse" x="0" 
 /** Her face on a transparent 1024 px square. */
 const iconSvg = () => `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="24 14 144 144"><defs>${DEFS}</defs>${headGroup({ ...REST, mouth: "grin" })}</svg>`;
 
-export function sheetSvg(actions) {
+/** A whole sheet: Maple, or another character given its poses, drawing function and gradients. */
+export function sheetSvg(actions, { art = ART, draw = drawFrame, defs = DEFS } = {}) {
   const cells = actions.flatMap((a) => {
-    const frames = ART[a.id];
+    const frames = art[a.id];
     if (frames?.length !== 8) throw new Error(`${a.id}: needs 8 frames`);
-    return frames.map((f, i) => `<svg x="${(a.half * 8 + i) * FW}" y="${a.row * FH}" width="${FW}" height="${FH}" viewBox="0 0 ${FW} ${FH}" overflow="hidden"><g filter="url(#sticker)"><g transform="translate(96,197) scale(.91) translate(-96,-198)">${drawFrame(f)}</g></g></svg>`);
+    return frames.map((f, i) => `<svg x="${(a.half * 8 + i) * FW}" y="${a.row * FH}" width="${FW}" height="${FH}" viewBox="0 0 ${FW} ${FH}" overflow="hidden"><g filter="url(#sticker)"><g transform="translate(96,197) scale(.91) translate(-96,-198)">${draw(f, i)}</g></g></svg>`);
   });
-  return `<svg xmlns="http://www.w3.org/2000/svg" width="${FW * COLS}" height="${FH * ROWS}"><defs>
-    ${DEFS}
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="${SHEET_W}" height="${SHEET_H}"><defs>
+    ${defs}
     ${STICKER}
   </defs>${cells.join("\n")}</svg>`;
 }
@@ -298,7 +299,7 @@ async function main() {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const { ACTIONS } = await import(pathToFileURL(path.join(here, "../../app/src/actions.ts")).href);
   const icon = process.argv[2] === "--icon";
-  const [w, h, art] = icon ? [1024, 1024, iconSvg()] : [FW * COLS, FH * ROWS, sheetSvg(ACTIONS)];
+  const [w, h, art] = icon ? [1024, 1024, iconSvg()] : [SHEET_W, SHEET_H, sheetSvg(ACTIONS)];
   const out = path.resolve(process.argv[icon ? 3 : 2] ?? path.join(here, "../../app/public/pets/maple/maple.png"));
   renderPng(art, w, h, out);
   console.log(`wrote ${out}`);
