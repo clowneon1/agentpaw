@@ -128,7 +128,12 @@ pub struct Settings {
     pub poses: BTreeMap<String, Pose>,
     /// Most project pet windows open at once.
     pub max_pet_windows: u32,
+    /// Window colours: `system` (follow Windows), `light` or `dark`.
+    pub theme: String,
 }
+
+/// The theme choices. `system` follows the Windows light or dark setting.
+pub const THEMES: [&str; 3] = ["system", "light", "dark"];
 
 impl Default for Settings {
     fn default() -> Self {
@@ -138,6 +143,7 @@ impl Default for Settings {
             avatar: avatar::BUNDLED.to_string(),
             poses: BTreeMap::new(),
             max_pet_windows: config::DEFAULT_MAX_PET_WINDOWS,
+            theme: THEMES[0].to_string(),
         }
     }
 }
@@ -147,6 +153,9 @@ pub fn validate(settings: &Settings) -> Result<(), String> {
     validate_poses(&settings.poses)?;
     if settings.avatar != avatar::BUNDLED && !avatar::valid_id(&settings.avatar) {
         return Err(format!("not a valid avatar id: {}", settings.avatar));
+    }
+    if !THEMES.contains(&settings.theme.as_str()) {
+        return Err(format!("theme must be one of {}", THEMES.join(", ")));
     }
     validate_timings(settings)
 }
@@ -405,5 +414,26 @@ mod tests {
         save(&path, &s).unwrap();
         assert!(!path.with_extension("json.tmp").exists(), "temp file is renamed away");
         assert_eq!(load(&path), (s, None));
+    }
+
+    #[test]
+    fn theme_defaults_to_system_and_only_known_themes_are_allowed() {
+        assert_eq!(Settings::default().theme, "system");
+        for theme in THEMES {
+            let s = Settings { theme: theme.to_string(), ..Settings::default() };
+            assert!(validate(&s).is_ok(), "{theme}");
+        }
+        let bad = Settings { theme: "blue".into(), ..Settings::default() };
+        assert!(validate(&bad).is_err());
+    }
+
+    #[test]
+    fn an_old_file_without_a_theme_follows_the_system() {
+        let path = temp("no-theme");
+        fs::write(&path, r#"{"avatar":"bundled"}"#).unwrap();
+        let (s, warning) = load(&path);
+        assert_eq!(warning, None);
+        assert_eq!(s.theme, "system");
+        let _ = fs::remove_file(&path);
     }
 }

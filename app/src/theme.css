@@ -1,0 +1,482 @@
+/* agentpaw theme: the colour tokens for light and dark, type, spacing, and the shared controls
+   from the component sheet (dev-assets/stitch_agentpaw_desktop_pet_ui). Every window reads its
+   colours from here. useTheme.ts sets data-theme on <html>. Orange is for Maple only: no
+   control uses it. No shadows, gradients or glows. */
+
+:root,
+:root[data-theme="light"] {
+  --surface: #f3f6f0;
+  --on-surface: #22302a;
+  --surface-raised: #ffffff;
+  --on-surface-muted: #5a6a60;
+  --outline: #d5ddd0;
+  --primary: #3f6b34;
+  --on-primary: #ffffff;
+  --primary-hover: #2f5326;
+  --primary-soft: #e1edd9;
+  --on-primary-soft: #22302a;
+  --success: #2e7d4f;
+  --success-soft: #e6f4ec;
+  --on-success-soft: #15472a;
+  --error: #b3261e;
+  --error-soft: #ffedea;
+  --on-error-soft: #690003;
+  --waiting: #9a6700;
+  --waiting-soft: #ffeedb;
+  --on-waiting-soft: #442b00;
+  /* Icons drawn as data URIs can't read variables, so each theme has its own. */
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235A6A60' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  --checker: #e9eee5;
+}
+
+:root[data-theme="dark"] {
+  --surface: #0d0d0d;
+  --on-surface: #f2f2f2;
+  --surface-raised: #171717;
+  --on-surface-muted: #a3a3a3;
+  --outline: #2e2e2e;
+  --primary: #e5e5e5;
+  --on-primary: #0d0d0d;
+  --primary-hover: #d4d4d4;
+  --primary-soft: #262626;
+  --on-primary-soft: #f2f2f2;
+  --success: #4ade80;
+  --success-soft: #14291c;
+  --on-success-soft: #bbf7d0;
+  --error: #f87171;
+  --error-soft: #2d1212;
+  --on-error-soft: #fecaca;
+  --waiting: #facc15;
+  --waiting-soft: #2b230b;
+  --on-waiting-soft: #fef08a;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A3A3A3' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230D0D0D' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  --checker: #1f1f1f;
+}
+
+:root {
+  --font: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --space-xs: 4px;
+  --space-sm: 8px;
+  --space-md: 12px;
+  --space-lg: 16px;
+  --space-xl: 24px;
+  --radius-sm: 4px;
+  --radius: 8px;
+  --radius-md: 12px;
+  --state-change: 100ms ease-out;
+}
+
+/* ---------- Window frame (Settings and Character) ---------- */
+
+body.settings-view {
+  margin: 0;
+  background: var(--surface);
+  color: var(--on-surface);
+}
+
+.ui {
+  color: var(--on-surface);
+  background: var(--surface);
+  font: 400 14px/20px var(--font);
+}
+
+.ui h2,
+.ui .title-md {
+  margin: 0;
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 700;
+}
+
+.ui .hint {
+  margin: 0;
+  color: var(--on-surface-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.ui .label {
+  font-weight: 700;
+}
+
+.ui .num {
+  font-variant-numeric: tabular-nums;
+}
+
+.ui :focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+/* A bordered group. Never put one inside another. */
+.ui .card {
+  background: var(--surface-raised);
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-md);
+}
+
+/* Rows inside a card, split by a line. */
+.ui .card-row + .card-row {
+  border-top: 1px solid var(--outline);
+}
+
+/* ---------- Buttons ---------- */
+
+.ui button,
+.ui .btn {
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 0 var(--space-md);
+  border: 1px solid var(--outline);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--on-surface);
+  font: 700 14px/20px var(--font);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color var(--state-change), border-color var(--state-change), color var(--state-change);
+}
+
+.ui button:hover:not(:disabled) {
+  background: var(--primary-soft);
+  border-color: var(--primary-soft);
+  color: var(--on-primary-soft);
+}
+
+.ui button:active:not(:disabled),
+.ui button[aria-pressed="true"] {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--on-primary-soft);
+}
+
+.ui button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.ui button.primary {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--on-primary);
+}
+
+.ui button.primary:hover:not(:disabled),
+.ui button.primary:active:not(:disabled) {
+  background: var(--primary-hover);
+  border-color: var(--primary-hover);
+  color: var(--on-primary);
+}
+
+/* Quiet: no border until hovered, for less important actions such as Release. */
+.ui button.quiet {
+  background: transparent;
+  border-color: transparent;
+  color: var(--on-surface-muted);
+}
+
+.ui button.quiet:disabled {
+  opacity: 0.6;
+}
+
+/* Small chips, such as projects Claude is working in now. */
+.ui button.chip {
+  min-height: 32px;
+  padding: 0 var(--space-md);
+  font-size: 12px;
+  background: var(--surface);
+}
+
+.ui button.chip[aria-pressed="true"] {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+}
+
+/* ---------- Fields ---------- */
+
+.ui input[type="text"],
+.ui input[type="number"],
+.ui input:not([type]),
+.ui textarea,
+.ui select {
+  box-sizing: border-box;
+  min-height: 32px;
+  padding: 5px var(--space-md);
+  border: 1px solid var(--outline);
+  border-radius: var(--radius);
+  background: var(--surface-raised);
+  color: var(--on-surface);
+  font: 400 14px/20px var(--font);
+  transition: border-color var(--state-change);
+}
+
+.ui input::placeholder,
+.ui textarea::placeholder {
+  color: var(--on-surface-muted);
+}
+
+.ui textarea {
+  resize: vertical;
+}
+
+.ui input[type="number"] {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.ui input:focus-visible,
+.ui textarea:focus-visible,
+.ui select:focus-visible {
+  outline: none;
+  border: 1px solid var(--primary);
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.ui select {
+  appearance: none;
+  padding-right: 36px;
+  background-image: var(--chevron);
+  background-repeat: no-repeat;
+  background-position: right 10px center;
+  background-size: 16px 16px;
+  cursor: pointer;
+}
+
+.ui select option,
+.ui select optgroup {
+  background: var(--surface-raised);
+  color: var(--on-surface);
+}
+
+.ui .invalid,
+.ui input.invalid {
+  background: var(--error-soft);
+  border-color: var(--error);
+  color: var(--on-error-soft);
+}
+
+/* A label over its field. */
+.ui .field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xs);
+  min-width: 0;
+}
+
+.ui .field > span:first-child {
+  font-weight: 700;
+}
+
+/* ---------- Checkbox, radio, switch ---------- */
+
+.ui input[type="checkbox"],
+.ui input[type="radio"] {
+  appearance: none;
+  box-sizing: border-box;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1px solid var(--outline);
+  background: var(--surface-raised);
+  cursor: pointer;
+  transition: background-color var(--state-change), border-color var(--state-change);
+}
+
+.ui input[type="checkbox"] {
+  border-radius: var(--radius-sm);
+}
+
+.ui input[type="checkbox"]:checked {
+  border-color: var(--primary);
+  background: var(--primary) var(--tick) center / 12px 12px no-repeat;
+}
+
+.ui input[type="radio"] {
+  border-radius: 9999px;
+}
+
+.ui input[type="radio"]:checked {
+  border-color: var(--primary);
+  background: var(--primary);
+  box-shadow: inset 0 0 0 3px var(--surface-raised);
+}
+
+.ui input:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* A switch is a checkbox with role="switch": 44 x 24, a pill with a round knob. */
+.ui input[type="checkbox"][role="switch"] {
+  position: relative;
+  width: 44px;
+  height: 24px;
+  border-radius: 9999px;
+  background: var(--surface-raised);
+  border-color: var(--on-surface-muted);
+}
+
+.ui input[type="checkbox"][role="switch"]::before {
+  content: "";
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 9999px;
+  background: var(--on-surface-muted);
+  transition: transform var(--state-change), background-color var(--state-change);
+}
+
+.ui input[type="checkbox"][role="switch"]:checked {
+  background: var(--primary);
+  border-color: var(--primary);
+}
+
+.ui input[type="checkbox"][role="switch"]:checked::before {
+  transform: translateX(20px);
+  background: var(--on-primary);
+}
+
+/* A checkbox or radio with its words. */
+.ui .flag {
+  display: flex;
+  align-items: center;
+  gap: var(--space-sm);
+  min-height: 32px;
+  cursor: pointer;
+}
+
+/* ---------- Status messages ---------- */
+
+.ui .status {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-sm);
+  padding: var(--space-md) var(--space-lg);
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-md);
+  background: var(--surface-raised);
+}
+
+.ui .status svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+}
+
+.ui .status-ok {
+  background: var(--success-soft);
+  border-color: var(--success);
+  color: var(--on-success-soft);
+}
+
+.ui .status-ok svg {
+  color: var(--success);
+}
+
+.ui .status-error {
+  background: var(--error-soft);
+  border-color: var(--error);
+  color: var(--on-error-soft);
+}
+
+.ui .status-error svg {
+  color: var(--error);
+}
+
+.ui .ok {
+  color: var(--success);
+}
+
+.ui .error {
+  color: var(--error);
+}
+
+/* Words with an icon in front, such as an error under a field. */
+.ui .with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.ui .with-icon svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+
+/* A small marker such as "custom". */
+.ui .tag {
+  padding: 0 6px;
+  border: 1px solid var(--outline);
+  border-radius: var(--radius-sm);
+  background: var(--surface-raised);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 700;
+}
+
+/* ---------- Sprite sheet grid ---------- */
+
+.ui .sheet-grid {
+  position: relative;
+  flex: none;
+  background-color: var(--surface-raised);
+  background-repeat: no-repeat;
+  border: 1px solid var(--outline);
+}
+
+.ui .sheet-grid .cell {
+  position: absolute;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--outline);
+  border-radius: 0;
+  background: transparent;
+}
+
+.ui .sheet-grid .cell:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--primary-soft) 55%, transparent);
+  border-color: var(--outline);
+}
+
+.ui .sheet-grid .cell:disabled {
+  opacity: 1;
+}
+
+.ui .sheet-grid .cell.in-pose {
+  background: color-mix(in srgb, var(--primary-soft) 55%, transparent);
+  border: 1.5px solid var(--primary);
+}
+
+.ui .sheet-grid .cell:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 0;
+  z-index: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui *,
+  .ui *::before {
+    transition: none !important;
+  }
+}
+
+/* One sprite frame, centred in its box (SpriteFrame.tsx). */
+.sprite-frame {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.sprite-frame > span {
+  display: block;
+}

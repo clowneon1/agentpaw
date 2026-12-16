@@ -1,25 +1,29 @@
-// Settings window: avatar, poses, timings. Opened from the tray or the pet's menu.
+// Settings window: avatar, poses, timings, hooks and theme. Opened from the tray or the pet's menu.
 // The states and the hook mapping are fixed in code; this window changes how they look and how
 // long things take.
 
-import { useEffect, useState, type ChangeEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ChangeEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import "./Settings.css";
-import { STATES, type Anim, type PetState } from "./petStates";
+import { ANIMS, STATES, type Anim, type PetState } from "./petStates";
 import { BUILTIN_AVATARS, fitsSheet, GRID_COLS, GRID_ROWS, type Sheet } from "./sheet";
-import { loadSheet } from "./sheetLoader";
 import {
   DEFAULT_SETTINGS,
   LIMITS,
   clampPose,
   firstProblem,
   hatchRequest,
+  outOfRange,
   poseShown,
   type LimitKey,
   type SettingsFull,
 } from "./settingsModel";
+import { THEME_OPTIONS, themePref } from "./theme";
+import { useTheme } from "./useTheme";
+import { CheckIcon, AlertIcon, Note } from "./icons";
+import { SpriteFrame, useSheet } from "./SpriteFrame";
 
 interface AvatarInfo {
   id: string;
@@ -67,10 +71,43 @@ const UI_FIELDS: { key: LimitKey; label: string }[] = [
   { key: "calmErrorWindowSecs", label: "Window for counting errors (seconds)" },
 ];
 
+// Short names for the footer's "Fix: …" line.
+const SHORT_LABELS: Record<LimitKey, string> = {
+  idleSleepSecs: "Sleep after",
+  shortStateSecs: "Back to idle after",
+  silentWorkSecs: "Stop showing work after",
+  hideAfterSecs: "Fades away after",
+  nudgeAfterSecs: "Nudge after",
+  nudgeCooldownSecs: "Wait between nudges",
+  rapidClickCount: "Rapid clicks",
+  rapidClickWindowSecs: "Window for rapid clicks",
+  slowRepeatAfterSecs: "Slow the reminder after",
+  slowRepeatSecs: "Slowed reminder interval",
+  calmErrorCount: "Errors before calm",
+  calmErrorWindowSecs: "Window for counting errors",
+  maxPetWindows: "Most project pets",
+};
+
 function numberOf(draft: SettingsFull, key: LimitKey): number {
+  if (key === "maxPetWindows") return draft.maxPetWindows;
   return key in draft.timings
     ? draft.timings[key as keyof SettingsFull["timings"]]
-    : draft.ui[key as keyof SettingsFull["ui"]] as number;
+    : (draft.ui[key as keyof SettingsFull["ui"]] as number);
+}
+
+/** The width of an element, kept up to date as the window is resized. */
+function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
+  const ref = useRef<T>(null);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    setWidth(el.clientWidth);
+    const observer = new ResizeObserver(() => setWidth(el.clientWidth));
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return [ref, width];
 }
 
 export function SettingsWindow() {
@@ -80,6 +117,8 @@ export function SettingsWindow() {
   const [tab, setTab] = useState<Tab>("pet");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // The theme dropdown is previewed here at once; other windows change when it is saved.
+  useTheme(draft ? themePref(draft.theme) : undefined);
 
   const refreshAvatars = () => {
     invoke<AvatarInfo[]>("list_avatars")
@@ -91,8 +130,9 @@ export function SettingsWindow() {
     document.body.classList.add("settings-view");
     invoke<SettingsFull>("get_settings")
       .then((s) => {
-        setDraft(s);
-        setSaved(s);
+        const full = { ...s, theme: themePref(s.theme) };
+        setDraft(full);
+        setSaved(full);
       })
       .catch((e) => setLoadError(String(e)));
     refreshAvatars();
@@ -104,11 +144,14 @@ export function SettingsWindow() {
     };
   }, []);
 
-  if (loadError) return <div className="settings">Could not load settings: {loadError}</div>;
-  if (!draft || !saved) return <div className="settings">Loading…</div>;
+  if (loadError) return <div className="settings ui settings-message">Could not load settings: {loadError}</div>;
+  if (!draft || !saved) return <div className="settings ui settings-message">Loading…</div>;
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
-  const problem = firstProblem(draft);
+  const wrong = outOfRange(draft);
+  const problem = wrong.length
+    ? `Fix: ${SHORT_LABELS[wrong[0]]} must be ${LIMITS[wrong[0]][0]} to ${LIMITS[wrong[0]][1]}.`
+    : firstProblem(draft);
 
   const save = async () => {
     setMessage(null);
@@ -123,8 +166,8 @@ export function SettingsWindow() {
   };
 
   return (
-    <div className="settings">
-      <nav className="settings-tabs" role="tablist">
+    <div className="settings ui">
+      <nav className="settings-tabs" role="tablist" aria-label="Settings">
         {TABS.map(([id, label]) => (
           <button
             key={id}
@@ -138,28 +181,27 @@ export function SettingsWindow() {
         ))}
       </nav>
 
-      <section className="settings-body">
+      <section className="settings-body" role="tabpanel">
         {tab === "pet" && (
           <PetTab
             draft={draft}
             setDraft={setDraft}
             avatars={avatars}
+            wrong={wrong}
             onError={(text) => setMessage({ ok: false, text })}
           />
         )}
         {tab === "poses" && <PosesTab draft={draft} setDraft={setDraft} />}
-        {tab === "timings" && <TimingsTab draft={draft} setDraft={setDraft} />}
-        {tab === "hooks" && <HooksTab onMessage={setMessage} />}
-        {tab === "about" && <AboutTab />}
+        {tab === "timings" && <TimingsTab draft={draft} setDraft={setDraft} wrong={wrong} />}
+        {tab === "hooks" && <HooksTab />}
+        {tab === "about" && <AboutTab avatar={draft.avatar} />}
       </section>
 
       <footer className="settings-footer">
         <div className="settings-status" role="status">
-          {problem ? <span className="error">{problem}</span> : null}
-          {!problem && message ? (
-            <span className={message.ok ? "ok" : "error"}>{message.text}</span>
-          ) : null}
-          {!problem && !message && dirty ? <span>Unsaved changes.</span> : null}
+          {problem ? <Note ok={false}>{problem}</Note> : null}
+          {!problem && message ? <Note ok={message.ok}>{message.text}</Note> : null}
+          {!problem && !message ? <span>{dirty ? "Unsaved changes." : "All changes saved."}</span> : null}
         </div>
         <div className="settings-actions">
           <button onClick={() => setDraft(DEFAULT_SETTINGS)} title="Back to the shipped defaults (not saved yet)">
@@ -181,21 +223,16 @@ function PetTab({
   draft,
   setDraft,
   avatars,
+  wrong,
   onError,
 }: {
   draft: SettingsFull;
   setDraft: (s: SettingsFull) => void;
   avatars: AvatarInfo[];
+  wrong: LimitKey[];
   onError: (text: string) => void;
 }) {
-  const [sheet, setSheet] = useState<Sheet | null>(null);
-  useEffect(() => {
-    let live = true;
-    loadSheet(draft.avatar).then((s) => live && setSheet(s));
-    return () => {
-      live = false;
-    };
-  }, [draft.avatar]);
+  const sheet = useSheet(draft.avatar);
 
   // New and edit both open the character window; it saves on its own.
   const openCharacter = (id: string | null) =>
@@ -217,67 +254,113 @@ function PetTab({
     ...avatars,
   ];
   const BUILTIN_COUNT = options.length - avatars.length;
+  const capWrong = wrong.includes("maxPetWindows");
+  const nameOf = (id: string) => options.find((a) => a.id === id)?.displayName ?? id;
 
   return (
-    <div className="pet-tab">
-      <h2>Avatar</h2>
-      <p className="hint">
-        New character walks you through it: copy a prompt, generate each page, and preview every action before saving.
-        Built-in characters can't be edited.
-      </p>
-      <div className="avatar-picker">
-        <label className="field">
-          Character
-          <select value={draft.avatar} onChange={(e) => setDraft({ ...draft, avatar: e.target.value })}>
-            <optgroup label="Built in">
-              {options.slice(0, BUILTIN_COUNT).map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.displayName}
-                </option>
-              ))}
-            </optgroup>
-            {avatars.length > 0 && (
-              <optgroup label="Imported">
-                {avatars.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {a.displayName}
-                  </option>
-                ))}
-              </optgroup>
-            )}
-          </select>
-        </label>
-        <button onClick={() => openCharacter(null)}>New character…</button>
-        <button onClick={importFile} title="Add a character someone shared as an .agentpaw file">
-          Import…
-        </button>
-        <button
-          onClick={() => openCharacter(draft.avatar)}
-          disabled={!editable}
-          title={editable ? "Change the name, description or sheets" : "Built-in characters can't be edited"}
-        >
-          Edit…
-        </button>
-      </div>
-      {sheet && <SheetGrid sheet={sheet} displayScale={0.22} />}
-      <h2>Project pets</h2>
-      <label className="field">
-        <span>Most project pets open at once</span>
-        <input
-          type="number"
-          min={LIMITS.maxPetWindows[0]}
-          max={LIMITS.maxPetWindows[1]}
-          value={draft.maxPetWindows}
-          onChange={(e: ChangeEvent<HTMLInputElement>) =>
-            setDraft({ ...draft, maxPetWindows: Number(e.target.value) })
-          }
-        />
-        <small>
-          {LIMITS.maxPetWindows[0]} to {LIMITS.maxPetWindows[1]}. A project shows a pet only after you hatch one for it.
-        </small>
-      </label>
-      <PetNames options={options} />
+    <div className="tab-page">
+      <section className="group">
+        <h2>Avatar</h2>
+        <div className="card avatar-card">
+          <div className="thumb thumb-lg">
+            <SpriteFrame sheet={sheet} pose={ANIMS.idle} size={104} label={nameOf(draft.avatar)} />
+          </div>
+          <div className="avatar-side">
+            <label className="field">
+              <span>Character</span>
+              <select value={draft.avatar} onChange={(e) => setDraft({ ...draft, avatar: e.target.value })}>
+                <optgroup label="Built in">
+                  {options.slice(0, BUILTIN_COUNT).map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.displayName}
+                    </option>
+                  ))}
+                </optgroup>
+                {avatars.length > 0 && (
+                  <optgroup label="Imported">
+                    {avatars.map((a) => (
+                      <option key={a.id} value={a.id}>
+                        {a.displayName}
+                      </option>
+                    ))}
+                  </optgroup>
+                )}
+              </select>
+            </label>
+            <div className="button-row">
+              <button
+                onClick={() => openCharacter(null)}
+                title="Copy a prompt, generate each page, and preview every action before saving"
+              >
+                New character…
+              </button>
+              <button onClick={importFile} title="Add a character someone shared as an .agentpaw file">
+                Import…
+              </button>
+              <button
+                onClick={() => openCharacter(draft.avatar)}
+                disabled={!editable}
+                title={editable ? "Change the name, description or sheets" : "Built-in characters can't be edited"}
+              >
+                Edit…
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <HatchForm options={options} />
+      <PetNames options={options} fallback={draft.avatar} />
+
+      <section className="group">
+        <div className="setting-row">
+          <label htmlFor="max-pets">
+            <span>Most project pets open at once</span>
+            <span className="hint">A project shows a pet only after you hatch one for it.</span>
+          </label>
+          <span className="number-field">
+            <input
+              id="max-pets"
+              type="number"
+              className={capWrong ? "invalid" : undefined}
+              aria-invalid={capWrong}
+              min={LIMITS.maxPetWindows[0]}
+              max={LIMITS.maxPetWindows[1]}
+              value={draft.maxPetWindows}
+              onChange={(e: ChangeEvent<HTMLInputElement>) =>
+                setDraft({ ...draft, maxPetWindows: Number(e.target.value) })
+              }
+            />
+            <span className={capWrong ? "range error num" : "range hint num"}>
+              {LIMITS.maxPetWindows[0]} to {LIMITS.maxPetWindows[1]}
+            </span>
+          </span>
+        </div>
+      </section>
+
       <StartWithWindows />
+
+      <section className="group">
+        <h2>Appearance</h2>
+        <div className="setting-row">
+          <label htmlFor="theme">
+            <span>Theme</span>
+            <span className="hint">System default follows the Windows light or dark setting.</span>
+          </label>
+          <select
+            id="theme"
+            className="theme-select"
+            value={draft.theme}
+            onChange={(e) => setDraft({ ...draft, theme: themePref(e.target.value) })}
+          >
+            {THEME_OPTIONS.map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </section>
     </div>
   );
 }
@@ -296,14 +379,24 @@ function StartWithWindows() {
       .catch((e) => setError(String(e)));
   };
   return (
-    <>
+    <section className="group">
       <h2>Startup</h2>
-      <label className="flag">
-        <input type="checkbox" disabled={on === null} checked={on === true} onChange={(e) => toggle(e.target.checked)} />
-        Start agentpaw when I sign in to Windows
-      </label>
-      <p className="hint">Applies at once.{error ? ` ${error}` : ""}</p>
-    </>
+      <div className="setting-row">
+        <label htmlFor="autostart">
+          <span>Start agentpaw when I sign in to Windows</span>
+          <span className="hint">Applies at once.</span>
+        </label>
+        <input
+          id="autostart"
+          type="checkbox"
+          role="switch"
+          disabled={on === null}
+          checked={on === true}
+          onChange={(e) => toggle(e.target.checked)}
+        />
+      </div>
+      {error && <Note ok={false}>{error}</Note>}
+    </section>
   );
 }
 
@@ -314,9 +407,10 @@ interface NamedPet {
 }
 
 /// Every hatched pet with its name and avatar. Changes apply at once.
-function PetNames({ options }: { options: AvatarInfo[] }) {
-  const [pets, setPets] = useState<NamedPet[]>([]);
+function PetNames({ options, fallback }: { options: AvatarInfo[]; fallback: string }) {
+  const [pets, setPets] = useState<NamedPet[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const sleepy = useSheet("bundled");
   const load = () => {
     invoke<NamedPet[]>("list_pets")
       .then(setPets)
@@ -354,41 +448,64 @@ function PetNames({ options }: { options: AvatarInfo[] }) {
   };
 
   return (
-    <>
-      <HatchForm options={options} />
+    <section className="group">
       <h2>Your pets</h2>
-      <ul className="pet-names">
-        {pets.map((pet) => (
-          <li key={pet.project}>
-            <input
-              aria-label={`Name of the pet for ${pet.project}`}
-              defaultValue={pet.name}
-              key={pet.name}
-              maxLength={24}
-              onBlur={(e) => e.target.value.trim() !== pet.name && rename(pet.project, e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
-            />
-            <span className="hint">{pet.project}</span>
-            <select
-              aria-label={`Avatar of the pet for ${pet.project}`}
-              value={pet.avatar ?? ""}
-              onChange={(e) => setAvatar(pet.project, e.target.value)}
-            >
-              <option value="">Same as above</option>
-              {options.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.displayName}
-                </option>
-              ))}
-            </select>
-            <button onClick={() => release(pet.project)}>Release</button>
-          </li>
-        ))}
-      </ul>
-      <p className="hint">
-        {error ?? (pets.length === 0 ? "No pets yet. Hatch one above." : "Names and characters change at once.")}
-      </p>
-    </>
+      {pets !== null && pets.length === 0 ? (
+        <div className="card empty-pets">
+          <SpriteFrame sheet={sleepy} pose={ANIMS.sleep} size={96} label="Maple curled up asleep" />
+          <p>No pets yet. Hatch one above.</p>
+        </div>
+      ) : (
+        <ul className="card pet-list">
+          {(pets ?? []).map((pet) => (
+            <li key={pet.project} className="card-row">
+              <PetThumb avatar={pet.avatar ?? fallback} name={pet.name} />
+              <input
+                className="pet-name"
+                aria-label={`Name of the pet for ${pet.project}`}
+                defaultValue={pet.name}
+                key={pet.name}
+                maxLength={24}
+                onBlur={(e) => e.target.value.trim() !== pet.name && rename(pet.project, e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+              />
+              <span className="hint pet-project" title={pet.project}>
+                {pet.project}
+              </span>
+              <select
+                aria-label={`Avatar of the pet for ${pet.project}`}
+                value={pet.avatar ?? ""}
+                onChange={(e) => setAvatar(pet.project, e.target.value)}
+              >
+                <option value="">Same as above</option>
+                {options.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.displayName}
+                  </option>
+                ))}
+              </select>
+              <button className="quiet" onClick={() => release(pet.project)}>
+                Release
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {error ? (
+        <Note ok={false}>{error}</Note>
+      ) : pets && pets.length > 0 ? (
+        <p className="hint">Names and characters change at once.</p>
+      ) : null}
+    </section>
+  );
+}
+
+function PetThumb({ avatar, name }: { avatar: string; name: string }) {
+  const sheet = useSheet(avatar);
+  return (
+    <span className="thumb thumb-sm">
+      <SpriteFrame sheet={sheet} pose={ANIMS.idle} size={32} label={name} />
+    </span>
   );
 }
 
@@ -435,62 +552,62 @@ function HatchForm({ options }: { options: AvatarInfo[] }) {
   };
 
   return (
-    <>
-      <h2>Hatch a pet</h2>
-      <p className="hint">One pet per project. It shows what Claude Code is doing in that folder.</p>
-      <div className="hatch-project">
-        <button onClick={chooseFolder}>Choose project folder…</button>
-        <span className="hatch-chosen" title={project}>{project || "No project chosen"}</span>
+    <section className="group">
+      <div>
+        <h2>Hatch a pet</h2>
+        <p className="hint">One pet per project. It shows what Claude Code is doing in that folder.</p>
       </div>
-      {seen.length > 0 && (
-        <div className="hatch-seen">
-          <span className="hint">Active now:</span>
-          {seen.map((p) => (
-            <button key={p} aria-pressed={project === p} onClick={() => setProject(p)}>
-              {p}
-            </button>
-          ))}
+      <div className="card hatch-card">
+        <div className="hatch-project">
+          <button onClick={chooseFolder}>Choose project folder…</button>
+          <span className="hint hatch-chosen" title={project}>
+            {project || "No project chosen"}
+          </span>
         </div>
-      )}
-      <div className="hatch-fields">
-        <label>
-          Name
-          <input value={name} maxLength={24} placeholder="Flora" onChange={(e) => setName(e.target.value)} />
-        </label>
-        <label>
-          Character
-          <select value={avatar} onChange={(e) => setAvatar(e.target.value)}>
-            <option value="">Same as above</option>
-            {options.map((a) => (
-              <option key={a.id} value={a.id}>
-                {a.displayName}
-              </option>
+        {seen.length > 0 && (
+          <div className="hatch-seen">
+            <span className="hint">Active now:</span>
+            {seen.map((p) => (
+              <button key={p} className="chip" aria-pressed={project === p} onClick={() => setProject(p)}>
+                {p}
+              </button>
             ))}
-          </select>
-        </label>
-        <button className="primary" onClick={hatch} disabled={!project || busy}>
-          Hatch
-        </button>
+          </div>
+        )}
+        <div className="hatch-fields">
+          <label className="field">
+            <span>Name</span>
+            <input value={name} maxLength={24} placeholder="Flora" onChange={(e) => setName(e.target.value)} />
+          </label>
+          <label className="field">
+            <span>Character</span>
+            <select value={avatar} onChange={(e) => setAvatar(e.target.value)}>
+              <option value="">Same as above</option>
+              {options.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.displayName}
+                </option>
+              ))}
+            </select>
+          </label>
+          <button className="primary" onClick={hatch} disabled={!project || busy}>
+            Hatch
+          </button>
+        </div>
+        {message && (
+          <p role="status">
+            <Note ok={message.ok}>{message.text}</Note>
+          </p>
+        )}
       </div>
-      {message && (
-        <p className={message.ok ? "ok" : "error"} role="status">
-          {message.text}
-        </p>
-      )}
-    </>
+    </section>
   );
 }
 
 function PosesTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: SettingsFull) => void }) {
   const [state, setState] = useState<PetState>("idle");
-  const [sheet, setSheet] = useState<Sheet | null>(null);
-  useEffect(() => {
-    let live = true;
-    loadSheet(draft.avatar).then((s) => live && setSheet(s));
-    return () => {
-      live = false;
-    };
-  }, [draft.avatar]);
+  const sheet = useSheet(draft.avatar);
+  const [gridBox, gridWidth] = useWidth<HTMLDivElement>();
 
   const pose = poseShown(draft.poses, state);
   const isCustom = draft.poses[state] !== undefined;
@@ -506,90 +623,128 @@ function PosesTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: Sett
     delete rest[state];
     setDraft({ ...draft, poses: rest });
   };
+  // Typed numbers stay inside this sheet; an empty field is left for the next key.
+  const setPart = (part: keyof Anim, raw: string, max: number) => {
+    if (raw === "") return;
+    const value = Math.min(max, Number(raw));
+    if (Number.isFinite(value)) setPose({ ...pose, [part]: value });
+  };
 
   return (
-    <div className="poses-tab">
-      <label className="field state-picker">
-        State
-        <select value={state} onChange={(e) => setState(e.target.value as PetState)}>
-          {STATES.map((s) => (
-            <option key={s} value={s}>
-              {STATE_LABELS[s]}
-              {draft.poses[s] ? " · custom" : ""}
-            </option>
-          ))}
-        </select>
-      </label>
+    <div className="tab-page">
+      <div className="poses-top">
+        <ul className="card state-list" role="listbox" aria-label="State">
+          {STATES.map((s) => {
+            const shown = poseShown(draft.poses, s);
+            return (
+              <li key={s} role="option" aria-selected={s === state}>
+                <button className={s === state ? "state-item active" : "state-item"} onClick={() => setState(s)}>
+                  <span className="thumb thumb-xs">
+                    <SpriteFrame sheet={sheet} pose={fitsSheet(shown, sheet ?? { cols, rows }) ? shown : ANIMS[s]} size={24} />
+                  </span>
+                  <span className="state-name">{STATE_LABELS[s]}</span>
+                  {draft.poses[s] && <span className="tag">custom</span>}
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <div className="card pose-stage">
+          {sheet && <PosePreview sheet={sheet} pose={outside ? ANIMS[state] : pose} />}
+          <span className="label">{STATE_LABELS[state]}</span>
+        </div>
+      </div>
 
-      <div className="pose-editor">
-        <h2>{STATE_LABELS[state]}</h2>
-        <p className="hint">Click a cell on the sheet to choose the row and the first column.</p>
-        <div className="pose-fields">
-          <label>
-            Row
-            <select value={pose.row} onChange={(e) => setPose({ ...pose, row: Number(e.target.value) })}>
-              {Array.from({ length: Math.max(rows, pose.row + 1) }, (_, r) => (
-                <option key={r} value={r}>
-                  {r}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Start column
-            <select value={pose.start} onChange={(e) => setPose({ ...pose, start: Number(e.target.value) })}>
-              {Array.from({ length: Math.max(cols, pose.start + 1) }, (_, c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Frames
-            <select value={pose.frames} onChange={(e) => setPose({ ...pose, frames: Number(e.target.value) })}>
-              {Array.from({ length: Math.max(cols - pose.start, pose.frames) }, (_, i) => (
-                <option key={i + 1} value={i + 1}>
-                  {i + 1}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Speed (frames per second)
-            <input
-              type="number"
-              min={0.5}
-              max={12}
-              step={0.5}
-              value={pose.fps}
-              onChange={(e) => setPose({ ...pose, fps: Number(e.target.value) })}
-            />
-          </label>
-        </div>
-        {outside && (
-          <p className="hint">This pose is outside this character's sheet, so the pet uses the built-in pose.</p>
-        )}
-        <div className="pose-buttons">
-          <button onClick={resetPose} disabled={!isCustom}>
-            Use built-in pose
-          </button>
-        </div>
-        {sheet && <PosePreview sheet={sheet} pose={pose} />}
-        {sheet && (
+      <div className="pose-fields">
+        <label className="field">
+          <span>Row</span>
+          <input type="number" min={0} max={rows - 1} value={pose.row} onChange={(e) => setPart("row", e.target.value, rows - 1)} />
+        </label>
+        <label className="field">
+          <span>Start column</span>
+          <input
+            type="number"
+            min={0}
+            max={cols - 1}
+            value={pose.start}
+            onChange={(e) => {
+              if (e.target.value === "") return;
+              const start = Math.min(cols - 1, Number(e.target.value));
+              if (Number.isFinite(start)) setPose({ ...pose, start, frames: Math.min(pose.frames, cols - start) });
+            }}
+          />
+        </label>
+        <label className="field">
+          <span>Frames</span>
+          <input
+            type="number"
+            min={1}
+            max={cols - pose.start}
+            value={pose.frames}
+            onChange={(e) => setPart("frames", e.target.value, cols - pose.start)}
+          />
+        </label>
+        <label className="field">
+          <span>Speed (frames per second)</span>
+          <input
+            type="number"
+            min={0.5}
+            max={12}
+            step={0.5}
+            value={pose.fps}
+            onChange={(e) => setPart("fps", e.target.value, 12)}
+          />
+        </label>
+      </div>
+
+      <div className="pose-hint-row">
+        <p className="hint">
+          {outside
+            ? "This pose is outside this character's sheet, so the pet uses the built-in pose."
+            : "Click a cell on the sheet to choose the row and the first column."}
+        </p>
+        <button className="quiet" onClick={resetPose} disabled={!isCustom}>
+          Use built-in pose
+        </button>
+      </div>
+
+      <div className="card sheet-card" ref={gridBox}>
+        {sheet && gridWidth > 0 && (
           <SheetGrid
             sheet={sheet}
-            displayScale={0.22}
+            width={gridWidth - 18}
             selected={pose}
             onPick={(row, col) => setPose({ ...pose, row, start: col, frames: Math.min(pose.frames, cols - col) })}
           />
         )}
+        <div className="sheet-legend hint">
+          <span className="legend-item">
+            <span className="swatch swatch-selected" />
+            Selected (row {pose.row}, <span className="num">{pose.start}–{pose.start + pose.frames - 1}</span>)
+          </span>
+          <span className="legend-item">
+            <span className="swatch swatch-focus" />
+            Focused cell
+          </span>
+          <span className="legend-item">
+            <span className="swatch swatch-hover" />
+            Hover
+          </span>
+        </div>
       </div>
     </div>
   );
 }
 
-function TimingsTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: SettingsFull) => void }) {
+function TimingsTab({
+  draft,
+  setDraft,
+  wrong,
+}: {
+  draft: SettingsFull;
+  setDraft: (s: SettingsFull) => void;
+  wrong: LimitKey[];
+}) {
   const setNumber = (key: LimitKey, raw: string) => {
     const value = Number(raw);
     if (key in draft.timings) {
@@ -604,56 +759,65 @@ function TimingsTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: Se
 
   const field = (key: LimitKey, label: string) => {
     const [min, max] = LIMITS[key];
+    const bad = wrong.includes(key);
     return (
-      <label key={key} className="field">
-        <span>{label}</span>
-        <input
-          type="number"
-          min={min}
-          max={max}
-          value={numberOf(draft, key)}
-          onChange={(e: ChangeEvent<HTMLInputElement>) => setNumber(key, e.target.value)}
-        />
-        <small>
-          {min} to {max}
-        </small>
-      </label>
+      <div key={key} className="card-row setting-row">
+        <label htmlFor={`t-${key}`}>{label}</label>
+        <span className="number-field">
+          <input
+            id={`t-${key}`}
+            type="number"
+            className={bad ? "invalid" : undefined}
+            aria-invalid={bad}
+            min={min}
+            max={max}
+            value={numberOf(draft, key)}
+            onChange={(e: ChangeEvent<HTMLInputElement>) => setNumber(key, e.target.value)}
+          />
+          <span className={bad ? "range error num" : "range hint num"}>
+            {min} to {max}
+          </span>
+        </span>
+      </div>
     );
   };
 
+  const flag = (key: "clickHopWhenIdle" | "slowRepeatEnabled" | "wanderEnabled", label: string) => (
+    <div className="card-row setting-row">
+      <label htmlFor={`f-${key}`}>{label}</label>
+      <input
+        id={`f-${key}`}
+        type="checkbox"
+        role="switch"
+        checked={draft.ui[key]}
+        onChange={(e) => setFlag(key, e.target.checked)}
+      />
+    </div>
+  );
+
   return (
-    <div className="timings-tab">
-      <h2>Pet timing</h2>
-      {TIMING_FIELDS.map((f) => field(f.key, f.label))}
-      <h2>Interaction and reminders</h2>
-      {UI_FIELDS.map((f) => field(f.key, f.label))}
-      <label className="flag">
-        <input
-          type="checkbox"
-          checked={draft.ui.clickHopWhenIdle}
-          onChange={(e) => setFlag("clickHopWhenIdle", e.target.checked)}
-        />
-        An idle pet reacts when clicked (petted, or tickled when clicked again and again)
-      </label>
-      <label className="flag">
-        <input
-          type="checkbox"
-          checked={draft.ui.wanderEnabled}
-          onChange={(e) => setFlag("wanderEnabled", e.target.checked)}
-        />
-        An idle pet now and then walks a little way along the screen
-      </label>
-      <label className="flag">
-        <input
-          type="checkbox"
-          checked={draft.ui.slowRepeatEnabled}
-          onChange={(e) => setFlag("slowRepeatEnabled", e.target.checked)}
-        />
-        Slow the action reminder after a long wait
-      </label>
-      <button onClick={() => setDraft({ ...draft, timings: DEFAULT_SETTINGS.timings, ui: DEFAULT_SETTINGS.ui })}>
-        Reset timings to defaults
-      </button>
+    <div className="tab-page">
+      <section className="group">
+        <h2>Pet timing</h2>
+        <div className="card">{TIMING_FIELDS.map((f) => field(f.key, f.label))}</div>
+      </section>
+      <section className="group">
+        <h2>Interaction and reminders</h2>
+        <div className="card">{UI_FIELDS.map((f) => field(f.key, f.label))}</div>
+      </section>
+      <div className="card">
+        {flag("clickHopWhenIdle", "An idle pet reacts when clicked (petted, or tickled when clicked again and again)")}
+        {flag("wanderEnabled", "An idle pet now and then walks a little way along the screen")}
+        {flag("slowRepeatEnabled", "Slow the action reminder after a long wait")}
+      </div>
+      <div>
+        <button
+          className="quiet"
+          onClick={() => setDraft({ ...draft, timings: DEFAULT_SETTINGS.timings, ui: DEFAULT_SETTINGS.ui })}
+        >
+          Reset timings to defaults
+        </button>
+      </div>
     </div>
   );
 }
@@ -666,7 +830,7 @@ interface PlanView {
 }
 
 /** Installs or removes the pet's Claude Code hooks. Shows what will change before anything is written. */
-function HooksTab({ onMessage }: { onMessage: (m: { ok: boolean; text: string }) => void }) {
+function HooksTab() {
   const [scope, setScope] = useState<"user" | "project">("user");
   const [folder, setFolder] = useState<string | null>(null);
   const [remove, setRemove] = useState(false);
@@ -674,6 +838,7 @@ function HooksTab({ onMessage }: { onMessage: (m: { ok: boolean; text: string })
   const [planError, setPlanError] = useState<string | null>(null);
   const [consent, setConsent] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     setConsent(false);
@@ -711,18 +876,19 @@ function HooksTab({ onMessage }: { onMessage: (m: { ok: boolean; text: string })
 
   const apply = async () => {
     setBusy(true);
+    setResult(null);
     try {
       const done = await invoke<PlanView>("hooks_apply", { scope, folder, remove });
       const verb = remove ? "Removed" : "Installed";
-      onMessage({
+      setResult({
         ok: true,
         text: done.changed
-          ? `${verb} ${done.events.length} hook(s) in ${done.path}.${done.backup ? ` Backup: ${done.backup}` : ""}`
+          ? `${verb} ${done.events.length} hook(s) in ${done.path}.${done.backup ? ` Backup saved to ${done.backup}` : ""}`
           : "Nothing to change.",
       });
       setPlan(await invoke<PlanView>("hooks_preview", { scope, folder, remove }));
     } catch (e) {
-      onMessage({ ok: false, text: String(e) });
+      setResult({ ok: false, text: String(e) });
     } finally {
       setBusy(false);
       setConsent(false);
@@ -730,95 +896,138 @@ function HooksTab({ onMessage }: { onMessage: (m: { ok: boolean; text: string })
   };
 
   return (
-    <div className="hooks-tab">
-      <h2>Claude Code hooks</h2>
-      <p className="hint">
-        The pet listens to seven Claude Code hooks. They run agentpaw itself; nothing else is needed.
-        Other hooks in the file are kept. A backup of the file is made before any change.
-      </p>
-      <label className="flag">
-        <input type="radio" name="hook-scope" checked={scope === "user"} onChange={() => setScope("user")} />
-        My Claude Code settings (all projects)
-      </label>
-      <label className="flag">
-        <input type="radio" name="hook-scope" checked={scope === "project"} onChange={() => setScope("project")} />
-        One project folder
-      </label>
-      <div className="flag">
-        <button onClick={chooseFolder}>Choose folder…</button>
-        <span className="hint">{folder ?? "No folder chosen"}</span>
+    <div className="tab-page">
+      <div className="group">
+        <h2>Claude Code hooks</h2>
+        <p className="lead">
+          The pet listens to seven Claude Code hooks. They run agentpaw itself; nothing else is needed. Other hooks in
+          the file are kept. A backup of the file is made before any change.
+        </p>
       </div>
-      <label className="flag">
-        <input type="checkbox" checked={remove} onChange={(e) => setRemove(e.target.checked)} />
-        Remove the pet's hooks instead
-      </label>
 
-      <div className="hook-preview" role="status">
-        {planError && <span className="error">{planError}</span>}
-        {!planError && !plan && <span className="hint">Choose a folder to preview.</span>}
+      <div className="card hooks-scope">
+        <label className="flag">
+          <input type="radio" name="hook-scope" checked={scope === "user"} onChange={() => setScope("user")} />
+          My Claude Code settings (all projects)
+        </label>
+        <div className="flag-row">
+          <label className="flag">
+            <input type="radio" name="hook-scope" checked={scope === "project"} onChange={() => setScope("project")} />
+            One project folder
+          </label>
+          <button onClick={chooseFolder}>Choose folder…</button>
+          <span className="hint hatch-chosen" title={folder ?? undefined}>
+            {folder ?? "No folder chosen"}
+          </span>
+        </div>
+        <hr />
+        <label className="flag">
+          <input type="checkbox" checked={remove} onChange={(e) => setRemove(e.target.checked)} />
+          Remove the pet's hooks instead
+        </label>
+      </div>
+
+      <div role="status">
+        {planError && (
+          <div className="status status-error">
+            <AlertIcon />
+            <span>{planError}</span>
+          </div>
+        )}
+        {!planError && !plan && <p className="hint">Choose a folder to preview.</p>}
         {plan && !plan.changed && (
-          <span>{remove ? "No pet hooks to remove" : "Already installed"} in {plan.path}</span>
+          <div className="status">
+            <span className="ok">
+              <CheckIcon />
+            </span>
+            <span>
+              {remove ? "No pet hooks to remove" : "Already installed"} in {plan.path}
+            </span>
+          </div>
         )}
         {plan && plan.changed && (
-          <span>
-            {remove ? "Will remove" : "Will add"} {plan.events.length} hook(s) in <code>{plan.path}</code>:{" "}
-            {plan.events.join(", ")}
-          </span>
+          <div className="card hook-plan">
+            <span className="label">
+              {remove ? "Will remove" : "Will add"} {plan.events.length} hook(s) in {plan.path}
+            </span>
+            <span className="hook-events">
+              {plan.events.map((e) => (
+                <span key={e} className="event-chip">
+                  {e}
+                </span>
+              ))}
+            </span>
+          </div>
         )}
       </div>
 
       {plan?.changed && (
-        <>
+        <div className="group">
           <label className="flag">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
             I understand this edits the file above, and a backup is kept.
           </label>
-          <button className="primary" onClick={apply} disabled={!consent || busy}>
-            {remove ? "Remove hooks" : "Install hooks"}
-          </button>
-        </>
+          <div>
+            <button className="primary" onClick={apply} disabled={!consent || busy}>
+              {remove ? "Remove hooks" : "Install hooks"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {result && (
+        <div className={result.ok ? "status status-ok" : "status status-error"} role="status">
+          {result.ok ? <CheckIcon /> : <AlertIcon />}
+          <span>{result.text}</span>
+        </div>
       )}
     </div>
   );
 }
 
-function AboutTab() {
+function AboutTab({ avatar }: { avatar: string }) {
   const [version, setVersion] = useState("");
+  const sheet = useSheet(avatar);
   useEffect(() => {
     getVersion().then(setVersion).catch(() => {});
   }, []);
   return (
-    <div className="about-tab">
-      <h2>agentpaw{version ? ` ${version}` : ""}</h2>
-      <p>
-        The pet shows what Claude Code is doing in each project. Its seven states and the mapping from
-        Claude Code hooks to those states are fixed in the app. You can change the avatar, the rows
-        and speeds used for each state, and the timings.
+    <div className="tab-page about-tab">
+      <div className="about-head">
+        <span className="card thumb thumb-md">
+          <SpriteFrame sheet={sheet} pose={ANIMS.idle} size={80} />
+        </span>
+        <h1 className="title-lg">
+          agentpaw{version ? <span className="num"> {version}</span> : null}
+        </h1>
+      </div>
+      <p className="lead-body">
+        The pet shows what Claude Code is doing in each project. Its seven states and the mapping from Claude Code
+        hooks to those states are fixed in the app. You can change the avatar, the rows and speeds used for each state,
+        and the timings.
       </p>
-      <p className="hint">
-        Hooks are installed from the Hooks tab, for your account or for one project folder.
-      </p>
-      <p className="hint">Settings file: %APPDATA%\agentpaw\settings.json</p>
+      <div className="about-notes">
+        <p className="hint">Hooks are installed from the Hooks tab, for your account or for one project folder.</p>
+        <p className="hint">Settings file: %APPDATA%\agentpaw\settings.json</p>
+      </div>
     </div>
   );
 }
 
-/** The whole sheet with a grid. Click a cell to pick it when onPick is given. */
+/** The whole sheet with a grid, `width` pixels wide. Click a cell to pick it when onPick is given. */
 function SheetGrid({
   sheet,
-  displayScale,
+  width,
   selected,
   onPick,
 }: {
   sheet: Sheet;
-  displayScale: number;
+  width: number;
   selected?: Anim;
   onPick?: (row: number, col: number) => void;
 }) {
-  // A wide sheet is drawn smaller, so it takes the same width as a classic one.
-  const fit = (displayScale * GRID_COLS) / sheet.cols;
-  const w = sheet.frameW * fit;
-  const h = sheet.frameH * fit;
+  const w = Math.floor((width / sheet.cols) * 100) / 100;
+  const h = (w * sheet.frameH) / sheet.frameW;
   return (
     <div
       className="sheet-grid"
@@ -863,22 +1072,7 @@ function PosePreview({ sheet, pose }: { sheet: Sheet; pose: Anim }) {
     return () => window.clearInterval(id);
   }, [pose.frames, pose.fps, pose.row, pose.start]);
 
-  const scale = 0.5;
-  const w = sheet.frameW * scale;
-  const h = sheet.frameH * scale;
-  const column = pose.start + (frame % pose.frames);
   return (
-    <div className="pose-preview" aria-label="Preview of this pose">
-      <div
-        style={{
-          width: w,
-          height: h,
-          backgroundImage: `url(${sheet.src})`,
-          backgroundSize: `${sheet.cols * w}px ${sheet.rows * h}px`,
-          backgroundPosition: `${-column * w}px ${-pose.row * h}px`,
-          backgroundRepeat: "no-repeat",
-        }}
-      />
-    </div>
+    <SpriteFrame sheet={sheet} pose={pose} frame={frame % pose.frames} size={120} label="Preview of this pose" />
   );
 }

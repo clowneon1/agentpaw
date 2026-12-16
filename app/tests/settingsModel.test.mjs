@@ -7,6 +7,7 @@ import {
   clampPose,
   clampTo,
   firstProblem,
+  outOfRange,
   poseShown,
 } from "../src/settingsModel.ts";
 import { ANIMS } from "../src/petStates.ts";
@@ -17,6 +18,7 @@ test("defaults match the bridge defaults", () => {
   assert.equal(DEFAULT_SETTINGS.ui.nudgeCooldownSecs, 600);
   assert.equal(DEFAULT_SETTINGS.avatar, "bundled");
   assert.deepEqual(DEFAULT_SETTINGS.poses, {});
+  assert.equal(DEFAULT_SETTINGS.theme, "system");
   assert.equal(firstProblem(DEFAULT_SETTINGS), null);
 });
 
@@ -106,4 +108,17 @@ test("the hatch form leaves out a blank name and character", async () => {
   const { hatchRequest } = await import("../src/settingsModel.ts");
   assert.deepEqual(hatchRequest("D:/x/api", "  ", ""), { project: "D:/x/api", name: null, avatar: null });
   assert.deepEqual(hatchRequest("api", " Pip ", "slime"), { project: "api", name: "Pip", avatar: "slime" });
+});
+
+test("outOfRange lists every number outside its range, and nothing for the defaults", () => {
+  assert.deepEqual(outOfRange(DEFAULT_SETTINGS), []);
+  const bad = {
+    ...DEFAULT_SETTINGS,
+    timings: { ...DEFAULT_SETTINGS.timings, idleSleepSecs: 5 },
+    ui: { ...DEFAULT_SETTINGS.ui, rapidClickCount: 99 },
+    maxPetWindows: 0,
+  };
+  assert.deepEqual(outOfRange(bad), ["idleSleepSecs", "rapidClickCount", "maxPetWindows"]);
+  // Not a number is out of range too.
+  assert.deepEqual(outOfRange({ ...DEFAULT_SETTINGS, maxPetWindows: Number.NaN }), ["maxPetWindows"]);
 });

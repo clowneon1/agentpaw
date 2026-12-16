@@ -2,6 +2,7 @@
 // Limits and defaults mirror app/src-tauri/src/settings.rs. The bridge checks them again on save.
 
 import type { UiTimings } from "./config.ts";
+import type { ThemePref } from "./theme.ts";
 import { ANIMS, STATES, type Anim, type PetState } from "./petStates.ts";
 import { MAX_COLS, MAX_ROWS } from "./sheet.ts";
 
@@ -18,6 +19,7 @@ export interface SettingsFull {
   avatar: string; // "bundled" or an imported avatar id
   poses: Partial<Record<PetState, Anim>>; // saved poses only; missing states use the defaults
   maxPetWindows: number; // most project pet windows open at once
+  theme: ThemePref; // window colours: follow the system, or always light or dark
 }
 
 export const DEFAULT_SETTINGS: SettingsFull = {
@@ -38,6 +40,7 @@ export const DEFAULT_SETTINGS: SettingsFull = {
   avatar: "bundled",
   poses: {},
   maxPetWindows: 8,
+  theme: "system",
 };
 
 /** Allowed range for each number the user can type. Same as the bridge's checks. */
@@ -104,4 +107,14 @@ export function firstProblem(s: SettingsFull): string | null {
 /** What the hatch form sends: a blank name or character is left out, so the app's defaults apply. */
 export function hatchRequest(project: string, name: string, avatar: string) {
   return { project, name: name.trim() || null, avatar: avatar || null };
+}
+
+/** The numbers outside their range, in LIMITS order, so the screen can mark each field. */
+export function outOfRange(s: SettingsFull): LimitKey[] {
+  const values: Record<string, unknown> = { ...s.timings, ...s.ui, maxPetWindows: s.maxPetWindows };
+  return (Object.keys(LIMITS) as LimitKey[]).filter((key) => {
+    const value = values[key];
+    const [min, max] = LIMITS[key];
+    return typeof value === "number" && !(value >= min && value <= max);
+  });
 }
