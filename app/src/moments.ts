@@ -45,7 +45,7 @@ interface MomentSpec {
 export const MOMENTS: Record<MomentId, MomentSpec> = {
   petted: { fps: 6, plays: 1, fallback: "moment-petted", fallbackMs: 900 },
   tickled: { fps: 10, plays: 2, fallback: "moment-tickled", fallbackMs: 700 },
-  "picked-up": { fps: 8, plays: 0, fallback: "moment-held", fallbackMs: 0 },
+  "picked-up": { fps: 4, plays: 0, fallback: "moment-held", fallbackMs: 0 },
   landing: { fps: 10, plays: 1, fallback: "moment-landing", fallbackMs: 450 },
   "wake-up": { fps: 8, plays: 1, fallback: "moment-wake", fallbackMs: 600 },
   "fall-asleep": { fps: 5, plays: 1, fallback: null, fallbackMs: 0 },
@@ -122,7 +122,7 @@ export function wokenState(state: PetState, wokenAt: number | null, now: number,
 }
 
 /** Most a held pet leans, in degrees. */
-export const MAX_LEAN = 16;
+export const MAX_LEAN = 6;
 
 /**
  * How far a held pet leans while its window moves `dx` pixels to the right since the last
@@ -130,6 +130,6 @@ export const MAX_LEAN = 16;
  * clockwise (feet to the left).
  */
 export function leanFor(dx: number): number {
-  const lean = dx * 0.5;
+  const lean = dx * 0.2;
   return Math.max(-MAX_LEAN, Math.min(MAX_LEAN, lean));
 }

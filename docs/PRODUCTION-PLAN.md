@@ -121,6 +121,7 @@ It drives the installed app's real windows and hook command, in a data folder of
 16. The theme reaches the Settings and pet windows, follows the system setting while running (simulated), and the pet window stays see-through.
 17. Only the pet's own pixels take the mouse; clicks beside it reach what is behind.
 18. A menu longer than the window scrolls.
+19. Poses lists all 36 actions and previews them.
 
 **By hand:**
 

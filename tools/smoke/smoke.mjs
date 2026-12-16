@@ -242,10 +242,13 @@ await check("10c. Settings offers the active project, and hatches it", async () 
   settings = await settingsWindow();
   await until("web is offered", async () => (await settings.text()).includes("Active now"));
   await settings.press("web");
+  await settings.type(".avatar-side select", "slime"); // not saved: "Same as above" must still mean it
   await settings.type('.hatch-fields input', "Mochi");
   await settings.press("Hatch");
   await petWindow("web");
   await until("listed", () => settings.run(`[...document.querySelectorAll("input.pet-name")].some((i) => i.value === "Mochi")`));
+  must((await settings.invoke("list_pets")).find((p) => p.project === "web").avatar === "slime", "Same as above gave the default character");
+  await settings.press("Revert");
 });
 await check("10d. a project folder works, and a second pet for it is refused", async () => {
   must((await settings.invoke("hatch_pet", { project: "D:\\work\\docs", name: null, avatar: "slime" })) === "docs", "wrong project name");
@@ -253,6 +256,12 @@ await check("10d. a project folder works, and a second pet for it is refused", a
   const why = await settings.invoke("hatch_pet", { project: "docs", name: null, avatar: null }).then(() => null, (e) => e.message);
   must(why?.includes("already has a pet"), `not refused: ${why}`);
   return why;
+});
+await check("19. Poses lists every action, and previews one that isn't a state", async () => {
+  await settings.press("Poses");
+  await until("all 36 actions", async () => (await settings.run(`document.querySelectorAll(".state-item").length`)) === 36);
+  await settings.press("Picked up");
+  await until("its preview", async () => (await settings.run(`document.querySelector(".pose-stage .label").textContent`)) === "Picked up");
 });
 await check("5 and 7. a changed timing saves and applies without a restart", async () => {
   await settings.press("Timings");

@@ -272,6 +272,12 @@
   margin: 0;
   padding: var(--space-sm);
   list-style: none;
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+.state-group {
+  padding: var(--space-sm) var(--space-sm) var(--space-xs);
 }
 
 .ui .state-item {

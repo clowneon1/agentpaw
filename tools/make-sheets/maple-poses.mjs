@@ -140,16 +140,11 @@ export const ART = {
     { eyes: "shine", ly: -4, tear: 0.4, L: "chest", R: "chest" },
     { hy: 2, eyes: "shine" },
   ]),
-  "picked-up": all(HANG, [
-    { eyes: "wide", mouth: "o", lift: 4 },
-    { eyes: "wide", mouth: "o", lift: 8 },
-    { step: 1, el: -12, er: -12, brow: "up", L: "side" },
-    { lean: 7, eyes: "wide", mouth: "small", tail: 4 },
-    { lean: -7, mouth: "wobble", tail: -4 },
-    { eyes: "closed", mouth: "small", L: "chest", R: "chest" },
-    { lean: 8, step: -0.6 },
-    { lean: -8, eyes: "happy", mouth: "grin", step: 0.6 },
-  ]),
+  // Held: one calm face, a slow sway and a blink. Anything busier flickers while dragging.
+  "picked-up": all({ ...HANG, mouth: "small" }, [0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+    const sway = Math.sin((i / 8) * Math.PI * 2 + 0.2);
+    return { lean: 2 * sway, tail: 3 * sway, step: 0.25 * sway, ...(i === 5 ? { eyes: "closed" } : {}) };
+  })),
   walk: all({ stance: "side", mouth: "open" }, [
     { step: 1 },
     { step: 0.7, hy: 2, tail: 2 },
@@ -161,14 +156,14 @@ export const ART = {
     { step: 0.7, tail: -1 },
   ]),
   landing: [
-    { stance: "stand", lift: 15, eyes: "wide", mouth: "o", L: "out", R: "out", el: -14, er: -14 },
-    { sq: 0.74, eyes: "tight", mouth: "flat", L: "side", R: "side", el: 16, er: 16 },
-    { stance: "stand", sq: 1.04, lift: 3, eyes: "wide", mouth: "o", el: -10, er: -10, L: "side", R: "side" },
-    { sq: 0.96, lean: 4, mouth: "small" },
-    { lean: -5, hr: -11, eyes: "tight", el: 24, er: -10, tail: 6 },
-    { lean: 5, hr: 11, eyes: "closed", el: -10, er: 24, tail: -8 },
-    { eyes: "closed", sq: 1.01 },
-    { mouth: "grin", tilt: -0.6, hy: -2, L: "hip", R: "hip" },
+    { lift: 5, sq: 1.02, mouth: "small" },
+    { sq: 0.93, mouth: "small", el: 5, er: 5 },
+    { sq: 0.97, mouth: "small", el: 2, er: 2 },
+    { sq: 1.02, tail: 2 },
+    { sq: 1.01, eyes: "closed", tail: 3 },
+    { sq: 0.99, tail: 2 },
+    { sq: 1.005, tail: 1 },
+    {},
   ],
   hatched: all({ props: ["shells", "shellhat"], L: "belly", R: "belly" }, [
     { eyes: "closed", hy: 18, mouth: "small" },

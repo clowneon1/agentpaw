@@ -3,8 +3,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ACTIONS } from "../../app/src/actions.ts";
 import { ART } from "./critter-poses.mjs";
+import { ART as MAPLE } from "./maple-poses.mjs";
 import { CRITTERS, critterSheet } from "./critters.mjs";
 
+const HELD = ["picked-up", "landing"];
 const LOOPS = ["idle", "sleep", "think", "work", "walk", "picked-up", "daydream"];
 
 test("Slime and Clad have 8 frames for every action, and no action they don't need", () => {
@@ -37,4 +39,14 @@ test("calm loops move gently, also from the last frame back to the first", () =>
       assert.ok(step("up") <= 5, `${id} frame ${i + 1}: hop`);
       assert.ok(step("lean") <= 5 && step("swing") <= 5, `${id} frame ${i + 1}: tilt`);
     });
+});
+
+test("being held and put down stay subtle: at most one blink, and small movements", () => {
+  for (const art of [ART, MAPLE])
+    for (const id of HELD) {
+      assert.ok(art[id].filter((f) => f.eyes).length <= 1, `${id}: the face keeps changing`);
+      for (const f of art[id]) {
+        assert.ok(Math.abs((f.sq ?? 1) - 1) <= 0.08 && Math.abs(f.lean ?? 0) <= 3 && Math.abs(f.swing ?? 0) <= 3, `${id}: too much movement`);
+      }
+    }
 });

@@ -105,6 +105,12 @@ export function firstProblem(s: SettingsFull): string | null {
 }
 
 /** What the hatch form sends: a blank name or character is left out, so the app's defaults apply. */
+/** The avatar to give a pet when "Same as above" may be picked (""). Above may show a choice that
+ * isn't saved yet: the pet gets what is shown. Otherwise "" keeps following the saved setting. */
+export function avatarPicked(pick: string, shown: string, saved: string): string {
+  return pick || (shown === saved ? "" : shown);
+}
+
 export function hatchRequest(project: string, name: string, avatar: string) {
   return { project, name: name.trim() || null, avatar: avatar || null };
 }

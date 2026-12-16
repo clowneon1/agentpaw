@@ -122,15 +122,9 @@ export const ART = {
     { eyes: "shine", ly: -2, tear: 0.4, sq: 0.97 },
     { eyes: "shine", mouth: "small", sq: 0.965 },
   ]),
-  "picked-up": play({ hang: 1, L: "down", R: "down" }, (i) => ({ swing: 5 * wave(i), step: wave(i, 1, 1) }), [
-    { hang: 0.5, eyes: "wide", mouth: "o" },
-    { eyes: "wide", mouth: "o" },
-    { eyes: "wide", mouth: "small" },
-    { mouth: "small", brow: "soft" },
-    { eyes: "closed", mouth: "small" },
-    { mouth: "smile" },
-    { eyes: "happy", mouth: "smile" },
-    { eyes: "happy", mouth: "grin" },
+  // Held: one calm face, a slow sway and a blink. Anything busier flickers while dragging.
+  "picked-up": play({ hang: 0.8, L: "down", R: "down", mouth: "small" }, (i) => ({ swing: 2 * wave(i), step: 0.4 * wave(i, 1, 1) }), [
+    {}, {}, {}, {}, {}, { eyes: "closed" }, {}, {},
   ]),
   // Two small hops to the right. The app moves the window meanwhile.
   walk: play({ turn: 0.75 }, (i) => {
@@ -138,14 +132,14 @@ export const ART = {
     return { up: 5 * hop, sq: 0.97 + 0.06 * hop, lean: 3 + 2 * wave(i, 2), walk: i / 8 };
   }, [{}, {}, { mouth: "open" }, { mouth: "open" }, {}, { eyes: "happy" }, { eyes: "happy", mouth: "open" }, {}]),
   landing: [
-    { up: 14, sq: 1.07, eyes: "wide", mouth: "o", L: "up", R: "up" },
-    { sq: 0.78, eyes: "tight", mouth: "flat", L: "out", R: "out" },
-    { up: 4, sq: 1.07, eyes: "wide", mouth: "o", L: "out", R: "out" },
+    { up: 5, sq: 1.02, mouth: "small" },
     { sq: 0.93, mouth: "small" },
-    { sq: 1.02, lean: -4, eyes: "tight", mouth: "small" },
-    { lean: 4, sq: 0.99, eyes: "tight", mouth: "small" },
-    { lean: -1, eyes: "closed" },
-    { mouth: "grin" },
+    { sq: 0.97, mouth: "small" },
+    { sq: 1.02 },
+    { sq: 1.01, eyes: "closed" },
+    { sq: 0.99 },
+    { sq: 1.005 },
+    {},
   ],
   hatched: play({ shells: true, hat: true }, (i) => ({ hatR: -6 + 3 * wave(i) }), [
     { eyes: "closed", mouth: "small", sq: 0.9 },

@@ -11,6 +11,7 @@ import "./Settings.css";
 import { ANIMS, STATES, type Anim, type PetState } from "./petStates";
 import { BUILTIN_AVATARS, fitsSheet, GRID_COLS, GRID_ROWS, type Sheet } from "./sheet";
 import {
+  avatarPicked,
   DEFAULT_SETTINGS,
   LIMITS,
   clampPose,
@@ -23,6 +24,7 @@ import {
   type SettingsFull,
 } from "./settingsModel";
 import { THEME_OPTIONS, themePref } from "./theme";
+import { otherActions } from "./actionPreview";
 import { useTheme } from "./useTheme";
 import { CheckIcon, AlertIcon, Note } from "./icons";
 import { SpriteFrame, useSheet } from "./SpriteFrame";
@@ -189,6 +191,7 @@ export function SettingsWindow() {
         {tab === "pet" && (
           <PetTab
             draft={draft}
+            savedAvatar={saved.avatar}
             setDraft={setDraft}
             avatars={avatars}
             wrong={wrong}
@@ -223,12 +226,14 @@ export function SettingsWindow() {
 
 function PetTab({
   draft,
+  savedAvatar,
   setDraft,
   avatars,
   wrong,
   onError,
 }: {
   draft: SettingsFull;
+  savedAvatar: string;
   setDraft: (s: SettingsFull) => void;
   avatars: AvatarInfo[];
   wrong: LimitKey[];
@@ -311,8 +316,8 @@ function PetTab({
         </div>
       </section>
 
-      <HatchForm options={options} />
-      <PetNames options={options} fallback={draft.avatar} />
+      <HatchForm options={options} above={draft.avatar} saved={savedAvatar} />
+      <PetNames options={options} above={draft.avatar} saved={savedAvatar} />
 
       <section className="group">
         <div className="setting-row">
@@ -409,7 +414,7 @@ interface NamedPet {
 }
 
 /// Every hatched pet with its name and avatar. Changes apply at once.
-function PetNames({ options, fallback }: { options: AvatarInfo[]; fallback: string }) {
+function PetNames({ options, above, saved }: { options: AvatarInfo[]; above: string; saved: string }) {
   const [pets, setPets] = useState<NamedPet[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const sleepy = useSheet("bundled");
@@ -436,9 +441,9 @@ function PetNames({ options, fallback }: { options: AvatarInfo[]; fallback: stri
         load();
       });
   };
-  const setAvatar = (project: string, avatar: string) => {
+  const setAvatar = (project: string, pick: string) => {
     setError(null);
-    invoke("set_pet_avatar", { project, avatar: avatar === "" ? null : avatar })
+    invoke("set_pet_avatar", { project, avatar: avatarPicked(pick, above, saved) || null })
       .then(load)
       .catch((e) => {
         setError(String(e));
@@ -461,7 +466,7 @@ function PetNames({ options, fallback }: { options: AvatarInfo[]; fallback: stri
         <ul className="card pet-list">
           {(pets ?? []).map((pet) => (
             <li key={pet.project} className="card-row">
-              <PetThumb avatar={pet.avatar ?? fallback} name={pet.name} />
+              <PetThumb avatar={pet.avatar ?? saved} name={pet.name} />
               <input
                 className="pet-name"
                 aria-label={`Name of the pet for ${pet.project}`}
@@ -512,7 +517,7 @@ function PetThumb({ avatar, name }: { avatar: string; name: string }) {
 }
 
 /** Hatches a pet for a project: one Claude is working in now, or any folder. */
-function HatchForm({ options }: { options: AvatarInfo[] }) {
+function HatchForm({ options, above, saved }: { options: AvatarInfo[]; above: string; saved: string }) {
   const [seen, setSeen] = useState<string[]>([]);
   const [project, setProject] = useState("");
   const [name, setName] = useState("");
@@ -542,7 +547,7 @@ function HatchForm({ options }: { options: AvatarInfo[] }) {
     setBusy(true);
     setMessage(null);
     try {
-      const done = await invoke<string>("hatch_pet", hatchRequest(project, name, avatar));
+      const done = await invoke<string>("hatch_pet", hatchRequest(project, name, avatarPicked(avatar, above, saved)));
       setMessage({ ok: true, text: `Hatched a pet for ${done}. It follows Claude once the hooks are installed (Hooks tab).` });
       setProject("");
       setName("");
@@ -608,10 +613,13 @@ function HatchForm({ options }: { options: AvatarInfo[] }) {
 
 function PosesTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: SettingsFull) => void }) {
   const [state, setState] = useState<PetState>("idle");
+  const [otherId, setOtherId] = useState<string | null>(null); // an action that isn't a state
   const sheet = useSheet(draft.avatar);
+  const others = sheet ? otherActions(sheet) : [];
+  const other = others.find((o) => o.action.id === otherId) ?? null;
   const [gridBox, gridWidth] = useWidth<HTMLDivElement>();
 
-  const pose = poseShown(draft.poses, state);
+  const pose = other?.anim ?? poseShown(draft.poses, state);
   const isCustom = draft.poses[state] !== undefined;
   const cols = sheet?.cols ?? GRID_COLS;
   const rows = sheet?.rows ?? GRID_ROWS;
@@ -635,12 +643,19 @@ function PosesTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: Sett
   return (
     <div className="tab-page">
       <div className="poses-top">
-        <ul className="card state-list" role="listbox" aria-label="State">
+        <ul className="card state-list" role="listbox" aria-label="Pose">
+          <li className="label state-group" role="presentation">What Claude is doing</li>
           {STATES.map((s) => {
             const shown = poseShown(draft.poses, s);
             return (
-              <li key={s} role="option" aria-selected={s === state}>
-                <button className={s === state ? "state-item active" : "state-item"} onClick={() => setState(s)}>
+              <li key={s} role="option" aria-selected={!other && s === state}>
+                <button
+                  className={!other && s === state ? "state-item active" : "state-item"}
+                  onClick={() => {
+                    setState(s);
+                    setOtherId(null);
+                  }}
+                >
                   <span className="thumb thumb-xs">
                     <SpriteFrame sheet={sheet} pose={fitsSheet(shown, sheet ?? { cols, rows }) ? shown : ANIMS[s]} size={24} />
                   </span>
@@ -650,13 +665,31 @@ function PosesTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: Sett
               </li>
             );
           })}
+          {others.length > 0 && <li className="label state-group" role="presentation">Life, touch and feelings</li>}
+          {others.map(({ action, anim }) => (
+            <li key={action.id} role="option" aria-selected={other?.action.id === action.id}>
+              <button
+                className={other?.action.id === action.id ? "state-item active" : "state-item"}
+                onClick={() => setOtherId(action.id)}
+              >
+                <span className="thumb thumb-xs">
+                  <SpriteFrame sheet={sheet} pose={anim} size={24} />
+                </span>
+                <span className="state-name">{action.label}</span>
+              </button>
+            </li>
+          ))}
         </ul>
         <div className="card pose-stage">
           {sheet && <PosePreview sheet={sheet} pose={outside ? ANIMS[state] : pose} />}
-          <span className="label">{STATE_LABELS[state]}</span>
+          <span className="label">{other ? other.action.label : STATE_LABELS[state]}</span>
         </div>
       </div>
 
+      {other ? (
+        <p className="hint">The pet plays this one by itself. It always uses its own place on the sheet, marked below.</p>
+      ) : (
+      <>
       <div className="pose-fields">
         <label className="field">
           <span>Row</span>
@@ -709,6 +742,8 @@ function PosesTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: Sett
           Use built-in pose
         </button>
       </div>
+      </>
+      )}
 
       <div className="card sheet-card" ref={gridBox}>
         {sheet && gridWidth > 0 && (
@@ -716,7 +751,11 @@ function PosesTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: Sett
             sheet={sheet}
             width={gridWidth - 18}
             selected={pose}
-            onPick={(row, col) => setPose({ ...pose, row, start: col, frames: Math.min(pose.frames, cols - col) })}
+            onPick={
+              other
+                ? undefined
+                : (row, col) => setPose({ ...pose, row, start: col, frames: Math.min(pose.frames, cols - col) })
+            }
           />
         )}
         <div className="sheet-legend hint">

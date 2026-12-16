@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  avatarPicked,
   DEFAULT_SETTINGS,
   LIMITS,
   clampPose,
@@ -132,4 +133,10 @@ test("the footer drops Saved at the next edit, and keeps an error", () => {
   assert.deepEqual(footerStatus(null, saved, true), { ok: null, text: "Unsaved changes." });
   assert.deepEqual(footerStatus(null, failed, true), failed);
   assert.deepEqual(footerStatus("Fix it", saved, true), { ok: false, text: "Fix it" });
+});
+
+test("Same as above gives the character shown above, saved or not", () => {
+  assert.equal(avatarPicked("", "slime", "bundled"), "slime");
+  assert.equal(avatarPicked("", "slime", "slime"), "", "follows the setting");
+  assert.equal(avatarPicked("clad", "slime", "bundled"), "clad");
 });
