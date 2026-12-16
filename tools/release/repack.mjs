@@ -7,10 +7,12 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { newestNsis } from "./nsis.mjs";
 
 const release = fileURLToPath(new URL("../../app/src-tauri/target/release/", import.meta.url));
 const scripts = path.join(release, "nsis", "x64");
-const makensis = path.join(process.env.LOCALAPPDATA, "tauri", "NSIS", "makensis.exe");
+const cache = path.join(process.env.LOCALAPPDATA, "tauri");
+const makensis = path.join(cache, newestNsis(fs.readdirSync(cache)), "makensis.exe");
 
 const bundle = path.join(release, "bundle", "nsis");
 const { version } = JSON.parse(fs.readFileSync(new URL("../../app/src-tauri/tauri.conf.json", import.meta.url), "utf8"));
