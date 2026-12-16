@@ -18,7 +18,7 @@ user controls is the look (which sheet and which rows show each state) and the b
 | --- | --- | --- |
 | Pet states | 7 fixed in Rust (`PetState`) | Same 7, fixed |
 | Hook → state | Fixed in `hook.rs` and `effect_for` | Same, fixed. Install/remove from the app |
-| Avatar | Maple by default, six more built in, imported and self-made characters | Choose an avatar folder: `pet.json` + 8×9 sheet, checked on import |
+| Avatar | Maple by default, Slime and Claude built in, imported and self-made characters | Choose an avatar folder: `pet.json` + 8×9 sheet, checked on import |
 | Rows per state | Hardcoded in `petStates.ts` (`ANIMS`) | Per-state row, start, frames, fps, edited in a settings window with a sheet preview |
 | Timings | Constants in `config.ts`, `config.rs`, `bridge.rs`; rebuild to change | `settings.json`, validated, editable in the app, with reset to defaults |
 | Windows | One window per hatched project (max 8); no close | No pet until hatched; one pet per project, hatched from Settings or `agentpaw hatch`; remember positions; keep on screen across monitors |

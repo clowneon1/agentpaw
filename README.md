@@ -16,7 +16,7 @@ Status: **version 0.1.0, in final testing.** Not released yet.
    that are already running may need a restart to pick up the hooks.
 
 Click the pet to pet it, drag it anywhere, right-click it for its menu. Maple the red panda is the
-default; the Pet tab has more characters, and you can make your own.
+default; the Pet tab also has Slime and Claude, and you can make your own.
 
 ## Privacy
 

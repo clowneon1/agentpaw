@@ -599,10 +599,10 @@ mod tests {
     fn a_hatched_pet_carries_its_own_avatar() {
         let mut store = Store::default();
         hatch_in(&mut store, "api", Some("Pip"));
-        store.avatars.insert("api".into(), "pip-penguin".into());
+        store.avatars.insert("api".into(), "slime".into());
         let shown = fold(&[pv("api", PetState::Work)], &store);
-        assert_eq!(shown[0].avatar.as_deref(), Some("pip-penguin"));
-        assert_eq!(fold(&[], &store)[0].avatar.as_deref(), Some("pip-penguin"), "also while asleep");
+        assert_eq!(shown[0].avatar.as_deref(), Some("slime"));
+        assert_eq!(fold(&[], &store)[0].avatar.as_deref(), Some("slime"), "also while asleep");
     }
 
     #[test]

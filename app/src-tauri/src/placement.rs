@@ -56,6 +56,19 @@ pub fn load(path: &Path) -> Store {
     }
 }
 
+/// Gives pets another avatar where `swap` names one, and saves the store if any changed.
+pub fn swap_avatars(path: &Path, swap: impl Fn(&str) -> Option<&'static str>) -> Result<(), String> {
+    let mut store = load(path);
+    let mut changed = false;
+    for avatar in store.avatars.values_mut() {
+        if let Some(new) = swap(avatar) {
+            *avatar = new.to_string();
+            changed = true;
+        }
+    }
+    if changed { save(path, &store) } else { Ok(()) }
+}
+
 /// Writes the store through a temp file, so a crash can't leave half a file.
 pub fn save(path: &Path, store: &Store) -> Result<(), String> {
     let text = serde_json::to_string_pretty(store).map_err(|e| e.to_string())?;
@@ -158,7 +171,7 @@ mod tests {
         store.spots.insert("app".into(), Spot { x: 12, y: -4 });
         store.hatched.insert("docs".into());
         store.names.insert("docs".into(), "Mochi".into());
-        store.avatars.insert("docs".into(), "pip-penguin".into());
+        store.avatars.insert("docs".into(), "slime".into());
         save(&path, &store).unwrap();
         assert_eq!(load(&path), store);
 
@@ -172,5 +185,20 @@ mod tests {
         assert_eq!(old.spots.get("app"), Some(&Spot { x: 1, y: 2 }));
         assert!(old.hatched.is_empty());
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn swapping_avatars_changes_only_the_named_ones() {
+        let path = std::env::temp_dir().join(format!("agentpaw-swap-{}.json", std::process::id()));
+        let mut store = Store::default();
+        for (project, avatar) in [("api", "old"), ("web", "my-cat")] {
+            store.hatched.insert(project.into());
+            store.avatars.insert(project.into(), avatar.into());
+        }
+        save(&path, &store).unwrap();
+        swap_avatars(&path, |id| (id == "old").then_some("slime")).unwrap();
+        store.avatars.insert("api".into(), "slime".into());
+        assert_eq!(load(&path), store);
+        let _ = fs::remove_file(&path);
     }
 }

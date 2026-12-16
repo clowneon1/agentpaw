@@ -37,22 +37,16 @@ export const BUNDLED_SHEET: Sheet = {
   rows: 18,
 };
 
-/** The other characters that ship with the app: 192 x 208 frames on the classic 8 x 9 grid, unless `full`. */
-export const BUILTIN_AVATARS: { id: string; displayName: string; full?: boolean }[] = [
-  { id: "puppy", displayName: "Puppy", full: true }, // both pages, like the default
-  { id: "fluffy-dog", displayName: "Fluffy Dog" },
-  { id: "pixel-slime", displayName: "Pixel Slime" },
-  { id: "byte-ghost", displayName: "Byte Ghost" },
-  { id: "bolt-bot", displayName: "Bolt Bot" },
-  { id: "pip-penguin", displayName: "Pip Penguin" },
+/** The other characters that ship with the app (tools/make-sheets/critters.mjs), on the same grid as Maple. */
+export const BUILTIN_AVATARS: { id: string; displayName: string }[] = [
+  { id: "slime", displayName: "Slime" },
+  { id: "claude", displayName: "Claude" },
 ];
 
 /** The sheet for a built-in character, or null if `id` is not one. */
 export function builtinSheet(id: string): Sheet | null {
-  const found = BUILTIN_AVATARS.find((a) => a.id === id);
-  if (!found) return null;
-  const src = `/pets/${id}/${id}.png`;
-  return found.full ? { ...BUNDLED_SHEET, src } : { ...BUNDLED_SHEET, src, cols: GRID_COLS, rows: GRID_ROWS };
+  if (!BUILTIN_AVATARS.some((a) => a.id === id)) return null;
+  return { ...BUNDLED_SHEET, src: `/pets/${id}/${id}.png` };
 }
 
 /** Sheet for an imported avatar, from its frame size and grid. */

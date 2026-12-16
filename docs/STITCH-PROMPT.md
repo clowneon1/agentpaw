@@ -62,8 +62,8 @@ and Save are disabled when nothing has changed.
 The content scrolls, in this order:
 
 1. "Avatar". A large live preview of the chosen character on the left. On the right a dropdown
-   "Character" showing "Maple (default)", with groups "Built in" (Maple, Puppy, Fluffy Dog,
-   Pixel Slime, Byte Ghost, Bolt Bot, Pip Penguin) and "Imported". Below it the buttons
+   "Character" showing "Maple (default)", with groups "Built in" (Maple, Slime, Claude)
+   and "Imported". Below it the buttons
    New character…, Import… and Edit… (Edit is disabled for built-in characters).
 
 2. "Hatch a pet". Hint: "One pet per project. It shows what Claude Code is doing in that

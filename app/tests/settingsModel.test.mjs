@@ -73,16 +73,16 @@ test("the most pet windows is 1 to 16, default 8", () => {
   assert.equal(firstProblem({ ...DEFAULT_SETTINGS, maxPetWindows: 16 }), null);
 });
 
-test("built-in characters load from their own folder at the cat's frame size", async () => {
+test("built-in characters load from their own folder, on the same grid as Maple", async () => {
   const { BUILTIN_AVATARS, builtinSheet, BUNDLED_SHEET } = await import("../src/sheet.ts");
-  assert.equal(BUILTIN_AVATARS.length, 6);
+  assert.equal(BUILTIN_AVATARS.length, 2);
   assert.equal(BUNDLED_SHEET.src, "/pets/maple/maple.png");
   assert.deepEqual([BUNDLED_SHEET.cols, BUNDLED_SHEET.rows], [16, 18]);
   for (const a of BUILTIN_AVATARS) {
     const s = builtinSheet(a.id);
     assert.equal(s.src, `/pets/${a.id}/${a.id}.png`);
     assert.equal(s.frameW, BUNDLED_SHEET.frameW);
-    assert.deepEqual([s.cols, s.rows], a.id === "puppy" ? [16, 18] : [8, 9]);
+    assert.deepEqual([s.cols, s.rows], [16, 18]);
   }
   assert.equal(builtinSheet("not-a-character"), null);
 });
@@ -105,5 +105,5 @@ test("a pose outside the sheet in use falls back to the built-in pose", async ()
 test("the hatch form leaves out a blank name and character", async () => {
   const { hatchRequest } = await import("../src/settingsModel.ts");
   assert.deepEqual(hatchRequest("D:/x/api", "  ", ""), { project: "D:/x/api", name: null, avatar: null });
-  assert.deepEqual(hatchRequest("api", " Pip ", "pip-penguin"), { project: "api", name: "Pip", avatar: "pip-penguin" });
+  assert.deepEqual(hatchRequest("api", " Pip ", "slime"), { project: "api", name: "Pip", avatar: "slime" });
 });

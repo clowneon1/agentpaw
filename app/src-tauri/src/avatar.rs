@@ -78,21 +78,30 @@ fn known_grid(columns: u32, rows: u32) -> bool {
 }
 
 /// Characters that ship with the app (app/public/pets). Chosen without an import.
-pub const BUILTIN: [&str; 6] = ["puppy", "fluffy-dog", "pixel-slime", "byte-ghost", "bolt-bot", "pip-penguin"];
+pub const BUILTIN: [&str; 2] = ["slime", "claude"];
 
 /// Avatars that ship with the app, with their display names: the bundled Maple, then BUILTIN.
-const SHIPPED: [(&str, &str); 7] = [
-    (BUNDLED, "Maple"),
-    ("puppy", "Puppy"),
-    ("fluffy-dog", "Fluffy Dog"),
-    ("pixel-slime", "Pixel Slime"),
-    ("byte-ghost", "Byte Ghost"),
-    ("bolt-bot", "Bolt Bot"),
-    ("pip-penguin", "Pip Penguin"),
+const SHIPPED: [(&str, &str); 3] = [(BUNDLED, "Maple"), ("slime", "Slime"), ("claude", "Claude")];
+
+/// Characters that shipped before v1 and are gone, with the one that takes their place.
+const RETIRED: [(&str, &str); 6] = [
+    ("puppy", BUNDLED),
+    ("fluffy-dog", BUNDLED),
+    ("pixel-slime", "slime"),
+    ("byte-ghost", BUNDLED),
+    ("bolt-bot", BUNDLED),
+    ("pip-penguin", BUNDLED),
 ];
 
+/// The character to use instead of a retired one. None for any other id, and for an avatar
+/// the user imported under a retired name.
+pub fn replacement(root: &Path, id: &str) -> Option<&'static str> {
+    let (_, new) = RETIRED.iter().find(|(old, _)| *old == id)?;
+    info(root, id).is_err().then_some(*new)
+}
+
 /// Finds an avatar from what a user typed: its id, its display name, or one word of either
-/// ("cat", "penguin", "dog"), ignoring case. Covers shipped and imported avatars.
+/// ("cat", "slime", "dog"), ignoring case. Covers shipped and imported avatars.
 /// Fails, naming the choices, when nothing or more than one avatar matches.
 pub fn resolve(root: &Path, query: &str) -> Result<String, String> {
     let mut all: Vec<(String, String)> = SHIPPED.iter().map(|(i, n)| (i.to_string(), n.to_string())).collect();
@@ -594,22 +603,16 @@ mod tests {
         for (typed, want) in [
             ("maple", BUNDLED),
             ("Maple", BUNDLED),
-            ("puppy", "puppy"),
-            ("fluffy", "fluffy-dog"),
-            ("Fluffy Dog", "fluffy-dog"),
             ("bundled", BUNDLED),
-            ("penguin", "pip-penguin"),
-            ("PIP", "pip-penguin"),
-            ("bot", "bolt-bot"),
-            ("byte-ghost", "byte-ghost"),
-            ("slime", "pixel-slime"),
+            ("slime", "slime"),
+            ("CLAUDE", "claude"),
             ("wolf", "snow-wolf"),
             ("Snow Wolf", "snow-wolf"),
         ] {
             assert_eq!(resolve(&root, typed), Ok(want.to_string()), "{typed}");
         }
         let unknown = resolve(&root, "dragon").unwrap_err();
-        assert!(unknown.contains("dragon") && unknown.contains("Pip Penguin") && unknown.contains("Snow Wolf"), "{unknown}");
+        assert!(unknown.contains("dragon") && unknown.contains("Slime") && unknown.contains("Snow Wolf"), "{unknown}");
     }
 
     #[test]
@@ -617,10 +620,11 @@ mod tests {
         let root = temp_root("ambiguous");
         let src = write_source(&root, "c.png", &png_bytes(1536, 1872));
         import(&root, &src, "Space Dog").unwrap();
+        import(&root, &src, "Snow Dog").unwrap();
         let err = resolve(&root, "dog").unwrap_err();
-        assert!(err.contains("Fluffy Dog") && err.contains("Space Dog"), "{err}");
+        assert!(err.contains("Snow Dog") && err.contains("Space Dog"), "{err}");
         assert_eq!(resolve(&root, "space dog"), Ok("space-dog".to_string()));
-        assert!(is_shipped(BUNDLED) && is_shipped("pip-penguin") && !is_shipped("space-dog"));
+        assert!(is_shipped(BUNDLED) && is_shipped("claude") && !is_shipped("space-dog"));
     }
 
     #[test]
@@ -674,7 +678,7 @@ mod tests {
         assert_eq!(edited.id, "snow-pup", "an edit keeps the id");
         assert_eq!((edited.display_name.as_str(), edited.columns, edited.rows), ("Snowy", 16, 18));
         assert_eq!(edited.description, "a white puppy with a bow");
-        assert!(save(&root, Some("pip-penguin"), "x", "", &png_bytes(1536, 1872)).unwrap_err().contains("built-in"));
+        assert!(save(&root, Some("slime"), "x", "", &png_bytes(1536, 1872)).unwrap_err().contains("built-in"));
         assert!(save(&root, Some("nobody"), "x", "", &png_bytes(1536, 1872)).is_err(), "an edit needs a character");
         assert!(save(&root, None, "  ", "", &png_bytes(1536, 1872)).unwrap_err().contains("needs a name"));
     }
@@ -715,10 +719,24 @@ mod tests {
                 .join(format!("{id}.png"));
             let bytes = std::fs::read(&sheet).unwrap_or_else(|_| panic!("missing {}", sheet.display()));
             let size = crate::imagesize::size_of(&bytes).expect("a PNG");
-            // Puppy has both pages; the rest use the classic grid (BUILTIN_AVATARS in sheet.ts).
-            let want = if id == "puppy" { grid(192, 208, 16, 18) } else { grid(192, 208, 8, 9) };
-            assert_eq!(grid_of(size), Ok(want));
+            assert_eq!(grid_of(size), Ok(grid(192, 208, 16, 18)), "{id} has both pages");
         }
+    }
+
+    #[test]
+    fn a_retired_character_is_replaced_unless_the_user_imported_one_by_that_name() {
+        let root = temp_root("retired");
+        assert_eq!(replacement(&root, "pixel-slime"), Some("slime"));
+        assert_eq!(replacement(&root, "puppy"), Some(BUNDLED));
+        for kept in [BUNDLED, "slime", "claude", "my-cat"] {
+            assert_eq!(replacement(&root, kept), None, "{kept}");
+        }
+        for (old, new) in RETIRED {
+            assert!(!is_shipped(old) && is_shipped(new), "{old} -> {new}");
+        }
+        let src = write_source(&root, "p.png", &png_bytes(1536, 1872));
+        assert_eq!(import(&root, &src, "Puppy").unwrap().id, "puppy");
+        assert_eq!(replacement(&root, "puppy"), None);
     }
 
     #[test]

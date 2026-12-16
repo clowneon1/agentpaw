@@ -18,7 +18,7 @@ Read this first when starting a new session in this folder.
 - **D1:** the pet window is 256×256. It grows to the right only while the right-click menu is open.
 - **v1 scope:** Claude Code only, in the CLI, VS Code and Antigravity. The hook test passed for all three. Everything else is out of v1.
 - **Approvals:** the native Claude Code prompt stays. The pet shows a summary bubble and an action-required alert. No yes/no from the pet for now.
-- **Art:** the default pet is Maple, a red panda drawn by `tools/make-sheets/maple.mjs` (all 36 actions, 16 x 18). Puppy (16 x 18, fitted from `dev-assets/new 9x16 puppy.png` and `dev-assets/Bnew puppy.png`) and Fluffy Dog stay as built-ins. The Code Frenzy Cat from agentpets.dev is not shipped, but it is still in `dev-assets/` and the git history: remove it from both before the repo goes public.
+- **Art:** the default pet is Maple, a red panda drawn by `tools/make-sheets/maple.mjs` (all 36 actions, 16 x 18). Slime and Claude, with the same 36 actions, are drawn by `tools/make-sheets/critters.mjs`. No other character ships; pets saved with an earlier one move to Maple or Slime at startup (`RETIRED` in `avatar.rs`). Before a public release, check Anthropic's brand rules for the name and look of "Claude", or rename it. The Code Frenzy Cat from agentpets.dev is not shipped, but it is still in `dev-assets/` and the git history: remove it from both before the repo goes public.
 - **Platform:** Windows first.
 
 ## Current state

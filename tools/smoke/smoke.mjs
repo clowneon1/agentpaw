@@ -11,7 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-const exe = process.argv[2];
+const exe = process.argv[2] && path.resolve(process.argv[2]); // commands run from another folder
 if (!exe || !fs.existsSync(exe)) {
   console.error('usage: node tools/smoke/smoke.mjs "<folder>/agentpaw.exe"');
   process.exit(2);
@@ -133,11 +133,21 @@ if (await healthy()) {
   process.exit(2);
 }
 
+// An older version left a pet behind whose character no longer ships, and the same default.
+fs.mkdirSync(data, { recursive: true });
+fs.writeFileSync(path.join(data, "placements.json"), JSON.stringify({ avatars: { old: "pixel-slime" } }));
+fs.writeFileSync(path.join(data, "settings.json"), JSON.stringify({ avatar: "fluffy-dog" }));
+
 let pet, settings;
 await check("1. starts with no pet window", async () => {
   await start();
   await sleep(1500);
   must((await pages()).length === 0, "a window opened");
+});
+await check("1b. characters that no longer ship are replaced", async () => {
+  const read = (f) => JSON.parse(fs.readFileSync(path.join(data, f), "utf8"));
+  must(read("placements.json").avatars.old === "slime", "the pet was not moved to Slime");
+  must(read("settings.json").avatar === "bundled", "the default was not moved to Maple");
 });
 await check("2. a second copy exits by itself", async () => {
   const second = spawn(exe, [], { env, stdio: "ignore" });
@@ -156,6 +166,10 @@ await check("10b. the hatch command opens a pet as Maple, with her sheet loaded"
   pet = await petWindow("api");
   await until("sprite shows", () => pet.run(`[...document.querySelectorAll("*")].some((e) => getComputedStyle(e).backgroundImage.includes("maple.png"))`));
   must((await pet.run(`new Promise((r) => { const i = new Image(); i.onload = () => r(i.width + "x" + i.height); i.onerror = () => r("missing"); i.src = "/pets/maple/maple.png"; })`)) === "3072x3744", "sheet did not load");
+});
+await check("10b2. Slime and Claude ship full sheets", async () => {
+  for (const id of ["slime", "claude"])
+    must((await pet.run(`new Promise((r) => { const i = new Image(); i.onload = () => r(i.width + "x" + i.height); i.onerror = () => r("missing"); i.src = "/pets/${id}/${id}.png"; })`)) === "3072x3744", `${id}: sheet did not load`);
 });
 await check("3. think, work, finished, then idle", async () => {
   hook("UserPromptSubmit", "api");
@@ -203,7 +217,7 @@ await check("10c. Settings offers the active project, and hatches it", async () 
   await until("listed", () => settings.run(`[...document.querySelectorAll(".pet-names input")].some((i) => i.value === "Mochi")`));
 });
 await check("10d. a project folder works, and a second pet for it is refused", async () => {
-  must((await settings.invoke("hatch_pet", { project: "D:\\work\\docs", name: null, avatar: "puppy" })) === "docs", "wrong project name");
+  must((await settings.invoke("hatch_pet", { project: "D:\\work\\docs", name: null, avatar: "slime" })) === "docs", "wrong project name");
   await petWindow("docs");
   const why = await settings.invoke("hatch_pet", { project: "docs", name: null, avatar: null }).then(() => null, (e) => e.message);
   must(why?.includes("already has a pet"), `not refused: ${why}`);
@@ -223,7 +237,7 @@ await check("6. a bad sheet is refused with a reason; a good one is saved and us
   const args = { id: null, name: "Smoke", description: "", reference: null };
   const why = await settings.invoke("save_character", { ...args, sheet: tiny }).then(() => null, (e) => e.message);
   must(why, "a 1x1 picture was accepted");
-  const saved = await settings.run(`(async () => { const b = new Uint8Array(await (await fetch("/pets/pip-penguin/pip-penguin.png")).arrayBuffer()); let s = ""; for (const x of b) s += String.fromCharCode(x);
+  const saved = await settings.run(`(async () => { const b = new Uint8Array(await (await fetch("/pets/claude/claude.png")).arrayBuffer()); let s = ""; for (const x of b) s += String.fromCharCode(x);
     return window.__TAURI_INTERNALS__.invoke("save_character", { ...${JSON.stringify(args)}, sheet: btoa(s) }); })()`);
   await settings.invoke("set_pet_avatar", { project: "web", avatar: saved.id });
   must((await settings.invoke("list_pets")).find((p) => p.project === "web").avatar === saved.id, "not applied");

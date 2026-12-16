@@ -379,9 +379,13 @@ pub fn run() {
         ])
         .setup(|app| {
             use tauri::{Emitter, Manager};
-            app.manage(windows::Pets::new(
-                bridge::app_dir().map(|dir| dir.join("placements.json")).unwrap_or_default(),
-            ));
+            // Pets saved with a character that no longer ships get its replacement.
+            let avatars = avatars_dir().unwrap_or_default();
+            let pets = bridge::app_dir().map(|dir| dir.join("placements.json")).unwrap_or_default();
+            if let Err(e) = placement::swap_avatars(&pets, |id| avatar::replacement(&avatars, id)) {
+                eprintln!("agentpaw: could not update saved pets: {e}");
+            }
+            app.manage(windows::Pets::new(pets));
             build_tray(app)?;
 
             // Monitors can be plugged in or removed at any time. Check for a change every few
@@ -395,9 +399,15 @@ pub fn run() {
 
             // Fail open: a missing or broken settings file means the defaults, with a warning.
             let path = bridge::app_dir().map(|dir| dir.join("settings.json")).unwrap_or_default();
-            let (loaded, warning) = settings::load(&path);
+            let (mut loaded, warning) = settings::load(&path);
             if let Some(warning) = warning {
                 eprintln!("agentpaw: {warning}");
+            }
+            if let Some(new) = avatar::replacement(&avatars, &loaded.avatar) {
+                loaded.avatar = new.to_string();
+                if let Err(e) = settings::save(&path, &loaded) {
+                    eprintln!("agentpaw: could not save settings: {e}");
+                }
             }
             app.manage(SettingsFile { path, current: Mutex::new(loaded.clone()) });
 
