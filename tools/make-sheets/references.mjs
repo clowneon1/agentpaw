@@ -18,10 +18,11 @@ const eyes = (gap, y, ink, glow, s) => eye(-gap, y, ink, glow, s) + eye(gap, y, 
 const blush = (gap, y, color = "#ff9a8a", o = 0.6) => ell(-gap, y, 8.5, 5.4, color, `opacity="${o}"`) + ell(gap, y, 8.5, 5.4, color, `opacity="${o}"`);
 const at = (x, y, body) => tf(`translate(${x},${y})`, body);
 
-/** Pondering: a glance up and to the side, one brow raised, the other eye narrowed, a pursed mouth. */
-const ponder = (gap, ink, glow) => {
-  const glance = (x, sy) => tf(`translate(${x},0) scale(1,${sy})`, ell(0, 0, 10, 12, ink) + ell(-2.5, 5.6, 5.6, 4.4, glow, 'opacity=".85"') + ell(3.8, -5.2, 4, 4.2, "#fff") + ell(-3.6, 2.6, 1.6, 1.6, "#fff", 'opacity=".8"'));
-  return at(7, -7, glance(-gap, 0.68) + glance(gap, 1) + line(`M${-gap - 10},-13 L${-gap + 9},-11`, 4, ink) + line(`M${gap - 10},-20 Q${gap + 1},-28 ${gap + 11},-20`, 4, ink) + line("M-4,20 Q0,16 4,19 Q8,22 12,18", 3.4, ink));
+/** Curious and innocent: big sparkling eyes looking up, small soft brows, a tiny open mouth, the face tilted. */
+const wonder = (gap, ink, glow) => {
+  const big = (x) => at(x, 0, ell(0, 0, 12, 14, ink) + ell(0, 6.6, 8, 6, glow, 'opacity=".9"') + ell(2.6, -6, 5, 5.2, "#fff") + ell(-5, 1.6, 2.3, 2.3, "#fff") + ell(4.6, 6.4, 1.6, 1.6, "#fff", 'opacity=".9"'));
+  const brow = (x) => line(`M${x - 5},-21 Q${x},-25 ${x + 5},-21`, 3.2, ink);
+  return tf("translate(3,-3) rotate(5)", big(-gap) + big(gap) + brow(-gap) + brow(gap) + ell(1, 18, 3.8, 4.4, "#b5475a", st(2.8, ink)));
 };
 
 const limb = (d, fill, ink, w = 15.5) => line(d, w + 6.5, ink) + line(d, w, fill);
@@ -41,7 +42,7 @@ function slime({ sx = 1, sy = 1, up = 0, face = "calm", lean = 0, back = "", fro
   const smile = line("M-8,14 Q0,21 8,14", 3.4, INK);
   const FACES = {
     calm: eyes(26, 0, INK, "#4f9bd0", 0.98) + smile,
-    think: at(-6, 12, ponder(26, INK, "#4f9bd0")),
+    think: at(-2, 4, wonder(26, INK, "#5aa9de")),
     work: at(0, 4, eyes(26, 0, INK, "#4f9bd0", 0.94)) + line("M-6,15 Q0,19 6,15", 3.4, INK),
     happy: arcs(5) + open,
     sleep: arcs(-4) + ell(0, 15, 4, 3.4, "#b5475a", st(2.6, INK)),
@@ -65,7 +66,7 @@ const zzz = line("M52,-92 L64,-92 L52,-78 L64,-78", 4, JELLY_INK) + line("M72,-1
 
 /**
  * Claude: a boxy coral critter on four stubby legs.
- * pose: "stand", "think" (a pondering face, one arm to the chin) or "work" (behind a laptop).
+ * pose: "stand", "think" (a curious face, one arm to the chin) or "work" (behind a laptop).
  */
 function claude(pose = "stand") {
   const INK = "#5a2a1e", FLAT = "#dd7f5f", think = pose === "think", work = pose === "work";
@@ -77,8 +78,8 @@ function claude(pose = "stand") {
   return at(96, 197, `${leg(-41)}${leg(-17)}${leg(17)}${leg(41)}${work ? "" : arm(-1)}${think || work ? "" : arm(1)}
     <path d="M-38,-114 L38,-114 Q58,-114 58,-94 L58,-42 Q58,-22 38,-22 L-38,-22 Q-58,-22 -58,-42 L-58,-94 Q-58,-114 -38,-114 Z" fill="url(#coral)" ${s()}/>
     ${line("M-46,-88 Q-45,-102 -32,-103", 6, "#ffd9c4")}${ell(-47, -77, 2.8, 3.4, "#ffd9c4")}
-    ${at(0, work ? -77 : -72, blush(43, 15, "#ff8f86", 0.6) + (think ? ponder(25, INK, "#b8664a") : look + smile))}
-    ${think ? limb("M56,-44 Q40,-34 24,-45", FLAT, INK, 15) : ""}
+    ${at(0, work ? -77 : -72, blush(43, 15, "#ff8f86", 0.6) + (think ? wonder(25, INK, "#c9714f") : look + smile))}
+    ${think ? limb("M57,-40 Q42,-30 25,-38", FLAT, INK, 15) : ""}
     ${work ? `<path d="M-36,-34 L36,-34 L42,0 L-42,0 Z" fill="#e9eef4" ${st(3.4, INK)}/>${line("M-10,-24 L-3,-17 L-10,-10", 3.6, FLAT)}${line("M2,-10 L11,-10", 3.6, FLAT)}${limb("M58,-50 Q56,-32 42,-24", FLAT, INK, 14)}${limb("M-58,-50 Q-56,-32 -42,-24", FLAT, INK, 14)}` : ""}`);
 }
 
