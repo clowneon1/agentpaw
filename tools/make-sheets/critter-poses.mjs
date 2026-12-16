@@ -1,4 +1,4 @@
-// What Slime and Claude do in each frame of the 36 actions, 8 frames each, in the order described
+// What Slime and Clad do in each frame of the 36 actions, 8 frames each, in the order described
 // in app/src/actions.ts. One library for both: critters.mjs turns each pose into jelly or limbs.
 // Each frame lists only what differs from REST in critters.mjs.
 //

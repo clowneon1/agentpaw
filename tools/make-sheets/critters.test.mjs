@@ -7,7 +7,7 @@ import { CRITTERS, critterSheet } from "./critters.mjs";
 
 const LOOPS = ["idle", "sleep", "think", "work", "walk", "picked-up", "daydream"];
 
-test("Slime and Claude have 8 frames for every action, and no action they don't need", () => {
+test("Slime and Clad have 8 frames for every action, and no action they don't need", () => {
   assert.deepEqual(Object.keys(ART).sort(), ACTIONS.map((a) => a.id).sort());
   for (const [id, frames] of Object.entries(ART)) assert.equal(frames.length, 8, id);
 });

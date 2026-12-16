@@ -78,19 +78,20 @@ fn known_grid(columns: u32, rows: u32) -> bool {
 }
 
 /// Characters that ship with the app (app/public/pets). Chosen without an import.
-pub const BUILTIN: [&str; 2] = ["slime", "claude"];
+pub const BUILTIN: [&str; 2] = ["slime", "clad"];
 
 /// Avatars that ship with the app, with their display names: the bundled Maple, then BUILTIN.
-const SHIPPED: [(&str, &str); 3] = [(BUNDLED, "Maple"), ("slime", "Slime"), ("claude", "Claude")];
+const SHIPPED: [(&str, &str); 3] = [(BUNDLED, "Maple"), ("slime", "Slime"), ("clad", "Clad")];
 
 /// Characters that shipped before v1 and are gone, with the one that takes their place.
-const RETIRED: [(&str, &str); 6] = [
+const RETIRED: [(&str, &str); 7] = [
     ("puppy", BUNDLED),
     ("fluffy-dog", BUNDLED),
     ("pixel-slime", "slime"),
     ("byte-ghost", BUNDLED),
     ("bolt-bot", BUNDLED),
     ("pip-penguin", BUNDLED),
+    ("claude", "clad"),
 ];
 
 /// The character to use instead of a retired one. None for any other id, and for an avatar
@@ -605,7 +606,7 @@ mod tests {
             ("Maple", BUNDLED),
             ("bundled", BUNDLED),
             ("slime", "slime"),
-            ("CLAUDE", "claude"),
+            ("CLAD", "clad"),
             ("wolf", "snow-wolf"),
             ("Snow Wolf", "snow-wolf"),
         ] {
@@ -624,7 +625,7 @@ mod tests {
         let err = resolve(&root, "dog").unwrap_err();
         assert!(err.contains("Snow Dog") && err.contains("Space Dog"), "{err}");
         assert_eq!(resolve(&root, "space dog"), Ok("space-dog".to_string()));
-        assert!(is_shipped(BUNDLED) && is_shipped("claude") && !is_shipped("space-dog"));
+        assert!(is_shipped(BUNDLED) && is_shipped("clad") && !is_shipped("space-dog"));
     }
 
     #[test]
@@ -728,7 +729,8 @@ mod tests {
         let root = temp_root("retired");
         assert_eq!(replacement(&root, "pixel-slime"), Some("slime"));
         assert_eq!(replacement(&root, "puppy"), Some(BUNDLED));
-        for kept in [BUNDLED, "slime", "claude", "my-cat"] {
+        assert_eq!(replacement(&root, "claude"), Some("clad"));
+        for kept in [BUNDLED, "slime", "clad", "my-cat"] {
             assert_eq!(replacement(&root, kept), None, "{kept}");
         }
         for (old, new) in RETIRED {

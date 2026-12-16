@@ -40,7 +40,7 @@ export const BUNDLED_SHEET: Sheet = {
 /** The other characters that ship with the app (tools/make-sheets/critters.mjs), on the same grid as Maple. */
 export const BUILTIN_AVATARS: { id: string; displayName: string }[] = [
   { id: "slime", displayName: "Slime" },
-  { id: "claude", displayName: "Claude" },
+  { id: "clad", displayName: "Clad" },
 ];
 
 /** The sheet for a built-in character, or null if `id` is not one. */

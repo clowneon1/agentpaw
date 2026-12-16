@@ -167,8 +167,8 @@ await check("10b. the hatch command opens a pet as Maple, with her sheet loaded"
   await until("sprite shows", () => pet.run(`[...document.querySelectorAll("*")].some((e) => getComputedStyle(e).backgroundImage.includes("maple.png"))`));
   must((await pet.run(`new Promise((r) => { const i = new Image(); i.onload = () => r(i.width + "x" + i.height); i.onerror = () => r("missing"); i.src = "/pets/maple/maple.png"; })`)) === "3072x3744", "sheet did not load");
 });
-await check("10b2. Slime and Claude ship full sheets", async () => {
-  for (const id of ["slime", "claude"])
+await check("10b2. Slime and Clad ship full sheets", async () => {
+  for (const id of ["slime", "clad"])
     must((await pet.run(`new Promise((r) => { const i = new Image(); i.onload = () => r(i.width + "x" + i.height); i.onerror = () => r("missing"); i.src = "/pets/${id}/${id}.png"; })`)) === "3072x3744", `${id}: sheet did not load`);
 });
 await check("3. think, work, finished, then idle", async () => {
@@ -257,7 +257,7 @@ await check("6. a bad sheet is refused with a reason; a good one is saved and us
   const args = { id: null, name: "Smoke", description: "", reference: null };
   const why = await settings.invoke("save_character", { ...args, sheet: tiny }).then(() => null, (e) => e.message);
   must(why, "a 1x1 picture was accepted");
-  const saved = await settings.run(`(async () => { const b = new Uint8Array(await (await fetch("/pets/claude/claude.png")).arrayBuffer()); let s = ""; for (const x of b) s += String.fromCharCode(x);
+  const saved = await settings.run(`(async () => { const b = new Uint8Array(await (await fetch("/pets/clad/clad.png")).arrayBuffer()); let s = ""; for (const x of b) s += String.fromCharCode(x);
     return window.__TAURI_INTERNALS__.invoke("save_character", { ...${JSON.stringify(args)}, sheet: btoa(s) }); })()`);
   await settings.invoke("set_pet_avatar", { project: "web", avatar: saved.id });
   must((await settings.invoke("list_pets")).find((p) => p.project === "web").avatar === saved.id, "not applied");

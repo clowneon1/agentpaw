@@ -16,10 +16,10 @@ const frame = (who, action, i = 0) => () => CRITTERS[who].draw(ART[action][i], i
 const CHARACTERS = [
   ["Maple", () => drawFrame({})],
   ["Slime", frame("slime", "idle")],
-  ["Claude", frame("claude", "idle")],
+  ["Clad", frame("clad", "idle")],
   ["Slime thinking", frame("slime", "think")],
-  ["Claude thinking", frame("claude", "think")],
-  ["Claude working", frame("claude", "work")],
+  ["Clad thinking", frame("clad", "think")],
+  ["Clad working", frame("clad", "work")],
   ["Slime working", frame("slime", "work")],
   ["Slime happy", frame("slime", "success", 2)],
   ["Slime sleeping", frame("slime", "sleep", 2)],
@@ -27,7 +27,7 @@ const CHARACTERS = [
 
 // ---------- pictures ----------
 
-const ALL_DEFS = `<defs>${DEFS}${STICKER}${CRITTERS.slime.defs}${CRITTERS.claude.defs}</defs>`;
+const ALL_DEFS = `<defs>${DEFS}${STICKER}${CRITTERS.slime.defs}${CRITTERS.clad.defs}</defs>`;
 
 const pet = (draw, x, y, scale) => tf(`translate(${x},${y}) scale(${scale})`, `<svg width="${FW}" height="${FH}" viewBox="0 0 ${FW} ${FH}"><g filter="url(#sticker)"><g transform="translate(96,197) scale(.91) translate(-96,-198)">${draw()}</g></g></svg>`);
 

@@ -16,7 +16,7 @@ Status: **version 0.1.0, in final testing.** Not released yet.
    that are already running may need a restart to pick up the hooks.
 
 Click the pet to pet it, drag it anywhere, right-click it for its menu. Maple the red panda is the
-default; the Pet tab also has Slime and Claude, and you can make your own.
+default; the Pet tab also has Slime and Clad, and you can make your own.
 
 ## Privacy
 
@@ -50,6 +50,15 @@ Tests, from the repo root:
 node --test app/tests/*.test.mjs tools/fit-sheet/*.test.mjs tools/make-sheets/*.test.mjs
 cd app/src-tauri; cargo test
 ```
+
+## Code signing policy
+
+Releases are not signed yet. Once the project is accepted: free code signing provided by
+[SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- Committers, reviewers and approvers: [clowneon1](https://github.com/clowneon1)
+- Privacy: this program will not transfer any information to other networked systems unless
+  specifically requested by the user or the person installing or operating it.
 
 ## License
 

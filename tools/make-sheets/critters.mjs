@@ -1,7 +1,7 @@
-// Draws Slime, a round sky-blue blob, and Claude, a boxy coral critter. Like Maple, every frame
+// Draws Slime, a round sky-blue blob, and Clad, a boxy coral critter. Like Maple, every frame
 // comes from one model, so each looks the same in all 36 actions (app/src/actions.ts).
 //
-//   node tools/make-sheets/critters.mjs slime|claude [out.png]
+//   node tools/make-sheets/critters.mjs slime|clad [out.png]
 //
 // The models are here; what they do in each frame is in critter-poses.mjs.
 
@@ -144,9 +144,9 @@ function slime(p) {
     ${laptop}${p.closed ? closedLaptop(ink) : ""}${held}${p.z === undefined ? "" : snooze(p.z, 48, -86, ink)}`;
 }
 
-// ---------- Claude ----------
+// ---------- Clad ----------
 
-const CLAUDE = { ink: "#5a2a1e", glow: "#c9714f", blush: "#ff8f86", frame: "#3d4a63", gap: 25, faceY: -72, holdY: -33 };
+const CLAD = { ink: "#5a2a1e", glow: "#c9714f", blush: "#ff8f86", frame: "#3d4a63", gap: 25, faceY: -72, holdY: -33 };
 const CORAL = "#dd7f5f";
 // Where the right arm's end goes; the left arm is the mirror image.
 const ARM = {
@@ -154,8 +154,8 @@ const ARM = {
   chin: [25, -38], belly: [24, -36], mouth: [14, -48], eye: [27, -66], brow: [38, -92], key: [42, -24], keyUp: [43, -30],
 };
 
-function claude(p) {
-  const c = CLAUDE, ink = c.ink, low = 20 * p.rest, t = (p.i / 8) * Math.PI * 2; // lying down folds the legs under the body
+function clad(p) {
+  const c = CLAD, ink = c.ink, low = 20 * p.rest, t = (p.i / 8) * Math.PI * 2; // lying down folds the legs under the body
   const s = st(3.6, ink), walking = p.walk !== undefined;
   const leg = (x, n) => {
     const turn = walking ? p.walk * Math.PI * 2 + (n % 2) * Math.PI : 0;
@@ -202,7 +202,7 @@ const frames = (who, ink, scales) => (change, i = 0) => {
 
 export const CRITTERS = {
   slime: { draw: frames(slime, SLIME.ink, false), defs: fade("jelly", [0, "#c9f1ff"], [0.5, "#8fd6f8"], [1, "#62b4ec"]) },
-  claude: { draw: frames(claude, CLAUDE.ink, true), defs: fade("coral", [0, "#f2a081"], [1, "#d97757"]) },
+  clad: { draw: frames(clad, CLAD.ink, true), defs: fade("coral", [0, "#f2a081"], [1, "#d97757"]) },
 };
 
 export const critterSheet = (name) => sheetSvg(ACTIONS, { art: ART, ...CRITTERS[name] });

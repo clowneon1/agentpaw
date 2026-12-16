@@ -1,8 +1,8 @@
 {
-  "id": "claude",
-  "displayName": "Claude",
+  "id": "clad",
+  "displayName": "Clad",
   "description": "A boxy coral critter on four stubby legs.",
-  "spritesheetPath": "claude.png",
+  "spritesheetPath": "clad.png",
   "frameWidth": 192,
   "frameHeight": 208,
   "columns": 16,
