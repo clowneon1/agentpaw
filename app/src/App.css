@@ -44,68 +44,64 @@ body,
   top: 50px;
 }
 
-/* Speech bubble over the pet: the pet's name with a status dot, then one or two lines of
-   what is happening. A rounded card with a pointed tail toward the pet. Never takes clicks,
-   so dragging still works. Colours follow the state (data-state). */
+/* Speech bubble over the pet: the pet's name, then one or two lines of what is happening. A
+   rounded card with a small tail toward the pet; colours from theme.css. Never takes clicks, so
+   dragging still works. Task finished is outlined green; an alert (action required, error) is
+   filled with a thicker edge, and always says why in words. */
 .pet-bubble {
-  --bubble-bg: #ffffff;
-  --bubble-edge: rgba(20, 25, 40, 0.12);
-  --bubble-accent: #8a90a0;
+  --bubble-bg: var(--surface-raised);
+  --bubble-edge: var(--outline);
+  --bubble-title: var(--on-surface);
+  --bubble-text: var(--on-surface-muted);
+  --bubble-line: 1px;
   position: absolute;
   top: 6px;
   left: 128px;
   transform: translateX(-50%);
   box-sizing: border-box;
   width: max-content;
-  min-width: 72px;
+  min-width: 48px;
   max-width: 208px;
-  padding: 6px 11px 7px;
-  border: 1px solid var(--bubble-edge);
+  padding: 6px 12px 7px;
+  border: var(--bubble-line) solid var(--bubble-edge);
   border-radius: 12px;
   background: var(--bubble-bg);
-  color: #1f2430;
-  font: 500 12px/1.3 "Segoe UI", system-ui, sans-serif;
-  text-align: left;
-  box-shadow: 0 4px 14px rgba(20, 25, 40, 0.18), 0 1px 2px rgba(20, 25, 40, 0.12);
+  color: var(--bubble-text);
+  font: 400 12px/16px var(--font);
+  text-align: center;
   pointer-events: none;
 }
 
-.pet-bubble[data-state="work"] { --bubble-accent: #3b6ee6; }
-.pet-bubble[data-state="think"] { --bubble-accent: #7a5af5; }
-.pet-bubble[data-state="success"] { --bubble-accent: #2e9e5b; }
-.pet-bubble[data-state="wait"] { --bubble-accent: #d99a00; }
-.pet-bubble[data-state="error"] { --bubble-accent: #d64545; }
+.pet-bubble[data-state="success"] {
+  --bubble-edge: var(--success);
+  --bubble-text: var(--success);
+}
+
+.pet-bubble-alert[data-state="wait"] {
+  --bubble-bg: var(--waiting-soft);
+  --bubble-edge: var(--waiting);
+  --bubble-title: var(--on-waiting-soft);
+  --bubble-text: var(--on-waiting-soft);
+  --bubble-line: 2px;
+}
+
+.pet-bubble-alert[data-state="error"] {
+  --bubble-bg: var(--error-soft);
+  --bubble-edge: var(--error);
+  --bubble-title: var(--on-error-soft);
+  --bubble-text: var(--on-error-soft);
+  --bubble-line: 2px;
+}
 
 .pet-bubble-title {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-bottom: 1px;
-  color: var(--bubble-accent);
-  font-size: 11px;
+  display: block;
+  color: var(--bubble-title);
+  font-size: 14px;
+  line-height: 20px;
   font-weight: 700;
-  letter-spacing: 0.01em;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-}
-
-.pet-bubble-dot {
-  flex: none;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--bubble-accent);
-}
-
-.pet-bubble[data-state="work"] .pet-bubble-dot,
-.pet-bubble[data-state="think"] .pet-bubble-dot {
-  animation: pet-dot 1.2s ease-in-out infinite;
-}
-
-@keyframes pet-dot {
-  0%, 100% { opacity: 1; transform: scale(1); }
-  50% { opacity: 0.35; transform: scale(0.7); }
 }
 
 /* At most two lines; the first letter is a capital ("Editing App.tsx"). */
@@ -117,6 +113,10 @@ body,
   overflow-wrap: anywhere;
 }
 
+.pet-bubble-alert .pet-bubble-text {
+  font-weight: 700;
+}
+
 .pet-bubble-text::first-letter {
   text-transform: uppercase;
 }
@@ -125,27 +125,18 @@ body,
   position: absolute;
   bottom: -5px;
   left: 50%;
+  box-sizing: border-box;
   width: 9px;
   height: 9px;
   margin-left: -5px;
   background: var(--bubble-bg);
-  border-right: 1px solid var(--bubble-edge);
-  border-bottom: 1px solid var(--bubble-edge);
+  border-right: var(--bubble-line) solid var(--bubble-edge);
+  border-bottom: var(--bubble-line) solid var(--bubble-edge);
   transform: rotate(45deg);
 }
 
 .pet-bubble-alert {
   animation: pet-pulse 1s ease-in-out infinite;
-}
-
-.pet-bubble-alert[data-state="wait"] {
-  --bubble-bg: #fff6dc;
-  --bubble-edge: rgba(217, 154, 0, 0.45);
-}
-
-.pet-bubble-alert[data-state="error"] {
-  --bubble-bg: #ffecec;
-  --bubble-edge: rgba(214, 69, 69, 0.45);
 }
 
 @keyframes pet-pulse {
@@ -402,8 +393,7 @@ body,
     animation: none;
   }
   .pet-hop,
-  .pet-bubble-alert,
-  .pet-bubble .pet-bubble-dot {
+  .pet-bubble-alert {
     animation: none !important;
   }
 }
@@ -420,50 +410,62 @@ body,
   z-index: 11;
   left: 212px;
   top: 16px;
-  width: 168px;
+  width: 184px;
   box-sizing: border-box;
   margin: 0;
-  padding: 6px;
+  padding: 4px;
   list-style: none;
-  background: #fbfbfd;
-  color: #1f2430;
-  border: 1px solid #e2e6ef;
+  background: var(--surface-raised);
+  color: var(--on-surface);
+  border: 1px solid var(--outline);
   border-radius: 12px;
-  box-shadow: 0 8px 24px rgba(20, 25, 40, 0.22);
-  font: 500 12px/1.3 system-ui, sans-serif;
+  font: 400 14px/20px var(--font);
   cursor: default;
 }
 
 .pet-menu-header {
-  padding: 4px 8px 6px;
-  color: #8a90a0;
-  font: 600 10px/1.2 system-ui, sans-serif;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  padding: 8px 12px 4px;
+  color: var(--on-surface-muted);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 700;
 }
 
 .pet-menu-item {
   position: relative;
-  padding: 6px 8px 6px 24px;
-  border-radius: 7px;
+  padding: 6px 12px;
+  border-radius: 8px;
   white-space: nowrap;
   cursor: pointer;
+  transition: background-color 100ms ease-out;
+}
+
+.pet-menu-toggle {
+  padding-left: 32px;
 }
 
 .pet-menu-item:hover {
-  background: #e9efff;
-  color: #1c3b8a;
+  background: var(--primary-soft);
+  color: var(--on-primary-soft);
 }
 
 .pet-menu-check {
   position: absolute;
-  left: 8px;
-  color: #3b6ee6;
-  font-weight: 700;
+  left: 10px;
+  top: 8px;
+  width: 16px;
+  height: 16px;
+  color: var(--primary);
+}
+
+.pet-menu-check svg {
+  display: block;
+  width: 16px;
+  height: 16px;
 }
 
 .pet-menu-sep {
   height: 1px;
-  margin: 5px 6px;
-  background: #e6e9f0;
+  margin: 4px 8px;
+  background: var(--outline);
 }

@@ -13,10 +13,10 @@ function systemDark(): boolean {
   return typeof window.matchMedia === "function" && window.matchMedia(DARK_QUERY).matches;
 }
 
-/** Sets the theme on the page root, where theme.css reads it. */
+/** Sets the theme on the page root, where theme.css reads it. Not color-scheme on the root: the
+ * pet window must stay see-through, so only the .ui windows set it (theme.css). */
 export function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
-  document.documentElement.style.colorScheme = theme;
 }
 
 /** Applies the last known theme before the first paint, so a window doesn't flash light. */

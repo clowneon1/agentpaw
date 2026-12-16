@@ -70,6 +70,11 @@
 
 /* ---------- Window frame (Settings and Character) ---------- */
 
+/* Native parts such as scroll bars follow the theme too. */
+:root[data-theme="dark"] .ui {
+  color-scheme: dark;
+}
+
 body.settings-view {
   margin: 0;
   background: var(--surface);
@@ -77,6 +82,7 @@ body.settings-view {
 }
 
 .ui {
+  color-scheme: light;
   color: var(--on-surface);
   background: var(--surface);
   font: 400 14px/20px var(--font);

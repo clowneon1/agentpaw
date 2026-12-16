@@ -37,6 +37,8 @@ import {
 } from "./attention";
 import { ATTENTION_REPEAT, CALM_ERRORS, INTERACTION, NUDGE, applyUiTimings, type UiTimings } from "./config";
 import { buildMenu, devStateFor, type MenuItem } from "./menu";
+import { useTheme } from "./useTheme";
+import { CheckIcon } from "./icons";
 import {
   actionAnim,
   clickMoment,
@@ -199,6 +201,8 @@ interface SettingsView {
 }
 
 function App() {
+  // Bubble and menu colours follow the light, dark or system theme.
+  useTheme();
   const [state, setState] = useState<PetState>("idle");
   const [detail, setDetail] = useState<string | null>(null); // session text from the bridge
   const [name, setName] = useState<string | null>(null); // this pet's name
@@ -715,10 +719,7 @@ function App() {
           role="status"
         >
           {bubble.title && (
-            <span className="pet-bubble-title">
-              <span className="pet-bubble-dot" aria-hidden="true" />
-              {bubble.title}
-            </span>
+            <span className="pet-bubble-title">{bubble.title}</span>
           )}
           <span className="pet-bubble-text">{bubble.text}</span>
           <span className="pet-bubble-tail" aria-hidden="true" />
@@ -817,7 +818,7 @@ function App() {
                   className={item.kind === "toggle" ? "pet-menu-item pet-menu-toggle" : "pet-menu-item"}
                   onClick={() => runAction(item)}
                 >
-                  {item.kind === "toggle" && <span className="pet-menu-check">{item.checked ? "✓" : ""}</span>}
+                  {item.kind === "toggle" && <span className="pet-menu-check">{item.checked ? <CheckIcon /> : null}</span>}
                   {item.label}
                 </li>
               );
