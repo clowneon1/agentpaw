@@ -71,15 +71,6 @@ jobs:
         working-directory: app
         run: npm run tauri build -- --bundles nsis
 
-      - name: Smoke test the app # real windows, in a data folder of its own
-        timeout-minutes: 10
-        run: |
-          # This machine runs as administrator, where WebView2 takes its arguments only from here.
-          $key = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
-          New-Item $key -Force | Out-Null
-          Set-ItemProperty $key -Name "agentpaw.exe" -Value "--remote-debugging-port=9333"
-          node tools/smoke/smoke.mjs app/src-tauri/target/release/agentpaw.exe
-
       # SignPath can't open an NSIS installer, so the app is signed first and packed again.
       - name: Upload the app for signing
         if: env.SIGN == 'true'
@@ -106,6 +97,16 @@ jobs:
         run: Copy-Item signed-app/agentpaw.exe app/src-tauri/target/release/agentpaw.exe -Force
       - name: Pack the installer again # unsigned builds too, so this step stays tested
         run: node tools/release/repack.mjs
+      - name: Install it and smoke test the installed app # real windows, in a data folder of its own
+        timeout-minutes: 10
+        run: |
+          # This machine runs as administrator, where WebView2 takes its arguments only from here.
+          $key = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key -Name "agentpaw.exe" -Value "--remote-debugging-port=9333"
+          $setup = (Get-Item app/src-tauri/target/release/bundle/nsis/*-setup.exe).FullName
+          Start-Process $setup -ArgumentList "/S" -Wait
+          node tools/smoke/smoke.mjs "$env:LOCALAPPDATA/agentpaw/agentpaw.exe"
       - name: Upload the installer
         id: installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
