@@ -6,7 +6,7 @@ builds an unsigned installer.
 
 ## Set up once
 
-1. Make the repo public. Done 2026-12-16.
+1. Make the repo public. Done 2026-12-23.
 2. Turn on two-factor login for GitHub. SignPath requires it there too.
 3. Publish a first, unsigned release (steps below). SignPath only accepts projects that are already released.
 4. Apply at https://signpath.org/apply. Windows will show **SignPath Foundation** as the publisher.
