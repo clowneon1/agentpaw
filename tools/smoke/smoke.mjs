@@ -182,13 +182,19 @@ await check("17. only the pet takes the mouse; clicks beside it reach what is be
   const takes = async (x, y) => {
     const { mouse } = under();
     await pet.invoke("plugin:window|set_position", { value: { Physical: { x: Math.round(mouse.x - x * size), y: Math.round(mouse.y - y * size) } } });
-    await sleep(500);
-    return under().pid === app.pid;
+    await sleep(400);
+    const now = under();
+    // Someone is using the mouse: this look says nothing, so look again.
+    if (now.mouse.x !== mouse.x || now.mouse.y !== mouse.y) return "the mouse moved";
+    return now.pid === app.pid;
   };
-  await until("the pet takes the mouse", () => takes(128, 145), 20_000);
-  for (const [x, y] of [[8, 248], [248, 8], [60, 60]])
-    await until(`the empty spot ${x},${y} lets the mouse pass`, async () => !(await takes(x, y)), 20_000);
-  await until("the pet takes the mouse again", () => takes(128, 145), 20_000);
+  const expect = (what, x, y, want) => until(what, async () => { const got = await takes(x, y); if (got !== want) throw new Error(String(got)); return true; }, 20_000);
+  await expect("the pet takes the mouse", 128, 145, true);
+  for (const [x, y] of [[8, 248], [248, 8], [60, 60]]) await expect(`the empty spot ${x},${y} lets the mouse pass`, x, y, false);
+  await expect("the pet takes the mouse again", 128, 145, true);
+  // Out from under the real mouse, which would disturb the checks below.
+  const { mouse } = under();
+  await pet.invoke("plugin:window|set_position", { value: { Physical: { x: mouse.x < 640 ? 760 : 40, y: 40 } } });
 });
 await check("3. think, work, finished, then idle", async () => {
   hook("UserPromptSubmit", "api");
