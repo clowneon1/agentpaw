@@ -38,6 +38,9 @@ import {
 } from "./attention";
 import { ATTENTION_REPEAT, CALM_ERRORS, INTERACTION, NUDGE, applyUiTimings, type UiTimings } from "./config";
 import { buildMenu, devStateFor, type MenuItem } from "./menu";
+import { playSound } from "./soundPlayer";
+import { momentSound, stateSound, type SoundSettings } from "./sounds";
+import { DEFAULT_SETTINGS } from "./settingsModel";
 import { useTheme } from "./useTheme";
 import { CheckIcon } from "./icons";
 import { onPet, type ShownFrame } from "./petHit";
@@ -234,6 +237,7 @@ interface SettingsView {
   ui: UiTimings;
   poses: Partial<Record<PetState, Anim>>;
   avatar: string;
+  sound: SoundSettings;
 }
 
 function App() {
@@ -272,6 +276,7 @@ function App() {
   const lastNotice = useRef(0);
   const playRef = useRef<(id: MomentId) => void>(() => {});
   const press = useRef<Press | null>(null);
+  const sound = useRef<SoundSettings>(DEFAULT_SETTINGS.sound);
   const [walking, setWalking] = useState<{ walk: Walk; y: number; scale: number } | null>(null);
   // The state this window shows: Claude's state, or awake for a while after a touch.
   const live = wokenState(state, wokenAt, Date.now(), idleSleepMs);
@@ -342,6 +347,7 @@ function App() {
     invoke<PetView[]>("current_views").then(show).catch(() => {});
     const applySettings = (s: SettingsView) => {
       applyUiTimings(s.ui);
+      sound.current = s.sound;
       setIdleSleepMs(s.timings.idleSleepSecs * 1000);
       setHideAfterMs(s.timings.hideAfterSecs * 1000);
       setAnims(resolveAnims(s.poses));
@@ -394,9 +400,10 @@ function App() {
     setNudged(false);
     setMessage(pickMessage(ATTENTION_MESSAGES));
     setCueKey((k) => k + 1);
-    if (live === "error") {
-      setErrorTimes((prev) => [...prev.filter((t) => now - t <= CALM_ERRORS.windowMs), now]);
-    }
+    const errors = live === "error" ? [...errorTimes.filter((t) => now - t <= CALM_ERRORS.windowMs), now] : errorTimes;
+    if (live === "error") setErrorTimes(errors);
+    playSound(stateSound(live, isRepeatedErrors(errors, now, CALM_ERRORS.count, CALM_ERRORS.windowMs)), sound.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live]);
 
   const showFx = (id: EffectId) => setFx((f) => ({ id, key: (f?.key ?? 0) + 1 }));
@@ -404,6 +411,7 @@ function App() {
   // Starts a moment, with its effect. A held pet stays held until it is put down.
   const play = (id: MomentId) => {
     if (!playable(id, sheet)) return;
+    if (!press.current?.held || id === "picked-up") playSound(momentSound(id), sound.current);
     setMoment((m) => (m?.id === "picked-up" && id !== "landing" ? m : { id, key: (m?.key ?? 0) + 1 }));
     const effect = MOMENT_EFFECT[id];
     if (effect) showFx(effect);
@@ -499,6 +507,7 @@ function App() {
   // state. It leans against the way it is carried.
   const putDown = () => {
     setLean(0);
+    playSound("landing", sound.current);
     setMoment((m) => (m?.id === "picked-up" ? { id: "landing", key: m.key + 1 } : m));
   };
   // Windows takes the mouse while it moves the window, so the app tells when it is let go.

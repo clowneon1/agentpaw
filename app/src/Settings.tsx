@@ -25,8 +25,10 @@ import {
 } from "./settingsModel";
 import { THEME_OPTIONS, themePref } from "./theme";
 import { otherActions } from "./actionPreview";
+import { preview } from "./soundPlayer";
+import type { SoundGroup, SoundId, SoundSettings } from "./sounds";
 import { useTheme } from "./useTheme";
-import { CheckIcon, AlertIcon, Note } from "./icons";
+import { CheckIcon, AlertIcon, Note, PlayIcon } from "./icons";
 import { SpriteFrame, useSheet } from "./SpriteFrame";
 
 interface AvatarInfo {
@@ -36,12 +38,13 @@ interface AvatarInfo {
   frameHeight: number;
 }
 
-type Tab = "pet" | "poses" | "timings" | "hooks" | "about";
+type Tab = "pet" | "poses" | "timings" | "sounds" | "hooks" | "about";
 
 const TABS: [Tab, string][] = [
   ["pet", "Pet"],
   ["poses", "Poses"],
   ["timings", "Timings"],
+  ["sounds", "Sounds"],
   ["hooks", "Hooks"],
   ["about", "About"],
 ];
@@ -200,6 +203,7 @@ export function SettingsWindow() {
         )}
         {tab === "poses" && <PosesTab draft={draft} setDraft={setDraft} />}
         {tab === "timings" && <TimingsTab draft={draft} setDraft={setDraft} wrong={wrong} />}
+        {tab === "sounds" && <SoundsTab draft={draft} setDraft={setDraft} />}
         {tab === "hooks" && <HooksTab />}
         {tab === "about" && <AboutTab avatar={draft.avatar} />}
       </section>
@@ -859,6 +863,86 @@ function TimingsTab({
           Reset timings to defaults
         </button>
       </div>
+    </div>
+  );
+}
+
+const SOUND_ROWS: { group: SoundGroup; label: string; hint: string; plays: [string, SoundId][] }[] = [
+  { group: "alerts", label: "Claude needs you, or hits an error", hint: "Once each time. Reminders are silent.", plays: [["Needs you", "needs-you"], ["Error", "error"]] },
+  { group: "finished", label: "A task finished", hint: "Once, when Claude is done.", plays: [["Finished", "finished"]] },
+  { group: "touch", label: "Touch and hatching", hint: "When you pet, pick up or put down a pet.", plays: [["Pet", "petted"], ["Pick up", "picked-up"], ["Put down", "landing"], ["Hatch", "hatched"]] },
+];
+
+/** Sound on or off, the volume, and which kinds. Play works before anything is turned on or saved. */
+function SoundsTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: SettingsFull) => void }) {
+  const { sound } = draft;
+  const set = (change: Partial<SoundSettings>) => setDraft({ ...draft, sound: { ...sound, ...change } });
+  return (
+    <div className="tab-page">
+      <section className="group">
+        <h2>Sounds</h2>
+        <div className="card">
+          <div className="card-row setting-row">
+            <label htmlFor="sound-on">
+              <span>Play sounds</span>
+              <span className="hint">Short, soft tones. Off until you turn it on.</span>
+            </label>
+            <input
+              id="sound-on"
+              type="checkbox"
+              role="switch"
+              checked={sound.enabled}
+              onChange={(e) => set({ enabled: e.target.checked })}
+            />
+          </div>
+          <div className="card-row setting-row">
+            <label htmlFor="sound-volume">Volume</label>
+            <span className="volume-field">
+              <input
+                id="sound-volume"
+                type="range"
+                min={0}
+                max={100}
+                step={5}
+                value={sound.volume}
+                onChange={(e) => set({ volume: Number(e.target.value) })}
+              />
+              <span className="num">{sound.volume}%</span>
+            </span>
+          </div>
+        </div>
+      </section>
+      <section className="group">
+        <h2>Which sounds</h2>
+        <div className="card">
+          {SOUND_ROWS.map(({ group, label, hint, plays }) => (
+            <div key={group} className="card-row sound-row">
+              <div className="setting-row">
+                <label htmlFor={`sound-${group}`}>
+                  <span>{label}</span>
+                  <span className="hint">{hint}</span>
+                </label>
+                <input
+                  id={`sound-${group}`}
+                  type="checkbox"
+                  role="switch"
+                  disabled={!sound.enabled}
+                  checked={sound[group]}
+                  onChange={(e) => set({ [group]: e.target.checked })}
+                />
+              </div>
+              <div className="button-row">
+                {plays.map(([name, id]) => (
+                  <button key={id} aria-label={`Play ${name}`} onClick={() => preview(id, sound.volume)}>
+                    <PlayIcon />
+                    {name}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
     </div>
   );
 }

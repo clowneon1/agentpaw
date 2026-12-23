@@ -102,7 +102,7 @@ Status: partly built. Reduced motion follows the Windows setting (no hops or pul
 
 ## Smoke checklist (per release, on the installed build)
 
-**By script:** quit agentpaw, then `node tools/smoke/smoke.mjs "$env:LOCALAPPDATA/agentpaw/agentpaw.exe"`.
+**By script:** `node tools/smoke/smoke.mjs "$env:LOCALAPPDATA/agentpaw/agentpaw.exe"`.
 It drives the installed app's real windows and hook command, in a data folder of its own. Last run
 2026-12-16, on the release build before installing: 20 of 20 passed. The numbers are the ones it prints.
 
@@ -122,6 +122,7 @@ It drives the installed app's real windows and hook command, in a data folder of
 17. Only the pet's own pixels take the mouse; clicks beside it reach what is behind.
 18. A menu longer than the window scrolls.
 19. Poses lists all 36 actions and previews them.
+20. Sounds are off at first; turned on, one plays when Claude needs you.
 
 **By hand:**
 

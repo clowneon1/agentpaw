@@ -5,7 +5,7 @@ Status: design only. Not built. Decide the open questions before planning the bu
 ## Principles
 
 - Subtle first. A cue escalates only if the earlier one is ignored.
-- Never block work. The pet doesn't take focus, play sound, or cover other windows.
+- Never block work. The pet doesn't take focus or cover other windows, and makes no sound unless the user turns sound on.
 - Nothing from the user's content. Cues use fixed labels and timers. The protocol still forbids prompts, commands and file contents; only a file's name or a web host may appear in the work bubble.
 - Every cue can be snoozed, turned off, or paused from the tray Settings window (`docs/SETTINGS-UI.md`).
 - Rate limit: at most 3 wellbeing cues per hour in total. Attention cues are never limited.

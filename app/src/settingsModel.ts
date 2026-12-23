@@ -2,6 +2,7 @@
 // Limits and defaults mirror app/src-tauri/src/settings.rs. The bridge checks them again on save.
 
 import type { UiTimings } from "./config.ts";
+import type { SoundSettings } from "./sounds.ts";
 import type { ThemePref } from "./theme.ts";
 import { ANIMS, STATES, type Anim, type PetState } from "./petStates.ts";
 import { MAX_COLS, MAX_ROWS } from "./sheet.ts";
@@ -20,6 +21,7 @@ export interface SettingsFull {
   poses: Partial<Record<PetState, Anim>>; // saved poses only; missing states use the defaults
   maxPetWindows: number; // most project pet windows open at once
   theme: ThemePref; // window colours: follow the system, or always light or dark
+  sound: SoundSettings;
 }
 
 export const DEFAULT_SETTINGS: SettingsFull = {
@@ -41,6 +43,7 @@ export const DEFAULT_SETTINGS: SettingsFull = {
   poses: {},
   maxPetWindows: 8,
   theme: "system",
+  sound: { enabled: false, volume: 50, alerts: true, finished: true, touch: true },
 };
 
 /** Allowed range for each number the user can type. Same as the bridge's checks. */
@@ -104,13 +107,13 @@ export function firstProblem(s: SettingsFull): string | null {
   return null;
 }
 
-/** What the hatch form sends: a blank name or character is left out, so the app's defaults apply. */
 /** The avatar to give a pet when "Same as above" may be picked (""). Above may show a choice that
  * isn't saved yet: the pet gets what is shown. Otherwise "" keeps following the saved setting. */
 export function avatarPicked(pick: string, shown: string, saved: string): string {
   return pick || (shown === saved ? "" : shown);
 }
 
+/** What the hatch form sends: a blank name or character is left out, so the app's defaults apply. */
 export function hatchRequest(project: string, name: string, avatar: string) {
   return { project, name: name.trim() || null, avatar: avatar || null };
 }

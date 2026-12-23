@@ -130,6 +130,8 @@ pub struct Settings {
     pub max_pet_windows: u32,
     /// Window colours: `system` (follow Windows), `light` or `dark`.
     pub theme: String,
+    /// The pet's sounds. Off until the user turns them on.
+    pub sound: Sound,
 }
 
 /// The theme choices. `system` follows the Windows light or dark setting.
@@ -144,7 +146,28 @@ impl Default for Settings {
             poses: BTreeMap::new(),
             max_pet_windows: config::DEFAULT_MAX_PET_WINDOWS,
             theme: THEMES[0].to_string(),
+            sound: Sound::default(),
         }
+    }
+}
+
+/// Sound on or off, how loud, and which kinds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Sound {
+    pub enabled: bool,
+    /// 0 to 100.
+    pub volume: u32,
+    /// Claude needs you, or an error.
+    pub alerts: bool,
+    pub finished: bool,
+    /// Petting, picking up, putting down, hatching.
+    pub touch: bool,
+}
+
+impl Default for Sound {
+    fn default() -> Self {
+        Sound { enabled: false, volume: 50, alerts: true, finished: true, touch: true }
     }
 }
 
@@ -204,6 +227,7 @@ fn validate_timings(settings: &Settings) -> Result<(), String> {
     check("calmErrorCount", u64::from(u.calm_error_count), 2, 20)?;
     check("calmErrorWindowSecs", u.calm_error_window_secs, 10, 86_400)?;
     check("maxPetWindows", u64::from(settings.max_pet_windows), 1, 16)?;
+    check("volume", u64::from(settings.sound.volume), 0, 100)?;
     Ok(())
 }
 
@@ -259,6 +283,19 @@ mod tests {
     #[test]
     fn defaults_are_valid() {
         assert_eq!(validate(&Settings::default()), Ok(()));
+    }
+
+    #[test]
+    fn sound_is_off_by_default_also_for_an_old_file_and_volume_is_checked() {
+        let path = temp("sound");
+        fs::write(&path, r#"{"theme":"dark"}"#).unwrap();
+        let (mut s, warning) = load(&path);
+        assert_eq!((warning, s.sound.enabled, s.sound.volume), (None, false, 50));
+        s.sound = Sound { enabled: true, volume: 100, touch: false, ..Sound::default() };
+        save(&path, &s).unwrap();
+        assert_eq!(load(&path).0, s);
+        s.sound.volume = 101;
+        assert!(validate(&s).unwrap_err().contains("volume must be between 0 and 100"));
     }
 
     #[test]

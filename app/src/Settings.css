@@ -475,3 +475,39 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+/* ---------- Sounds ---------- */
+
+.volume-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-md);
+}
+
+.volume-field input {
+  width: 180px;
+  accent-color: var(--primary);
+}
+
+.volume-field .num {
+  width: 40px;
+  text-align: right;
+}
+
+.sound-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: var(--space-md);
+}
+
+.ui .sound-row button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sound-row button svg {
+  width: 14px;
+  height: 14px;
+}

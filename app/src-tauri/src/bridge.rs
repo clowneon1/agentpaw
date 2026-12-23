@@ -22,6 +22,17 @@ use tiny_http::{Header, Method, Request, Response, Server};
 
 pub const PROTOCOL_VERSION: &str = "0.1";
 const DEFAULT_PORT: u16 = 47821;
+/// Another first port to try, so a test copy can run beside the real app.
+const PORT_VAR: &str = "AGENTPAW_PORT";
+
+fn first_port() -> u16 {
+    port_from(std::env::var(PORT_VAR).ok().as_deref())
+}
+
+fn port_from(value: Option<&str>) -> u16 {
+    let port = value.and_then(|v| v.parse().ok()).unwrap_or(DEFAULT_PORT);
+    if (1024..=u16::MAX - PORT_TRIES).contains(&port) { port } else { DEFAULT_PORT }
+}
 const PORT_TRIES: u16 = 5;
 const MAX_EVENT_BODY: u64 = 16 * 1024;
 const MAX_BATCH_BODY: u64 = 64 * 1024;
@@ -345,7 +356,8 @@ impl Pet {
 
 /// True if another instance answers the bridge health check on one of the default ports.
 pub fn another_instance_running() -> bool {
-    (DEFAULT_PORT..DEFAULT_PORT + PORT_TRIES).any(probe_health)
+    let first = first_port();
+    (first..first + PORT_TRIES).any(probe_health)
 }
 
 /// True if a bridge on `port` answers GET /v1/health with ok. Never waits long.
@@ -690,7 +702,7 @@ pub fn app_dir() -> Result<PathBuf, String> {
 
 /// Starts the bridge in the app folder. Timings come from the settings, see `Pet::set_timings`.
 pub fn start_default(on_change: impl Fn(Vec<PetView>) + Send + 'static) -> Result<Arc<Pet>, String> {
-    start(&app_dir()?, DEFAULT_PORT, on_change)
+    start(&app_dir()?, first_port(), on_change)
 }
 
 /// Session name used by the dev test buttons, so they never touch a real Claude session.
@@ -729,6 +741,15 @@ pub fn dev_apply(pet: &Pet, state: &str, project: Option<&str>) -> Result<(), St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_port_can_be_changed_but_only_to_a_usable_one() {
+        assert_eq!(port_from(None), DEFAULT_PORT);
+        assert_eq!(port_from(Some("48821")), 48821);
+        for bad in ["", "web", "80", "65535", "70000"] {
+            assert_eq!(port_from(Some(bad)), DEFAULT_PORT, "{bad}");
+        }
+    }
 
     fn eff(state: PetState, since: Instant, now: Instant) -> PetState {
         effective(state, since, now, &Timings::default())

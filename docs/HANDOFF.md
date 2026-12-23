@@ -66,7 +66,7 @@ cd app ; npm run build
 cd src-tauri ; cargo test
 ```
 
-Smoke checks, with agentpaw not running:
+Smoke checks (a running agentpaw is left alone):
 
 ```powershell
 node tools/smoke/smoke.mjs "$env:LOCALAPPDATA/agentpaw/agentpaw.exe"

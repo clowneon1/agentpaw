@@ -1,7 +1,7 @@
 // Runs the parts of the release smoke checklist (docs/PRODUCTION-PLAN.md) that a script can
 // check, against an installed build: the real app, its real windows, its real hook command.
 //
-//   node tools/smoke/smoke.mjs "<folder>/agentpaw.exe"      Node 22+, agentpaw not running
+//   node tools/smoke/smoke.mjs "<folder>/agentpaw.exe"      Node 22+
 //
 // The app gets its own data folder, so saved pets and settings are never touched. The one
 // thing it changes on this machine is the Start with Windows entry, which it puts back.
@@ -16,10 +16,10 @@ if (!exe || !fs.existsSync(exe)) {
   console.error('usage: node tools/smoke/smoke.mjs "<folder>/agentpaw.exe"');
   process.exit(2);
 }
-const BRIDGE = 47821, DEBUG = 9333;
+const BRIDGE = 48821, DEBUG = 9333; // its own port, so a running agentpaw is left alone
 const home = fs.mkdtempSync(path.join(os.tmpdir(), "agentpaw-smoke-"));
 const data = path.join(home, "agentpaw");
-const env = { ...process.env, APPDATA: home, WEBVIEW2_USER_DATA_FOLDER: path.join(home, "webview"), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${DEBUG}` };
+const env = { ...process.env, APPDATA: home, AGENTPAW_PORT: String(BRIDGE), WEBVIEW2_USER_DATA_FOLDER: path.join(home, "webview"), WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${DEBUG}` };
 delete env.CLAUDE_PROJECT_DIR;
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -129,7 +129,7 @@ const runKey = () => spawnSync("reg", ["query", "HKCU\\Software\\Microsoft\\Wind
 // ---------- the checklist ----------
 
 if (await healthy()) {
-  console.error("agentpaw is already running. Quit it from the tray first.");
+  console.error("Another smoke run is still going.");
   process.exit(2);
 }
 
@@ -291,6 +291,26 @@ await check("16. the theme reaches every window, follows Windows, and the pet st
     await until(`system ${choice} in the pet window`, async () => (await theme(pet)) === choice);
   }
   await pet.send("Emulation.setEmulatedMedia", { features: [] });
+});
+await check("20. sounds: none at first, then one when Claude needs you, without a click in the window", async () => {
+  await pet.run(`(() => { window.__tones = []; const start = OscillatorNode.prototype.start; OscillatorNode.prototype.start = function (...a) { window.__tones.push(this.context); return start.apply(this, a); }; return true; })()`);
+  const ask = () => hook("Notification", "api", { notification_type: "permission_prompt", message: "Claude needs your permission to use Bash" });
+  ask();
+  await until("waiting", async () => (await state("s-api")) === "wait");
+  await sleep(500);
+  must((await pet.run("window.__tones.length")) === 0, "a sound while sound is off");
+  hook("UserPromptSubmit", "api");
+  await settings.press("Sounds");
+  await settings.run(`document.querySelector("#sound-on").click()`);
+  await settings.type("#sound-volume", "5");
+  await settings.press("Save");
+  await until("saved", async () => (await settings.text()).includes("Saved."));
+  ask();
+  await until("two tones, really playing", () => pet.run(`window.__tones.length === 2 && window.__tones[0].state === "running"`), 5000);
+  await settings.run(`document.querySelector("#sound-on").click()`);
+  await settings.press("Save");
+  await until("saved again", async () => (await settings.text()).includes("Saved."));
+  hook("UserPromptSubmit", "api");
 });
 await check("6. a bad sheet is refused with a reason; a good one is saved and used", async () => {
   const tiny = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";

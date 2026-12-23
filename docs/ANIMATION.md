@@ -42,7 +42,7 @@ Status: design. Builds on `docs/ATTENTION.md`. The current build is noted where 
 
 ## Escalation and de-escalation
 
-- Attention cues never get louder than two hops and a bubble. No sound.
+- Attention cues never get louder than two hops and a bubble. Sound is off unless the user turns it on (Settings, Sounds), and then plays once per event, never on a repeat.
 - Proposed: after 10 minutes unacknowledged, the repeat slows to every 5 minutes. The bubble stays. This avoids nagging a user who has stepped away.
 - Once the state changes, every cue resets. A new state never inherits an old frustration.
 - Sleep is never interrupted by a nudge. Only a new event wakes the pet.
