@@ -15,6 +15,27 @@ permissions:
   actions: read
 
 jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Install and build the frontend
+        working-directory: app
+        run: |
+          npm ci --no-audit --no-fund
+          npm run build
+      - name: Frontend and tools tests
+        run: node --test "app/tests/*.test.mjs" "tools/*/*.test.mjs"
+      - name: Rust tests
+        working-directory: app/src-tauri
+        run: cargo test --locked
+
   build:
     runs-on: windows-latest
     timeout-minutes: 350 # a person approves each signing request
@@ -46,18 +67,18 @@ jobs:
       - name: Build the frontend
         working-directory: app
         run: npm run build
-      - name: Frontend and tools tests
-        run: node --test "app/tests/*.test.mjs" "tools/*/*.test.mjs"
-      - name: Rust tests
-        working-directory: app/src-tauri
-        run: cargo test --locked
       - name: Build the app and installer
         working-directory: app
         run: npm run tauri build -- --bundles nsis
 
       - name: Smoke test the app # real windows, in a data folder of its own
         timeout-minutes: 10
-        run: node tools/smoke/smoke.mjs app/src-tauri/target/release/agentpaw.exe
+        run: |
+          # This machine runs as administrator, where WebView2 takes its arguments only from here.
+          $key = "HKLM:\Software\Policies\Microsoft\Edge\WebView2\AdditionalBrowserArguments"
+          New-Item $key -Force | Out-Null
+          Set-ItemProperty $key -Name "agentpaw.exe" -Value "--remote-debugging-port=9333"
+          node tools/smoke/smoke.mjs app/src-tauri/target/release/agentpaw.exe
 
       # SignPath can't open an NSIS installer, so the app is signed first and packed again.
       - name: Upload the app for signing
@@ -125,7 +146,7 @@ jobs:
 
   draft-release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [test, build]
     runs-on: ubuntu-latest
     permissions:
       actions: read

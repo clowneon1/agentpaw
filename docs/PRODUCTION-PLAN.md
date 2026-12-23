@@ -104,7 +104,7 @@ Status: partly built. Reduced motion follows the Windows setting (no hops or pul
 
 **By script:** `node tools/smoke/smoke.mjs "$env:LOCALAPPDATA/agentpaw/agentpaw.exe"`.
 It drives the installed app's real windows and hook command, in a data folder of its own. Last run
-2026-12-16, on the release build before installing: 20 of 20 passed. The numbers are the ones it prints.
+2026-12-23, on the release build before installing: 24 of 24 passed. The release workflow runs it too. The numbers are the ones it prints.
 
 1. Starts with no pet window.
 2. A second copy exits without opening anything.

@@ -24,7 +24,8 @@ Needs Windows 10 or 11, and Claude Code.
 3. On the **Pet** tab, under **Hatch a pet**, choose a project folder and press **Hatch**. Sessions
    that are already running may need a restart to pick up the hooks.
 
-Click the pet to pet it, drag it anywhere, right-click it for its menu.
+Click the pet to pet it, hold it to pick it up and drag it anywhere, right-click it for its menu.
+Sounds are off until you turn them on in **Settings › Sounds**.
 
 **Uninstall:** first remove the hooks (**Hooks** tab, **Remove the pet's hooks instead**), then
 uninstall agentpaw in Windows Settings, Apps.
