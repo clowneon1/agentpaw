@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Questions | agentpaw</title>
+  <meta name="description" content="Answers about installing agentpaw, the Windows warning, hooks, privacy and removing it.">
+  <link rel="icon" type="image/png" href="assets/icon.png">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="nav wrap">
+    <a class="brand" href="index.html"><img src="assets/icon.png" alt="" width="36" height="36">agentpaw</a>
+    <nav aria-label="Main">
+      <a href="index.html#pets">Pets</a>
+      <a href="index.html#privacy">Privacy</a>
+      <a href="index.html#setup">Set up</a>
+      <a href="faq.html" aria-current="page">Questions</a>
+      <a href="https://github.com/clowneon1/agentpaw">GitHub</a>
+    </nav>
+  </header>
+  <main id="main" class="wrap faq">
+    <h1>Questions</h1>
+    <h2>Installing</h2>
+    <details open><summary>Why does Windows warn me about the installer?</summary><p>The installer is not code signed yet, so Windows does not recognise it. Choose <b>More info</b>, then <b>Run anyway</b>. The source code is on <a href="https://github.com/clowneon1/agentpaw">GitHub</a> if you want to read it or build it yourself.</p></details>
+    <details><summary>Does it run on macOS or Linux?</summary><p>No. The app is made for Windows 10 and 11.</p></details>
+    <details><summary>Nothing opened after I installed it. Where is it?</summary><p>agentpaw starts in the tray, near the clock. Right-click its icon and choose <b>Settings</b>. If you can't see it, look behind the small arrow that shows hidden icons.</p></details>
+    <h2>Using it</h2>
+    <details><summary>My pet stays asleep while Claude Code is working.</summary><p>Check that the hooks are installed on the <b>Hooks</b> tab, then restart the session. Sessions that were already open may not pick up new hooks. Also check that you hatched the pet for that folder.</p></details>
+    <details><summary>What can I do with the pet?</summary><p>Click to pet it, hold to pick it up and drag it anywhere, and right-click for its menu.</p></details>
+    <details><summary>Will it make noise?</summary><p>Not unless you want it to. Sounds are off until you turn them on in <b>Settings</b>, under <b>Sounds</b>.</p></details>
+    <details><summary>Can I use my own character?</summary><p>Yes. On the <b>Pet</b> tab, <b>New character</b> gives you prompts for an image generator and turns the finished pictures into a pet.</p></details>
+    <h2>Privacy and removal</h2>
+    <details><summary>Can it read my code or prompts?</summary><p>It never receives them. It gets event names, tool names, project folder names, and the name of a file or the site of a web page being read. All of it stays on your computer.</p></details>
+    <details><summary>What do the hooks change?</summary><p>They add entries to your Claude Code settings file so it can tell the pet what is happening. The app shows the change before making it and keeps a backup.</p></details>
+    <details><summary>How do I remove it?</summary><p>First open the <b>Hooks</b> tab and choose <b>Remove the pet's hooks instead</b>. Then uninstall agentpaw in Windows Settings, under Apps.</p></details>
+    <p>Still stuck? <a href="https://github.com/clowneon1/agentpaw/issues">Open an issue on GitHub</a>.</p>
+  </main>
+  <footer class="wrap">
+    <p>Made by <a href="https://github.com/clowneon1">clowneon1</a>. <a href="https://github.com/clowneon1/agentpaw/blob/main/LICENSE">MIT license</a>.</p>
+    <p>Claude and Claude Code are trademarks of Anthropic. agentpaw is an independent project, not made or endorsed by Anthropic.</p>
+  </footer>
+</body>
+</html>

@@ -55,6 +55,7 @@ sends nothing about you or your work. It receives event names, tool names, proje
 | `app/` | The app: Rust bridge and windows (`src-tauri/`), React UI (`src/`), characters (`public/pets/`) |
 | `docs/` | Plans and design. Start with [HANDOFF.md](docs/HANDOFF.md) |
 | `tools/` | Character drawing and fitting, smoke checks ([README](tools/README.md)) |
+| `website/` | The public page. Deployed by hand: **Actions › Deploy GitHub Pages › Run workflow** |
 | `dev-assets/` | Pictures of the characters. Not shipped |
 
 ## Develop
