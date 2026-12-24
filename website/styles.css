@@ -3,19 +3,27 @@
 @font-face { font-family: "Atkinson Hyperlegible"; font-weight: 400; font-display: swap; src: url("assets/atkinson-hyperlegible-latin-400-normal.woff2") format("woff2"); }
 @font-face { font-family: "Atkinson Hyperlegible"; font-weight: 700; font-display: swap; src: url("assets/atkinson-hyperlegible-latin-700-normal.woff2") format("woff2"); }
 
+/* Each colour is light-dark(light, dark). theme.js sets data-theme once the visitor chooses. */
 :root {
   color-scheme: light dark;
-  --ground: #f3f6f0; --ink: #22302a; --quiet: #5a6a60; --line: #d5ddd0; --raised: #ffffff;
-  --green: #3f6b34; --green-press: #2f5326; --on-green: #ffffff; --soft: #e1edd9;
-  --desk: #cfe0c4; --term: #1f2b25; --term-ink: #dfe9df; --term-quiet: #93a69a; --wait: #ffeedb; --wait-ink: #442b00;
+  --ground: light-dark(#f3f6f0, #101512);
+  --ink: light-dark(#22302a, #eef3ee);
+  --quiet: light-dark(#5a6a60, #a5b3aa);
+  --line: light-dark(#d5ddd0, #2c3731);
+  --raised: light-dark(#ffffff, #19211c);
+  --green: light-dark(#3f6b34, #a9d39a);
+  --green-press: light-dark(#2f5326, #c0e2b4);
+  --on-green: light-dark(#ffffff, #10200b);
+  --soft: light-dark(#e1edd9, #22301f);
+  --desk: light-dark(#cfe0c4, #1d2a1e);
+  --term: light-dark(#1f2b25, #070a08);
+  --term-ink: #dfe9df;
+  --term-quiet: #93a69a;
+  --wait: light-dark(#ffeedb, #3a2b10);
+  --wait-ink: light-dark(#442b00, #ffe3b8);
 }
-@media (prefers-color-scheme: dark) {
-  :root {
-    --ground: #101512; --ink: #eef3ee; --quiet: #a5b3aa; --line: #2c3731; --raised: #19211c;
-    --green: #a9d39a; --green-press: #c0e2b4; --on-green: #10200b; --soft: #22301f;
-    --desk: #1d2a1e; --term: #070a08; --wait: #3a2b10; --wait-ink: #ffe3b8;
-  }
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -34,10 +42,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .skip:focus { left: 16px; top: 12px; z-index: 9; background: var(--raised); padding: 8px 14px; }
 
 .nav { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding-block: 18px; }
-.nav nav { display: flex; flex-wrap: wrap; gap: 4px 24px; }
+.nav nav { display: flex; flex-wrap: wrap; gap: 4px 24px; margin-left: auto; }
 .nav a { color: inherit; text-decoration: none; padding-block: 8px; }
 .nav nav a:hover, .nav [aria-current] { text-decoration: underline; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.25rem; }
+.theme { display: grid; place-items: center; width: 42px; height: 42px; border: 1px solid var(--line); border-radius: 8px; background: none; }
+.theme[hidden] { display: none; }
+.theme:hover { border-color: var(--green); }
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 24px; }
 .button { display: inline-block; background: var(--green); color: var(--on-green); font-weight: 700; text-decoration: none; padding: 14px 24px; border-radius: 10px; }
@@ -121,6 +132,7 @@ footer { border-top: 1px solid var(--line); padding-block: 28px 44px; font-size:
   .setup ol { grid-template-columns: 1fr; }
 }
 @media (max-width: 620px) {
+  .nav nav { order: 1; width: 100%; gap: 4px 18px; }
   .stage { height: 440px; }
   .window { inset: 14px 14px auto; height: 236px; }
   .log { max-width: none; font-size: .8125rem; }

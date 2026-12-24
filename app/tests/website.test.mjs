@@ -39,6 +39,17 @@ test("the hero's session loops through its steps", () => {
   assert.equal(stepAt(startOf(SESSION.length)).i, 0);
 });
 
+test("both pages can switch theme, and set a saved one before they are drawn", () => {
+  for (const page of PAGES) {
+    const html = read(page);
+    assert.match(html, /<button[^>]*id="theme"/, page);
+    assert.ok(html.indexOf('<script src="theme.js">') > 0 && html.indexOf("theme.js") < html.indexOf("styles.css"), page);
+  }
+  const css = read("styles.css");
+  for (const name of ["ground", "ink", "quiet", "line", "raised", "green", "desk"]) assert.match(css, new RegExp(`--${name}: light-dark\\(`), name);
+  for (const theme of ["light", "dark"]) assert.ok(css.includes(`:root[data-theme="${theme}"] { color-scheme: ${theme}; }`));
+});
+
 test("the page only deploys by hand, and only website/", () => {
   const flow = fs.readFileSync(path.join(root, ".github/workflows/static.yml"), "utf8").replace(/\r/g, "");
   assert.match(flow, /\non:\n  workflow_dispatch:\n\npermissions:/);
