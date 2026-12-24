@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { newIds, searchGallery, seenAfter, sizeText, usedCategories, type Catalog } from "./gallery";
-import { Note } from "./icons";
+import { DownloadIcon, Note, TrashIcon } from "./icons";
 
 const SEEN_KEY = "agentpaw-gallery-seen";
 
@@ -105,34 +105,35 @@ export function GalleryView({
             </p>
 
             {shown.length > 0 && (
-              <ul className="card gallery-list">
+              <ul className="gallery-grid">
                 {shown.map((a) => {
                   const have = installed.find((i) => i.gallery === a.id);
                   return (
-                    <li key={a.id}>
-                      <span className="thumb thumb-gallery">
+                    <li key={a.id} className="card">
+                      <span className="gallery-picture">
                         <img src={a.preview} alt="" loading="lazy" />
+                        {fresh.has(a.id) && <span className="gallery-new">New</span>}
                       </span>
                       <div className="gallery-text">
-                        <span>
-                          <strong>{a.name}</strong>
-                          {fresh.has(a.id) && <span className="gallery-new">New</span>}
+                        <strong>{a.name}</strong>
+                        <span className="gallery-about" title={a.description}>
+                          {a.description}
                         </span>
-                        <span>{a.description}</span>
                         <span className="hint">
-                          By {a.author}, {a.license}, {sizeText(a.sheet.bytes)}
+                          By {a.author}, {a.license}
                         </span>
                       </div>
-                      <div className="button-row">
+                      <div className="gallery-foot">
+                        <span className="hint">
+                          {busy === a.id ? (have ? "Removing…" : "Downloading…") : have ? "Downloaded" : sizeText(a.sheet.bytes)}
+                        </span>
                         {have ? (
                           <>
-                            <button className="primary" disabled={busy !== null} onClick={() => onUse(have.id)} aria-label={`Use ${a.name}`}>
-                              Use
-                            </button>
                             <button
+                              className="icon-button quiet"
                               disabled={busy !== null}
                               aria-label={`Remove ${a.name}`}
-                              title="Delete it from this computer. You can download it again."
+                              title="Remove from this computer. You can download it again."
                               onClick={() =>
                                 run(a.id, async () => {
                                   await invoke("gallery_remove", { id: have.id });
@@ -140,16 +141,21 @@ export function GalleryView({
                                 })
                               }
                             >
-                              Remove
+                              <TrashIcon />
+                            </button>
+                            <button disabled={busy !== null} onClick={() => onUse(have.id)} aria-label={`Use ${a.name}`}>
+                              Use
                             </button>
                           </>
                         ) : (
                           <button
+                            className="icon-button primary"
                             disabled={busy !== null}
                             aria-label={`Download ${a.name}`}
+                            title={`Download ${a.name}`}
                             onClick={() => run(a.id, () => invoke("gallery_download", { id: a.id }))}
                           >
-                            {busy === a.id ? "Downloading…" : "Download"}
+                            <DownloadIcon />
                           </button>
                         )}
                       </div>

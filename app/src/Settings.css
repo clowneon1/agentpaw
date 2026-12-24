@@ -277,51 +277,88 @@
   color: var(--on-primary-soft);
 }
 
-.gallery-list {
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+  gap: var(--space-md);
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.gallery-list li {
-  display: grid;
-  grid-template-columns: 72px minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-md);
+.gallery-grid li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
   padding: var(--space-md);
 }
 
-.gallery-list li + li {
-  border-top: 1px solid var(--outline);
-}
-
-.thumb-gallery {
-  width: 72px;
-  height: 72px;
+.gallery-picture {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 128px;
   border-radius: var(--radius);
+  background: var(--surface);
 }
 
-.thumb-gallery img {
-  width: 64px;
-  height: 64px;
+.gallery-picture img {
+  width: 112px;
+  height: 112px;
   object-fit: contain;
+}
+
+.gallery-new {
+  position: absolute;
+  top: var(--space-sm);
+  left: var(--space-sm);
+  padding: 1px 6px;
+  border-radius: var(--radius);
+  background: var(--success-soft);
+  color: var(--on-success-soft);
+  font-size: 12px;
 }
 
 .gallery-text {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 2px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.gallery-new {
-  margin-left: var(--space-sm);
-  padding: 1px 6px;
-  border-radius: var(--radius);
-  background: var(--success-soft);
-  color: var(--on-success-soft);
-  font-size: 12px;
+/* Two lines at most, so the cards stay even; the tooltip has the rest. */
+.gallery-about {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* The buttons sit in the card's bottom right corner. */
+.gallery-foot {
+  display: flex;
+  align-items: center;
+  gap: var(--space-xs);
+}
+
+.gallery-foot .hint {
+  flex: 1;
+}
+
+.ui .icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  padding: 0;
+}
+
+.icon-button svg {
+  width: 18px;
+  height: 18px;
 }
 
 /* ---------- Poses tab ---------- */
