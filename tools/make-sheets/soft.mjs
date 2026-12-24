@@ -1,0 +1,38 @@
+// Draws the ten crayon avatars made for the avatar gallery (agentpaw-avatars).
+//
+//   node tools/make-sheets/soft.mjs bada|puddle|quilt|pippin|berry|blub|nimbus|socks|genda|pocket out.png
+//
+// They are drawn on a canvas in Edge or Chrome: soft/brush.js is the crayon, soft/cast.js the ten,
+// soft/moves.mjs their actions and soft/stage.js puts a pose in a frame.
+
+import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { ACTIONS } from "../../app/src/actions.ts";
+import { SHEET_H, SHEET_W, renderPng } from "./maple.mjs";
+import { IDS, movesOf } from "./soft/moves.mjs";
+
+const SHARP = 2; // frames are drawn this much larger, then made smaller
+const read = (name) => fs.readFileSync(new URL(`./soft/${name}.js`, import.meta.url), "utf8");
+
+/** Where every pose goes: [x, y, pose, seed]. The seed keeps the crayon still within an action. */
+export function framesOf(id) {
+  const moves = movesOf(id);
+  return ACTIONS.flatMap((a, n) => moves[a.id].map((pose, i) => [(a.half * 8 + i) * 192, a.row * 208, pose, IDS.indexOf(id) * 97 + n * 13 + 5]));
+}
+
+/** The page that draws a sheet as soon as it opens. */
+export const softPage = (id) => `<canvas id="sheet" width="${SHEET_W}" height="${SHEET_H}" style="display:block"></canvas><script>
+${["brush", "cast", "stage"].map(read).join("\n")}
+BLUR=${0.46 * SHARP};
+const out=document.getElementById("sheet").getContext("2d"),big=document.createElement("canvas");big.width=${192 * SHARP};big.height=${208 * SHARP};const g=big.getContext("2d",{willReadFrequently:true});
+out.imageSmoothingQuality="high";
+for(const[x,y,pose,seed]of ${JSON.stringify(framesOf(id))}){g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,big.width,big.height);g.scale(${SHARP},${SHARP});stage(g,"${id}",pose,seed);out.drawImage(big,x,y,192,208)}
+document.title="done";
+</script>`;
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+  const [, , id, out] = process.argv;
+  if (!IDS.includes(id) || !out) throw new Error(`node tools/make-sheets/soft.mjs ${IDS.join("|")} out.png`);
+  renderPng(softPage(id), SHEET_W, SHEET_H, path.resolve(out));
+}
