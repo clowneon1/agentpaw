@@ -2,7 +2,6 @@
 // from one jointed model, so she looks the same in all 36 actions (app/src/actions.ts).
 //
 //   node tools/make-sheets/maple.mjs [out.png]        the sheet
-//   node tools/make-sheets/maple.mjs --icon out.png   her face, for the app icon
 //
 // Needs Microsoft Edge or Chrome to render.
 //
@@ -256,9 +255,6 @@ export const STICKER = `<filter id="sticker" filterUnits="userSpaceOnUse" x="0" 
       <feGaussianBlur in="SourceAlpha" stdDeviation="1.5"/><feComponentTransfer result="a"><feFuncA type="linear" slope="9" intercept="-.5"/></feComponentTransfer>
       <feFlood flood-color="#fffaf2"/><feComposite in2="a" operator="in"/><feMerge><feMergeNode/><feMergeNode in="SourceGraphic"/></feMerge></filter>`;
 
-/** Her face on a transparent 1024 px square. */
-const iconSvg = () => `<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="24 14 144 144"><defs>${DEFS}</defs>${headGroup({ ...REST, mouth: "grin" })}</svg>`;
-
 /** A whole sheet: Maple, or another character given its poses, drawing function and gradients. */
 export function sheetSvg(actions, { art = ART, draw = drawFrame, defs = DEFS } = {}) {
   const cells = actions.flatMap((a) => {
@@ -298,10 +294,8 @@ export function renderPng(svg, w, h, out) {
 async function main() {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const { ACTIONS } = await import(pathToFileURL(path.join(here, "../../app/src/actions.ts")).href);
-  const icon = process.argv[2] === "--icon";
-  const [w, h, art] = icon ? [1024, 1024, iconSvg()] : [SHEET_W, SHEET_H, sheetSvg(ACTIONS)];
-  const out = path.resolve(process.argv[icon ? 3 : 2] ?? path.join(here, "../../app/public/pets/maple/maple.png"));
-  renderPng(art, w, h, out);
+  const out = path.resolve(process.argv[2] ?? path.join(here, "../../app/public/pets/maple/maple.png"));
+  renderPng(sheetSvg(ACTIONS), SHEET_W, SHEET_H, out);
   console.log(`wrote ${out}`);
 }
 

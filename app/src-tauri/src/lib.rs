@@ -355,7 +355,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit agentpaw", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&hatch, &wake, &settings, &quit])?;
-    let mut tray = TrayIconBuilder::with_id(windows::TRAY_ID)
+    let tray = TrayIconBuilder::with_id(windows::TRAY_ID)
         .tooltip("agentpaw: all quiet")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -370,10 +370,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
             "quit" => app.exit(0),
             _ => {}
         });
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
-    tray.build(app)?;
+    tray.icon(tauri::include_image!("icons/tray.png")).build(app)?;
     Ok(())
 }
 

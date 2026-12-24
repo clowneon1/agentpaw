@@ -1,3 +1,5 @@
+<img src="website/assets/icon.png" alt="" width="96">
+
 # agentpaw
 
 A desktop pet for Windows that shows what Claude Code is doing. Each project gets its own pet: it
