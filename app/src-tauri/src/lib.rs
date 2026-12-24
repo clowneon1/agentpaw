@@ -2,6 +2,7 @@ mod autostart;
 mod avatar;
 mod bridge;
 mod config;
+mod gallery;
 mod hook;
 mod hooks;
 mod imagesize;
@@ -146,6 +147,56 @@ async fn import_character(app: tauri::AppHandle) -> Result<Option<avatar::Avatar
     let saved = avatar::unpack(&avatars_dir()?, &text)?;
     let _ = app.emit("avatars-changed", &saved.id);
     Ok(Some(saved))
+}
+
+/// The avatar gallery, read from GitHub. Runs only when the user opens the gallery.
+#[tauri::command]
+async fn gallery_list() -> Result<gallery::Catalog, String> {
+    blocking(|| gallery::catalog(&gallery::fetch)).await
+}
+
+/// Downloads one avatar the user picked in the gallery. Every window hears "avatars-changed".
+#[tauri::command]
+async fn gallery_download(app: tauri::AppHandle, id: String) -> Result<avatar::AvatarInfo, String> {
+    use tauri::Emitter;
+    let root = avatars_dir()?;
+    let saved = blocking(move || gallery::download(&root, &id, &gallery::fetch)).await?;
+    let _ = app.emit("avatars-changed", &saved.id);
+    Ok(saved)
+}
+
+/// Deletes a downloaded avatar (`id` is its id on this computer). Whatever used it goes back
+/// to the default.
+#[tauri::command]
+async fn gallery_remove(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    use tauri::{Emitter, Manager};
+    gallery::remove(&avatars_dir()?, &id)?;
+    for pet in app.state::<windows::Pets>().named() {
+        if pet.avatar.as_deref() == Some(id.as_str()) {
+            on_main(&app, move |app| windows::set_avatar(app, &pet.project, None))?;
+        }
+    }
+    let file = app.state::<SettingsFile>();
+    let changed = {
+        let mut current = file.current.lock().unwrap();
+        if current.avatar == id {
+            current.avatar = avatar::BUNDLED.to_string();
+            settings::save(&file.path, &current)?;
+            Some(current.clone())
+        } else {
+            None
+        }
+    };
+    if let Some(settings) = changed {
+        let _ = app.emit("settings-changed", &settings);
+    }
+    let _ = app.emit("avatars-changed", &id);
+    Ok(())
+}
+
+/// Runs slow work (the network) off the async threads.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
 }
 
 /// Opens the Character window: for a new character, or to edit an imported one.
@@ -368,6 +419,9 @@ pub fn run() {
             avatar_reference,
             export_character,
             import_character,
+            gallery_list,
+            gallery_download,
+            gallery_remove,
             open_character,
             open_settings,
             hatch_pet,

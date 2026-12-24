@@ -32,8 +32,10 @@ uninstall agentpaw in Windows Settings, Apps.
 
 ## Privacy
 
-Everything stays on your computer. The app listens on 127.0.0.1 only, behind a token, and sends
-nothing to the internet. It receives event names, tool names, project folder names, and the name
+Everything stays on your computer. The app listens on 127.0.0.1 only, behind a token. It goes online
+only when you open **Get more avatars…** in Settings: it then reads the list, previews and the avatars
+you download from [agentpaw-avatars](https://github.com/clowneon1/agentpaw-avatars) on GitHub, and
+sends nothing about you or your work. It receives event names, tool names, project folder names, and the name
 (not the path) of a file or the host of a web page being read. Never prompts, code or output.
 
 ## Layout

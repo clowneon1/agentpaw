@@ -39,6 +39,8 @@ pub struct AvatarInfo {
     pub rows: u32,
     /// What the character looks like, in the user's words (for the sheet prompts).
     pub description: String,
+    /// Its id in the avatar gallery, if it was downloaded from there and not edited since.
+    pub gallery: Option<String>,
 }
 
 /// A sheet's layout: frame size, columns and rows.
@@ -161,7 +163,7 @@ pub fn slug(name: &str) -> String {
 }
 
 fn unique_id(root: &Path, base: &str) -> String {
-    if !root.join(base).exists() {
+    if !is_shipped(base) && !root.join(base).exists() {
         return base.to_string();
     }
     (2..)
@@ -215,6 +217,24 @@ pub fn save(root: &Path, existing: Option<&str>, display_name: &str, description
     info(root, &id)
 }
 
+/// Records in an avatar's pet.json that it came from the gallery. Editing the character later
+/// writes a new pet.json without this, so it becomes the user's own.
+pub fn mark_gallery(root: &Path, id: &str, gallery: Value) -> Result<AvatarInfo, String> {
+    info(root, id)?;
+    let dir = root.join(id);
+    let mut manifest = read_manifest(&dir)?;
+    manifest["gallery"] = gallery;
+    let text = serde_json::to_string_pretty(&manifest).map_err(|e| e.to_string())? + "\n";
+    fs::write(dir.join("pet.json"), text).map_err(|e| e.to_string())?;
+    info(root, id)
+}
+
+/// Deletes an avatar's folder.
+pub fn remove(root: &Path, id: &str) -> Result<(), String> {
+    info(root, id)?;
+    fs::remove_dir_all(root.join(id)).map_err(|e| e.to_string())
+}
+
 /// Reads an avatar's info. Fails if the id is unsafe, or the folder or its manifest is missing
 /// or wrong.
 pub fn info(root: &Path, id: &str) -> Result<AvatarInfo, String> {
@@ -251,6 +271,7 @@ fn parse_info(id: &str, manifest: &Value) -> Result<AvatarInfo, String> {
         return Err(format!("pet.json grid {columns}x{rows} is not 8x9, 16x9 or 16x18"));
     }
     let description = manifest.get("description").and_then(Value::as_str).unwrap_or("").to_string();
+    let gallery = manifest.pointer("/gallery/id").and_then(Value::as_str).map(str::to_string);
     Ok(AvatarInfo {
         id: id.to_string(),
         display_name: name,
@@ -259,6 +280,7 @@ fn parse_info(id: &str, manifest: &Value) -> Result<AvatarInfo, String> {
         columns,
         rows,
         description,
+        gallery,
     })
 }
 

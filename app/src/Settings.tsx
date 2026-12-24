@@ -30,12 +30,14 @@ import type { SoundGroup, SoundId, SoundSettings } from "./sounds";
 import { useTheme } from "./useTheme";
 import { CheckIcon, AlertIcon, Note, PlayIcon } from "./icons";
 import { SpriteFrame, useSheet } from "./SpriteFrame";
+import { GalleryView } from "./GalleryView";
 
 interface AvatarInfo {
   id: string;
   displayName: string;
   frameWidth: number;
   frameHeight: number;
+  gallery?: string | null; // its id in the gallery, if it was downloaded
 }
 
 type Tab = "pet" | "poses" | "timings" | "sounds" | "hooks" | "about";
@@ -122,6 +124,7 @@ export function SettingsWindow() {
   const [saved, setSaved] = useState<SettingsFull | null>(null);
   const [avatars, setAvatars] = useState<AvatarInfo[]>([]);
   const [tab, setTab] = useState<Tab>("pet");
+  const [gallery, setGallery] = useState(false); // the gallery is open on the Pet tab
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   // The theme dropdown is previewed here at once; other windows change when it is saved.
@@ -183,7 +186,10 @@ export function SettingsWindow() {
             role="tab"
             aria-selected={tab === id}
             className={tab === id ? "tab active" : "tab"}
-            onClick={() => setTab(id)}
+            onClick={() => {
+              setTab(id);
+              setGallery(false);
+            }}
           >
             {label}
           </button>
@@ -191,7 +197,23 @@ export function SettingsWindow() {
       </nav>
 
       <section className="settings-body" role="tabpanel">
-        {tab === "pet" && (
+        {tab === "pet" && gallery && (
+          <GalleryView
+            installed={avatars}
+            onUse={(id) => {
+              setDraft({ ...draft, avatar: id });
+              setGallery(false);
+            }}
+            onRemoved={(id) => {
+              // The app has already put the saved setting back to the default.
+              const without = (s: SettingsFull | null) => (s?.avatar === id ? { ...s, avatar: "bundled" } : s);
+              setDraft(without);
+              setSaved(without);
+            }}
+            onBack={() => setGallery(false)}
+          />
+        )}
+        {tab === "pet" && !gallery && (
           <PetTab
             draft={draft}
             savedAvatar={saved.avatar}
@@ -199,6 +221,7 @@ export function SettingsWindow() {
             avatars={avatars}
             wrong={wrong}
             onError={(text) => setMessage({ ok: false, text })}
+            onGallery={() => setGallery(true)}
           />
         )}
         {tab === "poses" && <PosesTab draft={draft} setDraft={setDraft} />}
@@ -235,6 +258,7 @@ function PetTab({
   avatars,
   wrong,
   onError,
+  onGallery,
 }: {
   draft: SettingsFull;
   savedAvatar: string;
@@ -242,6 +266,7 @@ function PetTab({
   avatars: AvatarInfo[];
   wrong: LimitKey[];
   onError: (text: string) => void;
+  onGallery: () => void;
 }) {
   const sheet = useSheet(draft.avatar);
 
@@ -287,18 +312,29 @@ function PetTab({
                     </option>
                   ))}
                 </optgroup>
-                {avatars.length > 0 && (
-                  <optgroup label="Imported">
-                    {avatars.map((a) => (
-                      <option key={a.id} value={a.id}>
-                        {a.displayName}
-                      </option>
-                    ))}
-                  </optgroup>
+                {(
+                  [
+                    ["Downloaded", avatars.filter((a) => a.gallery)],
+                    ["Imported", avatars.filter((a) => !a.gallery)],
+                  ] as const
+                ).map(
+                  ([label, list]) =>
+                    list.length > 0 && (
+                      <optgroup key={label} label={label}>
+                        {list.map((a) => (
+                          <option key={a.id} value={a.id}>
+                            {a.displayName}
+                          </option>
+                        ))}
+                      </optgroup>
+                    ),
                 )}
               </select>
             </label>
             <div className="button-row">
+              <button onClick={onGallery} title="See the avatars on GitHub and download the ones you like">
+                Get more avatars…
+              </button>
               <button
                 onClick={() => openCharacter(null)}
                 title="Copy a prompt, generate each page, and preview every action before saving"

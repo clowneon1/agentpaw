@@ -256,6 +256,74 @@
   flex: none;
 }
 
+/* ---------- Avatar gallery ---------- */
+
+.gallery-head,
+.gallery-error {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-md);
+}
+
+.gallery-search {
+  width: 100%;
+}
+
+.ui .chip.active,
+.ui .chip.active:hover {
+  background: var(--primary-soft);
+  border-color: var(--primary);
+  color: var(--on-primary-soft);
+}
+
+.gallery-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.gallery-list li {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-md);
+}
+
+.gallery-list li + li {
+  border-top: 1px solid var(--outline);
+}
+
+.thumb-gallery {
+  width: 72px;
+  height: 72px;
+  border-radius: var(--radius);
+}
+
+.thumb-gallery img {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+}
+
+.gallery-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.gallery-new {
+  margin-left: var(--space-sm);
+  padding: 1px 6px;
+  border-radius: var(--radius);
+  background: var(--success-soft);
+  color: var(--on-success-soft);
+  font-size: 12px;
+}
+
 /* ---------- Poses tab ---------- */
 
 .poses-top {
