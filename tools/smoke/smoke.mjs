@@ -256,6 +256,13 @@ await check("10c. Settings offers the active project, and hatches it", async () 
   must((await settings.invoke("list_pets")).find((p) => p.project === "web").avatar === "slime", "Same as above gave the default character");
   await settings.press("Revert");
 });
+await check("10f. /hatch where there is a pet finds it, and a refusal is an answer, not a failure", async () => {
+  const claude = (typed) => cli(["hatch", "--dir", path.join(home, "api"), "--claude", typed]);
+  const again = claude("");
+  must(again.status === 0 && again.stdout.includes("already has a pet: Pip"), again.stdout + again.stderr);
+  const unknown = claude("dragon");
+  must(unknown.status === 0 && unknown.stdout.includes("no avatar called"), unknown.stdout + unknown.stderr);
+});
 await check("10d. a project folder works, and a second pet for it is refused", async () => {
   must((await settings.invoke("hatch_pet", { project: "D:\\work\\docs", name: null, avatar: "slime" })) === "docs", "wrong project name");
   await petWindow("docs");
@@ -345,7 +352,12 @@ await check("9. hooks: seven in the preview, installed with a backup, and the in
   // Claude Code runs hook commands through a shell.
   execFileSync(command, { shell: true, env, input: JSON.stringify({ hook_event_name: "UserPromptSubmit", session_id: "hooked", cwd: folder }) });
   must((await state("hooked")) === "think", "the installed command did not reach the pet");
+  // The commands come with the hooks. Claude Code runs the line after "!".
+  must(plan.commands.join() === "hatch,release", `commands: ${plan.commands}`);
+  const release = path.join(folder, ".claude", "commands", "release.md");
+  must(fs.readFileSync(release, "utf8").includes(path.basename(exe)), "no /release command");
   await settings.invoke("hooks_apply", { scope: "project", folder, remove: true });
+  must(!fs.existsSync(release), "/release left behind");
   must(!fs.readFileSync(file, "utf8").includes("agentpaw"), "hooks left behind");
 });
 await check("13. Start with Windows adds and removes its entry", async () => {
@@ -385,6 +397,15 @@ await check("10e. releasing a pet closes its window and the app keeps running", 
   must(cli(["release", "api"]).status === 0, "release failed");
   await until("window closes", async () => (await pages()).length === open - 1);
   must(await healthy(), "the app stopped");
+});
+
+await check("21. the very first start hatches Maple and shows the first steps", async () => {
+  await stop();
+  for (const f of ["placements.json", "settings.json"]) fs.rmSync(path.join(data, f), { force: true });
+  await start();
+  await petWindow("*");
+  settings = await settingsWindow();
+  await until("the first steps", async () => (await settings.text()).includes("Welcome!"));
 });
 
 await stop().catch(() => {});

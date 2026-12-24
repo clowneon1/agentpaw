@@ -217,6 +217,24 @@ pub fn parse_hatch(args: &[String], cwd: &str) -> HatchArgs {
     HatchArgs { project, avatar, name }
 }
 
+/// The arguments as the `/hatch` and `/release` commands in Claude Code pass them (commands.rs):
+/// `--claude` with everything the user typed as one argument, and `--dir` with the project
+/// folder. Returns whether it is one of those, the folder if known, and the rest, word by word.
+pub fn from_claude(args: &[String]) -> (bool, Option<String>, Vec<String>) {
+    let claude = args.iter().any(|a| a == "--claude");
+    let (mut dir, mut rest) = (None, Vec::new());
+    let mut it = args.iter();
+    while let Some(arg) = it.next() {
+        match arg.as_str() {
+            "--claude" => {}
+            "--dir" => dir = it.next().filter(|d| !d.trim().is_empty()).cloned(),
+            typed if claude => rest.extend(typed.split_whitespace().map(str::to_string)),
+            _ => rest.push(arg.clone()),
+        }
+    }
+    (claude, dir, rest)
+}
+
 /// `release [project]`: the first plain word, `--project`, else the current folder.
 pub fn parse_release(args: &[String], cwd: &str) -> String {
     let flag = args.iter().position(|a| a == "--project").and_then(|i| args.get(i + 1));
@@ -248,8 +266,9 @@ fn post_reply(port: u16, token: &str, path: &str, body: &str) -> Option<(u16, St
     Some((status, body))
 }
 
-/// Asks the running pet to hatch (or release) a project's pet. Err says why it didn't.
-pub fn request_hatch(dir: &Path, project: &str, hatch: bool, name: Option<&str>, avatar: Option<&str>) -> Result<(), String> {
+/// Asks the running pet to hatch (or release) a project's pet. Returns what it did, in words.
+/// Err says why it didn't.
+pub fn request_hatch(dir: &Path, project: &str, hatch: bool, name: Option<&str>, avatar: Option<&str>) -> Result<String, String> {
     let (port, token) = read_discovery(dir).ok_or("agentpaw is not running")?;
     let mut body = json!({ "project": project, "hatch": hatch });
     if let Some(name) = name {
@@ -260,7 +279,10 @@ pub fn request_hatch(dir: &Path, project: &str, hatch: bool, name: Option<&str>,
     }
     match post_reply(port, &token, "/v1/hatch", &body.to_string()) {
         None => Err("agentpaw is not running".into()),
-        Some((202, _)) => Ok(()),
+        Some((202, reply)) => Ok(serde_json::from_str::<Value>(&reply)
+            .ok()
+            .and_then(|v| v.get("message")?.as_str().map(str::to_string))
+            .unwrap_or_else(|| "done".into())),
         Some((_, reply)) => Err(serde_json::from_str::<Value>(&reply)
             .ok()
             .and_then(|v| v.get("error")?.as_str().map(str::to_string))
@@ -270,11 +292,14 @@ pub fn request_hatch(dir: &Path, project: &str, hatch: bool, name: Option<&str>,
 
 /// Entry point for `agentpaw hatch [avatar] [name]` and `agentpaw release [project]`.
 /// Without `--project`, uses the current folder's name, the same name the hooks send.
-/// Returns 0 if the pet agreed, 1 otherwise.
+/// Returns 0 if the pet agreed, 1 otherwise. For Claude Code's commands the answer is always
+/// on stdout with 0, or Claude Code would show a failed command instead of the reason.
 pub fn run_hatch(args: &[String], hatch: bool) -> i32 {
+    let (claude, dir, args) = from_claude(args);
+    let args = &args[..];
     // Inside Claude Code, the folder the session started in; else the current folder.
-    let cwd = std::env::var("CLAUDE_PROJECT_DIR")
-        .ok()
+    let cwd = dir
+        .or_else(|| std::env::var("CLAUDE_PROJECT_DIR").ok())
         .filter(|d| !d.is_empty())
         .unwrap_or_else(|| std::env::current_dir().map(|d| d.display().to_string()).unwrap_or_default());
     let (project, name, avatar) = if hatch {
@@ -291,8 +316,12 @@ pub fn run_hatch(args: &[String], hatch: bool) -> i32 {
             .and_then(|dir| request_hatch(&dir, &project, hatch, name.as_deref(), avatar.as_deref()))
     };
     match result {
-        Ok(()) => {
-            println!("agentpaw: asked the pet to {verb} {project}");
+        Ok(done) => {
+            println!("agentpaw: {done}");
+            0
+        }
+        Err(e) if claude => {
+            println!("agentpaw: could not {verb} a pet: {e}");
             0
         }
         Err(e) => {
@@ -601,14 +630,27 @@ mod tests {
 
     #[test]
     fn hatch_request_posts_to_the_hatch_route() {
-        let (dir, server) = fake_pet(b"HTTP/1.1 202 Accepted\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
-        assert_eq!(request_hatch(&dir, "api", true, Some("Rex"), Some("dog")), Ok(()));
+        let (dir, server) = fake_pet(b"HTTP/1.1 202 Accepted\r\nConnection: close\r\n\r\n{\"message\":\"hatched Rex for api.\"}");
+        assert_eq!(request_hatch(&dir, "api", true, Some("Rex"), Some("dog")), Ok("hatched Rex for api.".into()));
         let request = server.join().unwrap();
         assert!(request.starts_with("POST /v1/hatch HTTP/1.1"), "{request}");
         assert!(request.contains(r#""project":"api""#) && request.contains(r#""hatch":true"#), "{request}");
         assert!(request.contains(r#""name":"Rex""#) && request.contains(r#""avatar":"dog""#), "{request}");
         let absent = request_hatch(&temp_dir("hatch-absent"), "api", true, None, None);
         assert_eq!(absent, Err("agentpaw is not running".into()));
+    }
+
+    #[test]
+    fn claude_commands_pass_the_folder_and_the_words_typed() {
+        let args = |a: &[&str]| a.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let (claude, dir, rest) = from_claude(&args(&["--dir", "D:\\my work\\api", "--claude", " fox  Rusty's Pal "]));
+        assert_eq!((claude, dir.as_deref()), (true, Some("D:\\my work\\api")));
+        let hatch = parse_hatch(&rest, dir.as_deref().unwrap());
+        assert_eq!((hatch.project.as_str(), hatch.avatar.as_deref(), hatch.name.as_deref()), ("api", Some("fox"), Some("Rusty's Pal")));
+        // Nothing typed, and an older Claude Code that doesn't know the folder.
+        assert_eq!(from_claude(&args(&["--dir", "", "--claude", ""])), (true, None, vec![]));
+        // From a terminal, words stay as the shell split them.
+        assert_eq!(from_claude(&args(&["fox", "Lady Bug"])), (false, None, args(&["fox", "Lady Bug"])));
     }
 
     #[test]

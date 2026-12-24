@@ -21,7 +21,7 @@ user controls is the look (which sheet and which rows show each state) and the b
 | Avatar | Maple by default, Slime and Clad built in, imported and self-made characters | Choose an avatar folder: `pet.json` + 8×9 sheet, checked on import |
 | Rows per state | Hardcoded in `petStates.ts` (`ANIMS`) | Per-state row, start, frames, fps, edited in a settings window with a sheet preview |
 | Timings | Constants in `config.ts`, `config.rs`, `bridge.rs`; rebuild to change | `settings.json`, validated, editable in the app, with reset to defaults |
-| Windows | One window per hatched project (max 8); no close | No pet until hatched; one pet per project, hatched from Settings or `agentpaw hatch`; remember positions; keep on screen across monitors |
+| Windows | One window per hatched project (max 8); no close | One starter pet for every project without its own; one pet per project, hatched with `/hatch`, from Settings or `agentpaw hatch`; remember positions; keep on screen across monitors |
 | Menus | Right-click on the pet (test actions in debug builds only) | Tray icon menu (Settings, Quit) and pet menu (Settings, Hatch / Release) |
 | Settings window | None | Tabs: Pet (avatar), Poses, Timings, Hooks, About |
 | Summary text | `project: status`, tool name only | Keep. Add per-session counts for the summary |
@@ -36,7 +36,8 @@ user controls is the look (which sheet and which rows show each state) and the b
 
 - **Privacy:** no prompts, tool inputs or outputs, messages, or file contents leave the
   helper. Only event names, session ids, tool names, folder names, and the name (not path) of a file being read or edited or a web host. Local files only.
-- **Local only:** the bridge listens on 127.0.0.1 with a bearer token. No network calls.
+- **Local only:** the bridge listens on 127.0.0.1 with a bearer token. The only network calls are the
+  avatar gallery's (`gallery.rs`): one fixed GitHub repo, only when the user opens it.
 - **Fail open:** if the bridge, settings file or sheet is broken, the pet still runs with
   defaults and says so in the settings window.
 - **Fixed where it matters:** states and hook mapping are code, so the pet's meaning stays
@@ -142,7 +143,7 @@ It drives the installed app's real windows and hook command, in a data folder of
 4. **Tracking storage:** plain JSON per project.
 
 ## Not in v1
-- Store, sharing or publishing of avatars. Only local avatars for now.
-- Network features of any kind.
+- Publishing avatars from the app. (Added after v1: a gallery to download them.)
+- Network features other than that gallery.
 - Approval actions from the pet (decided earlier: summary and alert only).
 - Changing the seven states or the hook mapping.

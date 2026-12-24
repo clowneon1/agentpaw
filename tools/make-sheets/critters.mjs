@@ -12,7 +12,7 @@ import { ART } from "./critter-poses.mjs";
 import { SHEET_H, SHEET_W, ell, line, renderPng, sheetSvg, st, tf } from "./maple.mjs";
 
 // A frame with nothing changed: facing the viewer, smiling.
-const REST = {
+export const REST = {
   sq: 1, rest: 0, up: 0, lean: 0, // whole body: height, lying down (0-1), off the ground, tilt
   hang: 0, swing: 0, // held from above (0-1), and the swing in degrees
   fy: 0, fr: 0, turn: 0, // the face: height, roll, looking aside (-1 to 1)
@@ -21,7 +21,7 @@ const REST = {
   lift: 0, // how far up a held thing is (0-1)
 };
 
-const at = (x, y, body) => tf(`translate(${x},${y})`, body);
+export const at = (x, y, body) => tf(`translate(${x},${y})`, body);
 const limb = (d, fill, ink, w) => line(d, w + 6.5, ink) + line(d, w, fill);
 const fade = (id, ...stops) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">${stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join("")}</linearGradient>`;
 const RED = "#b5475a", PINK = "#ff9fae";
@@ -87,15 +87,15 @@ function face(p, c) {
 
 // ---------- things they hold or wear ----------
 
-const STAR = "M0,-9 L2.6,-3 L9,-2.6 L4,1.8 L5.6,8.2 L0,4.6 L-5.6,8.2 L-4,1.8 L-9,-2.6 L-2.6,-3 Z";
+export const STAR = "M0,-9 L2.6,-3 L9,-2.6 L4,1.8 L5.6,8.2 L0,4.6 L-5.6,8.2 L-4,1.8 L-9,-2.6 L-2.6,-3 Z";
 const ball = (x, y, ink) => tf(`translate(${x},${y}) rotate(${x * 4})`, `${ell(0, 0, 13, 13, "#ffd98a", st(3.4, ink))}<path d="M-11,0 Q0,-8 11,0 Q0,8 -11,0 Z" fill="#f58fa8"/>`);
 const cup = (x, y, ink) => at(x, y, `<path d="M12,-5 q11,0 8,8 q-3,6 -9,4" fill="none" ${st(3.2, ink)}/><path d="M-13,-11 L13,-11 L11,9 Q0,14 -11,9 Z" fill="#fff6e6" ${st(3.2, ink)}/>${ell(0, -11, 13, 3.8, "#a8683f", st(2.6, ink))}`);
 const heart = (x, y, ink) => at(x, y, `<path transform="scale(1.35)" d="M0,11 C-18,-1 -12,-14 -5,-12 Q-1,-11 0,-6 Q1,-11 5,-12 C12,-14 18,-1 0,11 Z" fill="#ff7d86" ${st(2.6, ink)}/>`);
-const HOLD = { ball, mug: cup, tea: cup, heart };
+export const HOLD = { ball, mug: cup, tea: cup, heart };
 
-const shells = (ink) => at(-96, -197, `<path d="M28,199 C22,179 36,170 44,180 L54,171 L63,183 L76,177 L84,187 L96,180 L108,187 L118,177 L129,183 L138,171 L148,180 C156,170 170,179 164,199 Z" fill="#fff8ea" ${st(3.6, ink)}/>${ell(58, 190, 5, 3.6, "#f3b9a6")}${ell(98, 192, 4, 3, "#a9d6c4")}${ell(140, 189, 5, 3.6, "#f6d58e")}`);
-const shellHat = (y, r, ink) => tf(`translate(0,${y}) rotate(${r})`, `<path d="M-36,8 C-34,-28 34,-28 36,8 L27,0 L17,10 L8,0 L-3,10 L-14,0 L-25,10 Z" fill="#fff8ea" ${st(3.6, ink)}/>${ell(-13, -9, 3.5, 3, "#f3b9a6")}${ell(12, -12, 4, 3, "#a9d6c4")}`);
-const closedLaptop = (ink) => `<rect x="-42" y="-11" width="84" height="12" rx="5" fill="#e9eef4" ${st(3.4, ink)}/>${line("M-36,-4 L36,-4", 2, "#a9b3c2")}`;
+export const shells = (ink) => at(-96, -197, `<path d="M28,199 C22,179 36,170 44,180 L54,171 L63,183 L76,177 L84,187 L96,180 L108,187 L118,177 L129,183 L138,171 L148,180 C156,170 170,179 164,199 Z" fill="#fff8ea" ${st(3.6, ink)}/>${ell(58, 190, 5, 3.6, "#f3b9a6")}${ell(98, 192, 4, 3, "#a9d6c4")}${ell(140, 189, 5, 3.6, "#f6d58e")}`);
+export const shellHat = (y, r, ink) => tf(`translate(0,${y}) rotate(${r})`, `<path d="M-36,8 C-34,-28 34,-28 36,8 L27,0 L17,10 L8,0 L-3,10 L-14,0 L-25,10 Z" fill="#fff8ea" ${st(3.6, ink)}/>${ell(-13, -9, 3.5, 3, "#f3b9a6")}${ell(12, -12, 4, 3, "#a9d6c4")}`);
+export const closedLaptop = (ink) => `<rect x="-42" y="-11" width="84" height="12" rx="5" fill="#e9eef4" ${st(3.4, ink)}/>${line("M-36,-4 L36,-4", 2, "#a9b3c2")}`;
 
 /** A magnifying glass around a point, held by its lower left end. */
 const glass = (x, y, ink) => {
@@ -104,7 +104,7 @@ const glass = (x, y, ink) => {
 };
 
 /** Two letters z drifting up, one after the other. t is 0 to 1 and repeats. */
-const snooze = (t, x, y, ink) => [t, (t + 0.5) % 1].map((u) =>
+export const snooze = (t, x, y, ink) => [t, (t + 0.5) % 1].map((u) =>
   tf(`translate(${x + 20 * u},${y - 34 * u}) scale(${0.65 + 0.4 * u})`, `<g opacity="${Math.sin(u * Math.PI).toFixed(2)}">${line("M-6,-7 L6,-7 L-6,7 L6,7", 4, ink)}</g>`)).join("");
 
 // ---------- Slime ----------

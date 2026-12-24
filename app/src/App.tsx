@@ -18,6 +18,7 @@ import {
   projectOf,
   resolveAnims,
   viewFor,
+  waitMessage,
   type Anim,
   type PetState,
   type PetView,
@@ -715,7 +716,7 @@ function App() {
 
   // After a click, the cat relaxes into the neutral pose and shows the summary.
   const shownState = saying !== null ? SAY_POSE : poseFor(live, acknowledged);
-  const bubble = saying !== null ? sayBubble(saying, name) : bubbleFor(live, acknowledged, message, detail, name);
+  const bubble = saying !== null ? sayBubble(saying, name) : bubbleFor(live, acknowledged, waitMessage(PROJECT, detail, message), detail, name);
   // A moment's frames when the sheet has them; otherwise the state's pose, moved by code.
   const momentFrames = moment ? momentAnim(moment.id, sheet) : null;
   // A Page B loop that fits the moment (reading, searching, deep focus, worried, talking).

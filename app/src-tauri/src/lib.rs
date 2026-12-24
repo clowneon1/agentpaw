@@ -1,7 +1,9 @@
 mod autostart;
 mod avatar;
 mod bridge;
+mod commands;
 mod config;
+mod gallery;
 mod hook;
 mod hooks;
 mod imagesize;
@@ -148,6 +150,56 @@ async fn import_character(app: tauri::AppHandle) -> Result<Option<avatar::Avatar
     Ok(Some(saved))
 }
 
+/// The avatar gallery, read from GitHub. Runs only when the user opens the gallery.
+#[tauri::command]
+async fn gallery_list() -> Result<gallery::Catalog, String> {
+    blocking(|| gallery::catalog(&gallery::fetch)).await
+}
+
+/// Downloads one avatar the user picked in the gallery. Every window hears "avatars-changed".
+#[tauri::command]
+async fn gallery_download(app: tauri::AppHandle, id: String) -> Result<avatar::AvatarInfo, String> {
+    use tauri::Emitter;
+    let root = avatars_dir()?;
+    let saved = blocking(move || gallery::download(&root, &id, &gallery::fetch)).await?;
+    let _ = app.emit("avatars-changed", &saved.id);
+    Ok(saved)
+}
+
+/// Deletes a downloaded avatar (`id` is its id on this computer). Whatever used it goes back
+/// to the default.
+#[tauri::command]
+async fn gallery_remove(app: tauri::AppHandle, id: String) -> Result<(), String> {
+    use tauri::{Emitter, Manager};
+    gallery::remove(&avatars_dir()?, &id)?;
+    for pet in app.state::<windows::Pets>().named() {
+        if pet.avatar.as_deref() == Some(id.as_str()) {
+            on_main(&app, move |app| windows::set_avatar(app, &pet.project, None))?;
+        }
+    }
+    let file = app.state::<SettingsFile>();
+    let changed = {
+        let mut current = file.current.lock().unwrap();
+        if current.avatar == id {
+            current.avatar = avatar::BUNDLED.to_string();
+            settings::save(&file.path, &current)?;
+            Some(current.clone())
+        } else {
+            None
+        }
+    };
+    if let Some(settings) = changed {
+        let _ = app.emit("settings-changed", &settings);
+    }
+    let _ = app.emit("avatars-changed", &id);
+    Ok(())
+}
+
+/// Runs slow work (the network) off the async threads.
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
 /// Opens the Character window: for a new character, or to edit an imported one.
 #[tauri::command]
 async fn open_character(app: tauri::AppHandle, id: Option<String>) -> Result<(), String> {
@@ -291,7 +343,7 @@ async fn set_pet_solid(app: tauri::AppHandle, project: String, solid: bool) -> R
 /// Opens the settings window. Used by the pet menu.
 #[tauri::command]
 async fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
-    windows::open_settings(&app)
+    windows::open_settings(&app, false)
 }
 
 /// Tray icon: Hatch a pet, Show sleeping pets, Settings and Quit. Right-click the tray icon to open the menu.
@@ -303,7 +355,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit agentpaw", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&hatch, &wake, &settings, &quit])?;
-    let mut tray = TrayIconBuilder::with_id(windows::TRAY_ID)
+    let tray = TrayIconBuilder::with_id(windows::TRAY_ID)
         .tooltip("agentpaw: all quiet")
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
@@ -311,17 +363,14 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
             "settings" | "hatch" => {
                 let app = app.clone();
                 tauri::async_runtime::spawn(async move {
-                    let _ = windows::open_settings(&app);
+                    let _ = windows::open_settings(&app, false);
                 });
             }
             "wake" => windows::wake_all(app),
             "quit" => app.exit(0),
             _ => {}
         });
-    if let Some(icon) = app.default_window_icon() {
-        tray = tray.icon(icon.clone());
-    }
-    tray.build(app)?;
+    tray.icon(tauri::include_image!("icons/tray.png")).build(app)?;
     Ok(())
 }
 
@@ -368,6 +417,9 @@ pub fn run() {
             avatar_reference,
             export_character,
             import_character,
+            gallery_list,
+            gallery_download,
+            gallery_remove,
             open_character,
             open_settings,
             hatch_pet,
@@ -386,6 +438,9 @@ pub fn run() {
         ])
         .setup(|app| {
             use tauri::{Emitter, Manager};
+            // Nothing saved yet: agentpaw has never run here.
+            let first_start = bridge::app_dir()
+                .is_ok_and(|dir| !dir.join("placements.json").exists() && !dir.join("settings.json").exists());
             // Pets saved with a character that no longer ships get its replacement.
             let avatars = avatars_dir().unwrap_or_default();
             let pets = bridge::app_dir().map(|dir| dir.join("placements.json")).unwrap_or_default();
@@ -438,21 +493,35 @@ pub fn run() {
                     // `agentpaw hatch` / `release` from a terminal arrive through the bridge.
                     let hatcher = app.handle().clone();
                     pet.set_on_hatch(move |request: bridge::Hatch| {
-                        // The avatar is checked here, so an unknown one is refused to the caller.
+                        let main = hatcher.clone();
+                        let pets = hatcher.state::<windows::Pets>();
+                        if !request.hatch {
+                            let answer = pets.command_release(&request.project)?;
+                            hatcher
+                                .run_on_main_thread(move || windows::release(&main, &request.project))
+                                .map_err(|e| e.to_string())?;
+                            return Ok(answer);
+                        }
+                        // Everything is checked here, so a refusal reaches the caller.
+                        let root = avatars_dir()?;
                         let avatar = match &request.avatar {
-                            Some(typed) => Some(avatar::resolve(&avatars_dir()?, typed)?),
+                            Some(typed) => Some(avatar::resolve(&root, typed)?),
                             None => None,
                         };
-                        let main = hatcher.clone();
+                        let shown = avatar.as_deref().map(|id| (id, avatar::display_name(&root, id)));
+                        let shown = shown.as_ref().map(|(id, name)| (*id, name.as_str()));
+                        let max = windows::cap(&hatcher);
+                        let (what, answer) =
+                            pets.command_hatch(&request.project, request.name.as_deref(), shown, max)?;
                         hatcher
                             .run_on_main_thread(move || {
-                                if request.hatch {
-                                    windows::hatch(&main, &request.project, request.name.as_deref(), avatar.as_deref());
-                                } else {
-                                    windows::release(&main, &request.project);
+                                windows::show_hatched(&main, &request.project);
+                                if what != windows::Hatching::New {
+                                    windows::wave(&main, &request.project);
                                 }
                             })
-                            .map_err(|e| e.to_string())
+                            .map_err(|e| e.to_string())?;
+                        Ok(answer)
                     });
                     // `agentpaw say`: every window hears it; the one it is for shows it.
                     let speaker = app.handle().clone();
@@ -463,6 +532,14 @@ pub fn run() {
                     app.manage(pet);
                 }
                 Err(e) => eprintln!("pet bridge did not start: {e}"),
+            }
+            // The first start shows a pet and the first steps, so it is clear that it works.
+            if first_start {
+                windows::hatch(app.handle(), windows::STARTER, Some("Maple"), None);
+                let app = app.handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = windows::open_settings(&app, true);
+                });
             }
             Ok(())
         })

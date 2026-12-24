@@ -1,4 +1,5 @@
-//! Installs and removes the petbridge hooks in a Claude Code settings file.
+//! Installs and removes the petbridge hooks in a Claude Code settings file, and with them the
+//! `/hatch` and `/release` commands (commands.rs).
 //!
 //! Rules: one hook per event, other hooks kept,
 //! running it twice changes nothing, removal takes out only our entries, and a backup is kept
@@ -10,6 +11,8 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::Serialize;
 use serde_json::{json, Value};
+
+use crate::commands;
 
 /// The seven Claude Code hooks the pet listens to.
 pub const HOOK_EVENTS: [&str; 7] = [
@@ -32,6 +35,10 @@ const LEGACY_MARKER: &str = "petbridge.js";
 pub struct PlanView {
     pub path: String,
     pub events: Vec<String>,
+    /// Claude Code commands to add or remove, such as "hatch".
+    pub commands: Vec<&'static str>,
+    /// Commands left alone because the user has their own.
+    pub taken: Vec<&'static str>,
     pub changed: bool,
     pub backup: Option<String>,
 }
@@ -151,11 +158,15 @@ pub fn read_settings(path: &Path) -> Result<Value, String> {
 /// Shows what an install or removal would do, without writing.
 pub fn preview(path: &Path, remove: bool) -> Result<PlanView, String> {
     let current = read_settings(path)?;
-    let plan = plan(&current, &command_script()?, remove)?;
+    let program = command_script()?;
+    let plan = plan(&current, &program, remove)?;
+    let commands = commands::plan(folder_of(path)?, &program, remove);
     Ok(PlanView {
         path: path.display().to_string(),
-        changed: !plan.events.is_empty(),
+        changed: !plan.events.is_empty() || !commands.change.is_empty(),
         events: plan.events,
+        commands: commands.change,
+        taken: commands.taken,
         backup: None,
     })
 }
@@ -163,18 +174,22 @@ pub fn preview(path: &Path, remove: bool) -> Result<PlanView, String> {
 /// Makes the change. Keeps a backup of the existing file first.
 pub fn apply(path: &Path, remove: bool) -> Result<PlanView, String> {
     let current = read_settings(path)?;
-    let plan = plan(&current, &command_script()?, remove)?;
+    let program = command_script()?;
+    let plan = plan(&current, &program, remove)?;
+    let dir = folder_of(path)?;
+    let commands = commands::apply(dir, &program, remove)?;
     let mut view = PlanView {
         path: path.display().to_string(),
-        changed: !plan.events.is_empty(),
+        changed: !plan.events.is_empty() || !commands.change.is_empty(),
         events: plan.events.clone(),
+        commands: commands.change,
+        taken: commands.taken,
         backup: None,
     };
     if plan.events.is_empty() {
         return Ok(view);
     }
 
-    let dir = path.parent().ok_or("settings path has no folder")?;
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     if path.exists() {
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis()).unwrap_or(0);
@@ -188,6 +203,11 @@ pub fn apply(path: &Path, remove: bool) -> Result<PlanView, String> {
     fs::write(&tmp, text).map_err(|e| e.to_string())?;
     fs::rename(&tmp, path).map_err(|e| e.to_string())?;
     Ok(view)
+}
+
+/// The `.claude` folder the settings file is in.
+fn folder_of(path: &Path) -> Result<&Path, String> {
+    path.parent().ok_or_else(|| "settings path has no folder".into())
 }
 
 fn command_script() -> Result<String, String> {

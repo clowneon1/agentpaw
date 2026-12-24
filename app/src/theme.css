@@ -203,6 +203,7 @@ body.settings-view {
 /* ---------- Fields ---------- */
 
 .ui input[type="text"],
+.ui input[type="search"],
 .ui input[type="number"],
 .ui input:not([type]),
 .ui textarea,
