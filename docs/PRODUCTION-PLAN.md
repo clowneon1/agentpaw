@@ -21,7 +21,7 @@ user controls is the look (which sheet and which rows show each state) and the b
 | Avatar | Maple by default, Slime and Clad built in, imported and self-made characters | Choose an avatar folder: `pet.json` + 8×9 sheet, checked on import |
 | Rows per state | Hardcoded in `petStates.ts` (`ANIMS`) | Per-state row, start, frames, fps, edited in a settings window with a sheet preview |
 | Timings | Constants in `config.ts`, `config.rs`, `bridge.rs`; rebuild to change | `settings.json`, validated, editable in the app, with reset to defaults |
-| Windows | One window per hatched project (max 8); no close | No pet until hatched; one pet per project, hatched from Settings or `agentpaw hatch`; remember positions; keep on screen across monitors |
+| Windows | One window per hatched project (max 8); no close | One starter pet for every project without its own; one pet per project, hatched with `/hatch`, from Settings or `agentpaw hatch`; remember positions; keep on screen across monitors |
 | Menus | Right-click on the pet (test actions in debug builds only) | Tray icon menu (Settings, Quit) and pet menu (Settings, Hatch / Release) |
 | Settings window | None | Tabs: Pet (avatar), Poses, Timings, Hooks, About |
 | Summary text | `project: status`, tool name only | Keep. Add per-session counts for the summary |

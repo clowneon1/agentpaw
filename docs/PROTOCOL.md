@@ -18,7 +18,7 @@ A small, local protocol that lets any tool tell the desktop pet what is happenin
 | `POST` | `/v1/event` | Send one event. Requires token. |
 | `POST` | `/v1/events` | Send a batch (array of events). Requires token. |
 | `GET` | `/v1/state` | Current pet state per session (for debugging). Requires token. |
-| `POST` | `/v1/hatch` | agentpaw only, not part of the event protocol. `{ "project": "api", "hatch": true, "name": "Mochi", "avatar": "penguin" }` gives a project its own pet (`name` and `avatar` are optional; an unknown avatar is a 400 with the reason); `"hatch": false` releases it. Used by `agentpaw hatch` / `agentpaw release`. Requires token. |
+| `POST` | `/v1/hatch` | agentpaw only, not part of the event protocol. `{ "project": "api", "hatch": true, "name": "Mochi", "avatar": "penguin" }` gives a project its own pet (`name` and `avatar` are optional). If it has one, the pet takes the name or avatar given, or waves. `"hatch": false` releases it. The reply's `message` says what was done; an unknown avatar, no room for another pet, or nothing to release is a 400 with the reason in `error`. Project `*` is the starter pet, which shows every project without its own pet. Used by `agentpaw hatch` / `agentpaw release`. Requires token. |
 | `POST` | `/v1/say` | agentpaw only. `{ "text": "Hi!", "project": "" }` makes a pet wave and show the text (max 80 chars) for 6 s; `project` "" (or missing) is every pet. Used by `agentpaw say`. Requires token. |
 
 ## 3. Event schema

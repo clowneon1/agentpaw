@@ -232,8 +232,9 @@ pub const MAX_SAY: usize = 80;
 
 type SayHandler = Box<dyn Fn(Say) + Send>;
 
-/// Handles a hatch request. An error is sent back to the caller as a 400 with its message.
-type HatchHandler = Box<dyn Fn(Hatch) -> Result<(), String> + Send>;
+/// Handles a hatch request. Returns what it did, in words, for the caller. An error is sent
+/// back as a 400 with its message.
+type HatchHandler = Box<dyn Fn(Hatch) -> Result<String, String> + Send>;
 
 #[derive(Default)]
 pub struct Pet {
@@ -245,7 +246,7 @@ pub struct Pet {
 
 impl Pet {
     /// Sets what POST /v1/hatch does. Until set, hatch requests are accepted and dropped.
-    pub fn set_on_hatch(&self, handler: impl Fn(Hatch) -> Result<(), String> + Send + 'static) {
+    pub fn set_on_hatch(&self, handler: impl Fn(Hatch) -> Result<String, String> + Send + 'static) {
         *self.on_hatch.lock().unwrap() = Some(Box::new(handler));
     }
 
@@ -570,12 +571,14 @@ fn handle_hatch(pet: &Pet, bucket: &mut Bucket, req: &mut Request) -> Reply {
         name: given(request.name.as_deref()),
         avatar: given(request.avatar.as_deref()),
     };
+    let mut reply = json!({ "project": project, "hatch": request.hatch });
     if let Some(handler) = pet.on_hatch.lock().unwrap().as_ref() {
-        if let Err(e) = handler(hatch) {
-            return json_reply(400, json!({ "error": e }));
+        match handler(hatch) {
+            Ok(message) => reply["message"] = json!(message),
+            Err(e) => return json_reply(400, json!({ "error": e })),
         }
     }
-    json_reply(202, json!({ "project": project, "hatch": request.hatch }))
+    json_reply(202, reply)
 }
 
 fn route(pet: &Pet, token: &str, bucket: &mut Bucket, req: &mut Request) -> Reply {
@@ -1175,7 +1178,7 @@ mod tests {
                 return Err("no avatar called 'dragon'".into());
             }
             tx.send((h.project, h.hatch, h.name, h.avatar)).unwrap();
-            Ok(())
+            Ok("hatched Mochi.".to_string())
         });
         let info: serde_json::Value =
             serde_json::from_str(&fs::read_to_string(dir.join("bridge.json")).unwrap()).unwrap();
@@ -1183,7 +1186,9 @@ mod tests {
         let token = fs::read_to_string(dir.join("token")).unwrap().trim().to_string();
 
         assert_eq!(request(port, "POST", "/v1/hatch", None, r#"{"project":"app"}"#).0, 401);
-        assert_eq!(request(port, "POST", "/v1/hatch", Some(&token), r#"{"project":"app"}"#).0, 202);
+        let (status, body) = request(port, "POST", "/v1/hatch", Some(&token), r#"{"project":"app"}"#);
+        assert_eq!(status, 202);
+        assert!(body.contains("hatched Mochi."), "what it did reaches the caller: {body}");
         assert_eq!(rx.recv().unwrap(), ("app".to_string(), true, None, None));
         let named = r#"{"project":"app","name":" Mochi ","avatar":"penguin"}"#;
         assert_eq!(request(port, "POST", "/v1/hatch", Some(&token), named).0, 202);

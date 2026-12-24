@@ -66,6 +66,14 @@ export function projectOf(value: unknown): string {
   return typeof value === "string" ? value : "";
 }
 
+/** The starter pet's place among the projects: it shows the projects without their own pet. */
+export const STARTER = "*";
+
+/** What a waiting pet says until clicked. The starter pet names the project instead of `message`. */
+export function waitMessage(project: string, detail: string | null, message: string): string {
+  return project === STARTER && detail ? detail : message;
+}
+
 /** Real session text when the bridge has it, otherwise the fixed label. */
 export function summaryFor(state: PetState, text: string | null): string | undefined {
   return text ?? SUMMARY[state];

@@ -123,13 +123,22 @@ pub fn resolve(root: &Path, query: &str) -> Result<String, String> {
         [(id, _)] => Ok(id.clone()),
         [] => {
             let names: Vec<&str> = all.iter().map(|(_, n)| n.as_str()).collect();
-            Err(format!("no avatar called '{query}'. Choose one of: {}", names.join(", ")))
+            Err(format!(
+                "no avatar called '{query}'. You have: {}. Get more in Settings, Pet, Get more avatars",
+                names.join(", ")
+            ))
         }
         several => {
             let names: Vec<&str> = several.iter().map(|(_, n)| n.as_str()).collect();
             Err(format!("'{query}' could be {}; use more of the name", names.join(" or ")))
         }
     }
+}
+
+/// The name to show for an avatar id.
+pub fn display_name(root: &Path, id: &str) -> String {
+    let shipped = SHIPPED.iter().find(|(i, _)| *i == id).map(|(_, name)| name.to_string());
+    shipped.or_else(|| info(root, id).ok().map(|a| a.display_name)).unwrap_or_else(|| id.to_string())
 }
 
 /// True if the id names a shipped avatar.

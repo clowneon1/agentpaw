@@ -18,11 +18,21 @@ Needs Windows 10 or 11, and Claude Code.
 
 1. Download the installer from the [latest release](https://github.com/clowneon1/agentpaw/releases/latest)
    and run it. It is not code signed yet, so Windows may warn you: choose **More info**, then
-   **Run anyway**. agentpaw starts in the tray; no window opens.
-2. Right-click the tray icon and choose **Settings…**. On the **Hooks** tab, install the Claude
-   Code hooks. You see what changes first, and a backup of the file is kept.
-3. On the **Pet** tab, under **Hatch a pet**, choose a project folder and press **Hatch**. Sessions
-   that are already running may need a restart to pick up the hooks.
+   **Run anyway**. Maple hatches on your desktop and Settings opens with the first steps. After
+   that, agentpaw lives in the tray: right-click its icon for Settings.
+2. On the **Hooks** tab, install the Claude Code hooks. You see what changes first, and a backup of
+   the file is kept. Sessions that are already running may need a restart to pick them up.
+3. Maple now shows what Claude is doing in any project. To give a project its own pet, type
+   `/hatch` in Claude Code there, or use **Hatch a pet** on the **Pet** tab.
+
+| In Claude Code | What it does |
+| --- | --- |
+| `/hatch` | Hatches a pet for the folder you are in. If it has one, the pet waves |
+| `/hatch slime Rusty` | The same, with a character and a name. Changes them if there is a pet |
+| `/release` | Closes that folder's pet. Hatched again, it keeps its name and character |
+
+There is one pet per folder. Folders are told apart by name only, so two folders called `api` share
+a pet.
 
 Click the pet to pet it, hold it to pick it up and drag it anywhere, right-click it for its menu.
 Sounds are off until you turn them on in **Settings › Sounds**.

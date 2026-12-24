@@ -8,7 +8,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { listen } from "@tauri-apps/api/event";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import "./Settings.css";
-import { ANIMS, STATES, type Anim, type PetState } from "./petStates";
+import { ANIMS, STARTER, STATES, type Anim, type PetState } from "./petStates";
 import { BUILTIN_AVATARS, fitsSheet, GRID_COLS, GRID_ROWS, type Sheet } from "./sheet";
 import {
   avatarPicked,
@@ -124,6 +124,7 @@ export function SettingsWindow() {
   const [saved, setSaved] = useState<SettingsFull | null>(null);
   const [avatars, setAvatars] = useState<AvatarInfo[]>([]);
   const [tab, setTab] = useState<Tab>("pet");
+  const [welcome, setWelcome] = useState(() => (window as unknown as { __WELCOME__?: boolean }).__WELCOME__ === true);
   const [gallery, setGallery] = useState(false); // the gallery is open on the Pet tab
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -213,16 +214,20 @@ export function SettingsWindow() {
             onBack={() => setGallery(false)}
           />
         )}
-        {tab === "pet" && !gallery && (
-          <PetTab
-            draft={draft}
-            savedAvatar={saved.avatar}
-            setDraft={setDraft}
-            avatars={avatars}
-            wrong={wrong}
-            onError={(text) => setMessage({ ok: false, text })}
-            onGallery={() => setGallery(true)}
-          />
+        {tab === "pet" && (
+          // Hidden, not gone, behind the gallery, so a half-filled hatch form keeps its values.
+          <div hidden={gallery}>
+            {welcome && <Welcome onHooks={() => setTab("hooks")} onClose={() => setWelcome(false)} />}
+            <PetTab
+              draft={draft}
+              savedAvatar={saved.avatar}
+              setDraft={setDraft}
+              avatars={avatars}
+              wrong={wrong}
+              onError={(text) => setMessage({ ok: false, text })}
+              onGallery={() => setGallery(true)}
+            />
+          </div>
         )}
         {tab === "poses" && <PosesTab draft={draft} setDraft={setDraft} />}
         {tab === "timings" && <TimingsTab draft={draft} setDraft={setDraft} wrong={wrong} />}
@@ -248,6 +253,34 @@ export function SettingsWindow() {
         </div>
       </footer>
     </div>
+  );
+}
+
+/** The first steps, on the first start only. */
+function Welcome({ onHooks, onClose }: { onHooks: () => void; onClose: () => void }) {
+  return (
+    <section className="card welcome" aria-labelledby="welcome-title">
+      <h2 id="welcome-title">Welcome! Maple is on your desktop now</h2>
+      <ol>
+        <li>
+          <strong>Connect Claude Code</strong>, so she can see what it is doing.{" "}
+          <button onClick={onHooks}>Install the hooks…</button>
+        </li>
+        <li>
+          <strong>Pick a character</strong> below, or get more avatars.
+        </li>
+        <li>
+          <strong>
+            Type <code>/hatch</code> in Claude Code
+          </strong>{" "}
+          to give the folder you are in its own pet. Maple watches the rest.
+        </li>
+      </ol>
+      <div className="welcome-foot">
+        <span className="hint">agentpaw lives in the tray, next to the clock. Right-click it for this window.</span>
+        <button onClick={onClose}>Got it</button>
+      </div>
+    </section>
   );
 }
 
@@ -363,7 +396,7 @@ function PetTab({
         <div className="setting-row">
           <label htmlFor="max-pets">
             <span>Most project pets open at once</span>
-            <span className="hint">A project shows a pet only after you hatch one for it.</span>
+            <span className="hint">Counts every pet, also the one for every other project.</span>
           </label>
           <span className="number-field">
             <input
@@ -500,7 +533,9 @@ function PetNames({ options, above, saved }: { options: AvatarInfo[]; above: str
       {pets !== null && pets.length === 0 ? (
         <div className="card empty-pets">
           <SpriteFrame sheet={sleepy} pose={ANIMS.sleep} size={96} label="Maple curled up asleep" />
-          <p>No pets yet. Hatch one above.</p>
+          <p>
+            No pets yet. Hatch one above, or type <code>/hatch</code> in Claude Code.
+          </p>
         </div>
       ) : (
         <ul className="card pet-list">
@@ -509,18 +544,18 @@ function PetNames({ options, above, saved }: { options: AvatarInfo[]; above: str
               <PetThumb avatar={pet.avatar ?? saved} name={pet.name} />
               <input
                 className="pet-name"
-                aria-label={`Name of the pet for ${pet.project}`}
+                aria-label={`Name of the pet for ${placeName(pet.project)}`}
                 defaultValue={pet.name}
                 key={pet.name}
                 maxLength={24}
                 onBlur={(e) => e.target.value.trim() !== pet.name && rename(pet.project, e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
               />
-              <span className="hint pet-project" title={pet.project}>
-                {pet.project}
+              <span className="hint pet-project" title={placeName(pet.project)}>
+                {placeName(pet.project)}
               </span>
               <select
-                aria-label={`Avatar of the pet for ${pet.project}`}
+                aria-label={`Avatar of the pet for ${placeName(pet.project)}`}
                 value={pet.avatar ?? ""}
                 onChange={(e) => setAvatar(pet.project, e.target.value)}
               >
@@ -556,9 +591,13 @@ function PetThumb({ avatar, name }: { avatar: string; name: string }) {
   );
 }
 
+/** A project's name in the window. The starter pet has every project without its own pet. */
+const placeName = (project: string) => (project === STARTER ? "Every other project" : project);
+
 /** Hatches a pet for a project: one Claude is working in now, or any folder. */
 function HatchForm({ options, above, saved }: { options: AvatarInfo[]; above: string; saved: string }) {
   const [seen, setSeen] = useState<string[]>([]);
+  const [starter, setStarter] = useState(true); // there is a pet for every other project
   const [project, setProject] = useState("");
   const [name, setName] = useState("");
   const [avatar, setAvatar] = useState("");
@@ -568,6 +607,9 @@ function HatchForm({ options, above, saved }: { options: AvatarInfo[]; above: st
   useEffect(() => {
     const load = () => {
       invoke<string[]>("projects_without_pet").then(setSeen).catch(() => setSeen([]));
+      invoke<NamedPet[]>("list_pets")
+        .then((pets) => setStarter(pets.some((p) => p.project === STARTER)))
+        .catch(() => {});
     };
     load();
     const unlisten = listen("pet-projects", load);
@@ -588,7 +630,7 @@ function HatchForm({ options, above, saved }: { options: AvatarInfo[]; above: st
     setMessage(null);
     try {
       const done = await invoke<string>("hatch_pet", hatchRequest(project, name, avatarPicked(avatar, above, saved)));
-      setMessage({ ok: true, text: `Hatched a pet for ${done}. It follows Claude once the hooks are installed (Hooks tab).` });
+      setMessage({ ok: true, text: `Hatched a pet for ${placeName(done).replace("Every", "every")}. It follows Claude once the hooks are installed (Hooks tab).` });
       setProject("");
       setName("");
     } catch (e) {
@@ -602,13 +644,21 @@ function HatchForm({ options, above, saved }: { options: AvatarInfo[]; above: st
     <section className="group">
       <div>
         <h2>Hatch a pet</h2>
-        <p className="hint">One pet per project. It shows what Claude Code is doing in that folder.</p>
+        <p className="hint">
+          One pet per project. It shows what Claude Code is doing in that folder. In Claude Code, <code>/hatch</code>{" "}
+          does this for the folder you are in.
+        </p>
       </div>
       <div className="card hatch-card">
         <div className="hatch-project">
           <button onClick={chooseFolder}>Choose project folder…</button>
-          <span className="hint hatch-chosen" title={project}>
-            {project || "No project chosen"}
+          {!starter && (
+            <button aria-pressed={project === STARTER} onClick={() => setProject(STARTER)}>
+              Every other project
+            </button>
+          )}
+          <span className="hint hatch-chosen" title={placeName(project)}>
+            {placeName(project) || "No project chosen"}
           </span>
         </div>
         {seen.length > 0 && (
@@ -986,8 +1036,17 @@ function SoundsTab({ draft, setDraft }: { draft: SettingsFull; setDraft: (s: Set
 interface PlanView {
   path: string;
   events: string[];
+  commands: string[]; // Claude Code commands to add or remove, such as "hatch"
+  taken: string[]; // commands left alone because the user has their own
   changed: boolean;
   backup: string | null;
+}
+
+/** What a plan adds or removes, in words: "7 hooks and /hatch, /release". */
+function planText(plan: PlanView): string {
+  const hooks = plan.events.length ? `${plan.events.length} ${plan.events.length === 1 ? "hook" : "hooks"}` : "";
+  const commands = plan.commands.map((c) => `/${c}`).join(", ");
+  return [hooks, commands].filter(Boolean).join(" and ");
 }
 
 /** Installs or removes the pet's Claude Code hooks. Shows what will change before anything is written. */
@@ -1044,7 +1103,7 @@ function HooksTab() {
       setResult({
         ok: true,
         text: done.changed
-          ? `${verb} ${done.events.length} hook(s) in ${done.path}.${done.backup ? ` Backup saved to ${done.backup}` : ""}`
+          ? `${verb} ${planText(done)}. Settings file: ${done.path}.${done.backup ? ` Backup saved to ${done.backup}` : ""}`
           : "Nothing to change.",
       });
       setPlan(await invoke<PlanView>("hooks_preview", { scope, folder, remove }));
@@ -1063,6 +1122,10 @@ function HooksTab() {
         <p className="lead">
           The pet listens to seven Claude Code hooks. They run agentpaw itself; nothing else is needed. Other hooks in
           the file are kept. A backup of the file is made before any change.
+        </p>
+        <p className="lead">
+          Two commands come with them. In Claude Code, <code>/hatch</code> gives the folder you are in a pet and{" "}
+          <code>/release</code> closes it. <code>/hatch slime Rusty</code> picks the character and the name.
         </p>
       </div>
 
@@ -1109,10 +1172,10 @@ function HooksTab() {
         {plan && plan.changed && (
           <div className="card hook-plan">
             <span className="label">
-              {remove ? "Will remove" : "Will add"} {plan.events.length} hook(s) in {plan.path}
+              {remove ? "Will remove" : "Will add"} {planText(plan)}: {plan.path}
             </span>
             <span className="hook-events">
-              {plan.events.map((e) => (
+              {[...plan.events, ...plan.commands.map((c) => `/${c}`)].map((e) => (
                 <span key={e} className="event-chip">
                   {e}
                 </span>
@@ -1120,13 +1183,16 @@ function HooksTab() {
             </span>
           </div>
         )}
+        {plan && plan.taken.length > 0 && (
+          <p className="hint">You already have your own {plan.taken.map((c) => `/${c}`).join(" and ")}, so it stays as it is.</p>
+        )}
       </div>
 
       {plan?.changed && (
         <div className="group">
           <label className="flag">
             <input type="checkbox" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
-            I understand this edits the file above, and a backup is kept.
+            I understand this edits the file above and the commands folder next to it. A backup of the file is kept.
           </label>
           <div>
             <button className="primary" onClick={apply} disabled={!consent || busy}>

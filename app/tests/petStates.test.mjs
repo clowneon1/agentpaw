@@ -159,3 +159,10 @@ test("every state but success has gentle movement, and each has its CSS", async 
   const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion: reduce)"));
   assert.ok(reduced.replace(/\s+/g, " ").includes(".pet-life { animation: none !important;"), "still with reduced motion");
 });
+
+test("a waiting starter pet names the project; other pets use the message", async () => {
+  const { STARTER, waitMessage } = await import("../src/petStates.ts");
+  assert.equal(waitMessage(STARTER, "api: needs your input", "Over here!"), "api: needs your input");
+  assert.equal(waitMessage(STARTER, null, "Over here!"), "Over here!");
+  assert.equal(waitMessage("api", "needs your input", "Over here!"), "Over here!");
+});

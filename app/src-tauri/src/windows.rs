@@ -1,5 +1,6 @@
-//! No pet shows until the user hatches one with `agentpaw hatch` in a project folder. Each
-//! project has at most one pet, which shows that project's sessions. Releasing it closes it.
+//! Each project has at most one pet, hatched by the user, which shows that project's sessions.
+//! Releasing it closes it. The starter pet (`STARTER`) is not tied to a project: it shows
+//! whatever needs the user most in the projects without a pet. The first start hatches it.
 //!
 //! A pet asleep for the hide time fades away: its window turns see-through and lets clicks
 //! pass (it is not hidden, so showing it again never takes the focus). It comes back when its
@@ -25,6 +26,14 @@ const CELL: f64 = 272.0; // pet size plus a gap
 const COLUMNS: usize = 4;
 /// Minimized windows report a position far off screen; that is not a place to remember.
 const OFF_SCREEN: i32 = -30_000;
+
+/// The starter pet's place among the projects. No folder can have this name.
+pub const STARTER: &str = "*";
+
+/// A project's name in a message.
+fn place(project: &str) -> &str {
+    if project == STARTER { "every other project" } else { project }
+}
 
 /// Project pets that have a window this run, the last views from the bridge (one per project,
 /// before folding), and the saved placements and hatched projects.
@@ -92,6 +101,42 @@ impl Pets {
         check_hatch(&self.store.lock().unwrap(), typed, max)
     }
 
+    /// Does what a hatch command asks, apart from the windows, and returns the answer to it.
+    /// `avatar` is an id and its display name. Checked and recorded in one step, so commands
+    /// in quick succession can't get past the limit.
+    pub fn command_hatch(
+        &self,
+        project: &str,
+        name: Option<&str>,
+        avatar: Option<(&str, &str)>,
+        max: usize,
+    ) -> Result<(Hatching, String), String> {
+        let mut store = self.store.lock().unwrap();
+        let (what, answer) = plan_hatch(&store, project, name, avatar.map(|(_, shown)| shown), max)?;
+        match what {
+            Hatching::New => record_hatch(&mut store, project, name, avatar.map(|(id, _)| id)),
+            Hatching::Change => {
+                if let Some(name) = name.and_then(clean_name) {
+                    store.names.insert(project.to_string(), name);
+                }
+                if let Some((id, _)) = avatar {
+                    store.avatars.insert(project.to_string(), id.to_string());
+                }
+            }
+            Hatching::Wave => {}
+        }
+        Ok((what, answer))
+    }
+
+    /// Does what a release command asks, apart from the window, and returns the answer to it.
+    pub fn command_release(&self, project: &str) -> Result<String, String> {
+        let mut store = self.store.lock().unwrap();
+        if !store.hatched.remove(project) {
+            return Err(format!("{} has no pet", place(project)));
+        }
+        Ok(format!("released {}. Hatch again to bring it back.", name_of(&store, project)))
+    }
+
     /// Writes the placements to disk. A failure is logged; the pets keep working.
     pub fn save_now(&self) {
         let store = self.store.lock().unwrap().clone();
@@ -126,12 +171,49 @@ fn check_hatch(store: &Store, typed: &str, max: usize) -> Result<String, String>
         return Err("Choose a project folder first.".to_string());
     }
     if store.hatched.contains(&project) {
-        return Err(format!("{project} already has a pet: {}.", name_of(store, &project)));
+        return Err(format!("{} already has a pet: {}.", place(&project), name_of(store, &project)));
     }
+    check_room(store, max)?;
+    Ok(project)
+}
+
+fn check_room(store: &Store, max: usize) -> Result<(), String> {
     if store.hatched.len() >= max {
         return Err(format!("You already have {max} pets, the most allowed. Release one or raise the limit."));
     }
-    Ok(project)
+    Ok(())
+}
+
+/// What a hatch command does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hatching {
+    /// A new pet.
+    New,
+    /// The project has a pet: it gets the name or avatar asked for.
+    Change,
+    /// The project has a pet and nothing else was asked: it only waves.
+    Wave,
+}
+
+/// Decides what a hatch command does, with the answer to show. `avatar` is the display name of
+/// the one asked for. Fails when there is no room for a new pet.
+fn plan_hatch(store: &Store, project: &str, name: Option<&str>, avatar: Option<&str>, max: usize) -> Result<(Hatching, String), String> {
+    let new = !store.hatched.contains(project);
+    let named = name.and_then(clean_name);
+    let shown = named.clone().unwrap_or_else(|| match store.names.get(project) {
+        None if new => DEFAULT_NAME.to_string(),
+        _ => name_of(store, project),
+    });
+    let place = place(project);
+    if new {
+        check_room(store, max)?;
+        return Ok((Hatching::New, format!("hatched {shown} for {place}.")));
+    }
+    Ok(match (avatar, named) {
+        (Some(avatar), _) => (Hatching::Change, format!("{shown}, the pet for {place}, is now {avatar}.")),
+        (None, Some(_)) => (Hatching::Change, format!("the pet for {place} is now called {shown}.")),
+        (None, None) => (Hatching::Wave, format!("{place} already has a pet: {shown}.")),
+    })
 }
 
 /// Window label for a project. Stable for the same name, and only letters, digits and dashes.
@@ -158,13 +240,22 @@ pub fn cap(app: &AppHandle) -> usize {
 
 /// What the windows show: each hatched project's view, under its pet's name and avatar.
 /// A hatched pet with no sessions gets a sleeping view, so it still knows its name. Sessions in
-/// projects without a pet are not shown.
+/// projects without a pet show on the starter pet, the most urgent one with its project's name.
 pub fn fold(views: &[PetView], store: &Store) -> Vec<PetView> {
     store
         .hatched
         .iter()
         .map(|project| {
-            let (state, text, tool) = match views.iter().find(|v| &v.project == project) {
+            let view = if project == STARTER {
+                views.iter().filter(|v| !store.hatched.contains(&v.project)).max_by_key(|v| v.state)
+            } else {
+                views.iter().find(|v| &v.project == project)
+            };
+            let (state, text, tool) = match view {
+                Some(view) if project == STARTER && !view.project.is_empty() => {
+                    let text = view.text.as_ref().map(|t| format!("{}: {t}", view.project));
+                    (view.state, text, view.tool.clone())
+                }
                 Some(view) => (view.state, view.text.clone(), view.tool.clone()),
                 None => (PetState::Sleep, None, None),
             };
@@ -329,6 +420,14 @@ pub fn wake_all(app: &AppHandle) {
     let _ = app.emit("pets-wake", ());
 }
 
+/// Brings one pet back if it has faded, and makes it wave. Main thread only.
+pub fn wave(app: &AppHandle, project: &str) {
+    use tauri::Emitter;
+    set_away(app, project, false);
+    let _ = app.emit_to(label_for(project).as_str(), "pets-wake", ());
+    let _ = app.emit("pet-say", crate::bridge::Say { project: project.to_string(), text: "Here I am!".into() });
+}
+
 /// Opens a project's pet unless it is open already or the cap is reached. Main thread only.
 fn ensure_open(app: &AppHandle, project: &str) {
     let pets = app.state::<Pets>();
@@ -449,19 +548,24 @@ pub fn hatch(app: &AppHandle, project: &str, name: Option<&str>, avatar: Option<
     if project.is_empty() {
         return;
     }
-    let pets = app.state::<Pets>();
-    {
-        let mut store = pets.store.lock().unwrap();
-        hatch_in(&mut store, project, name);
-        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
-        store.born.insert(project.to_string(), now);
-        if let Some(avatar) = avatar {
-            store.avatars.insert(project.to_string(), avatar.to_string());
-        }
-    }
-    pets.save_now();
+    record_hatch(&mut app.state::<Pets>().store.lock().unwrap(), project, name, avatar);
+    show_hatched(app, project);
+}
+
+/// Saves the pets and shows them, after `command_hatch`. Main thread only.
+pub fn show_hatched(app: &AppHandle, project: &str) {
+    app.state::<Pets>().save_now();
     ensure_open(app, project);
     publish(app);
+}
+
+fn record_hatch(store: &mut Store, project: &str, name: Option<&str>, avatar: Option<&str>) {
+    hatch_in(store, project, name);
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+    store.born.insert(project.to_string(), now);
+    if let Some(avatar) = avatar {
+        store.avatars.insert(project.to_string(), avatar.to_string());
+    }
 }
 
 /// Marks a project hatched and names its pet: the given name if any, else the name it had
@@ -564,8 +668,9 @@ pub fn character_label(id: Option<&str>) -> String {
     }
 }
 
-/// Opens the settings window, or brings it to the front if it is already open.
-pub fn open_settings(app: &AppHandle) -> Result<(), String> {
+/// Opens the settings window, or brings it to the front if it is already open. `welcome` shows
+/// the first steps on top.
+pub fn open_settings(app: &AppHandle, welcome: bool) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(SETTINGS_LABEL) {
         let _ = window.unminimize();
         window.show().map_err(|e| e.to_string())?;
@@ -573,7 +678,7 @@ pub fn open_settings(app: &AppHandle) -> Result<(), String> {
     }
     WebviewWindowBuilder::new(app, SETTINGS_LABEL, WebviewUrl::App("index.html".into()))
         .title("agentpaw settings")
-        .initialization_script("window.__PET_VIEW__ = \"settings\";")
+        .initialization_script(format!("window.__PET_VIEW__ = \"settings\"; window.__WELCOME__ = {welcome};"))
         .inner_size(620.0, 660.0)
         .min_inner_size(520.0, 520.0)
         .resizable(true)
@@ -686,6 +791,59 @@ mod tests {
         assert_eq!((shown[0].tool.as_deref(), shown[0].born), (Some("Grep"), Some(1_700_000_000_000)));
         let asleep = fold(&[], &store);
         assert_eq!((asleep[0].tool.as_deref(), asleep[0].born), (None, Some(1_700_000_000_000)));
+    }
+
+    #[test]
+    fn a_hatch_command_makes_changes_or_finds_the_pet() {
+        let mut store = Store::default();
+        assert_eq!(plan_hatch(&store, "api", None, None, 1), Ok((Hatching::New, "hatched Flora for api.".into())));
+        hatch_in(&mut store, "api", Some("Rusty"));
+        let again = |name, avatar| plan_hatch(&store, "api", name, avatar, 1).unwrap();
+        assert_eq!(again(None, None), (Hatching::Wave, "api already has a pet: Rusty.".into()));
+        assert_eq!(again(None, Some("Fox")), (Hatching::Change, "Rusty, the pet for api, is now Fox.".into()));
+        assert_eq!(again(Some("Pip"), None), (Hatching::Change, "the pet for api is now called Pip.".into()));
+        assert!(plan_hatch(&store, "web", None, None, 1).unwrap_err().contains("the most allowed"));
+        store.hatched.remove("api");
+        assert_eq!(plan_hatch(&store, "api", None, None, 1).unwrap().1, "hatched Rusty for api.", "its old name");
+    }
+
+    #[test]
+    fn only_a_hatched_pet_can_be_released() {
+        let pets = Pets::new(PathBuf::from("no-such-file"));
+        hatch_in(&mut pets.store.lock().unwrap(), "api", Some("Rusty"));
+        assert!(pets.command_release("api").unwrap().contains("Rusty"));
+        assert_eq!(pets.command_release("api"), Err("api has no pet".into()));
+    }
+
+    #[test]
+    fn hatch_commands_are_recorded_at_once_and_stop_at_the_limit() {
+        let pets = Pets::new(PathBuf::from("no-such-file"));
+        let hatch = |project, name, avatar| pets.command_hatch(project, name, avatar, 2).map(|(what, _)| what);
+        assert_eq!(hatch("api", None, Some(("slime", "Slime"))), Ok(Hatching::New));
+        assert_eq!(hatch("web", None, None), Ok(Hatching::New));
+        assert!(hatch("docs", None, None).is_err(), "the third is refused");
+        assert_eq!(hatch("api", Some("Pip"), None), Ok(Hatching::Change));
+        let api = &pets.named()[0];
+        assert_eq!((api.name.as_str(), api.avatar.as_deref()), ("Pip", Some("slime")));
+        let born = pets.shown()[0].born;
+        assert_eq!(hatch("api", None, Some(("clad", "Clad"))), Ok(Hatching::Change));
+        assert_eq!(pets.shown()[0].born, born, "no new egg for a change");
+    }
+
+    #[test]
+    fn the_starter_pet_shows_the_most_urgent_project_without_a_pet() {
+        let mut store = Store::default();
+        for project in [STARTER, "api"] {
+            hatch_in(&mut store, project, None);
+        }
+        let starter = |views: &[PetView]| fold(views, &store).into_iter().find(|v| v.project == STARTER).unwrap();
+        assert_eq!(starter(&[]).state, PetState::Sleep);
+        let view = |project: &str, state| PetView { project: project.into(), text: Some("busy".into()), ..view(state) };
+        let views = [view("api", PetState::Wait), view("docs", PetState::Error), view("web", PetState::Work)];
+        let shown = starter(&views);
+        assert_eq!((shown.state, shown.text.as_deref()), (PetState::Error, Some("docs: busy")));
+        // Its projects can still get their own pet, and its own place is never offered.
+        assert_eq!(without_pet(&views, &store), ["docs", "web"]);
     }
 
     #[test]
