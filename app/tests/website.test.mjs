@@ -85,3 +85,12 @@ test("the character wall names no number, which would go stale, and says how to 
   assert.doesNotMatch(wall, /\d+ characters/);
   assert.match(wall, /agentpaw-avatars#send-it-in/);
 });
+
+test("the download links fetch the installer itself, under the name each release gives it", () => {
+  const release = fs.readFileSync(path.join(root, ".github/workflows/release.yml"), "utf8");
+  assert.match(release, /gh release create "\$TAG" out\/\*-setup\.exe agentpaw-setup\.exe /);
+  const links = [...read("index.html").matchAll(/href="([^"]*\/releases\/[^"]*)"/g)].map((m) => m[1]);
+  assert.equal(links.length, 3);
+  for (const link of links) assert.equal(link, "https://github.com/clowneon1/agentpaw/releases/latest/download/agentpaw-setup.exe");
+  for (const page of PAGES) assert.match(read(page), /class="star" href="https:\/\/github\.com\/clowneon1\/agentpaw"/);
+});

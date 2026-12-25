@@ -61,6 +61,7 @@ code { font: .95em ui-monospace, "Cascadia Mono", Consolas, monospace; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font-weight: 700; font-size: 1.25rem; }
 .theme { display: grid; place-items: center; width: 44px; height: 44px; border: 0; background: none; border-radius: 50%; }
 .theme[hidden] { display: none; }
+.star { display: inline-flex; align-items: center; gap: 8px; }
 
 .actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
 .button { display: inline-block; background: var(--ink); color: var(--on-ink); font-weight: 700; text-decoration: none; border: var(--hand) solid var(--ink); padding: 11px 22px; border-radius: 14px; }

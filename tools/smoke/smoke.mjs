@@ -180,7 +180,7 @@ await check("10b1. a pet with its own avatar never shows another character first
   await page.send("Page.enable");
   await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__drawn = [];
     new MutationObserver(() => { for (const e of document.querySelectorAll(".pet-egg, [aria-label^='Pet: ']")) {
-      const what = e.matches(".pet-egg, [aria-label='Pet: egg']") ? "egg" : e.style.backgroundImage.startsWith('url("data:') ? "own" : e.style.backgroundImage;
+      const what = e.matches(".pet-egg, [aria-label='Pet: egg']") ? "egg" : e.style.backgroundImage.startsWith('url("blob:') ? "own" : e.style.backgroundImage;
       if (window.__drawn.at(-1) !== what) window.__drawn.push(what);
     } }).observe(document, { subtree: true, childList: true, attributes: true });` });
   const drawn = async () => {
@@ -271,6 +271,50 @@ await check("18. a long menu scrolls inside the window", async () => {
     m.scrollTop = 9999; const b = m.getBoundingClientRect(); const last = m.lastElementChild.getBoundingClientRect(); return { scrolled: m.scrollTop > 0, fits: b.bottom <= innerHeight, reached: last.bottom <= b.bottom }; })()`);
   await pet.run(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
   must(r.scrolled && r.fits && r.reached, JSON.stringify(r));
+});
+await check("23. the size slider: the menu stays under the mouse, the feet stay in place, and it is remembered", async () => {
+  const look = () => pet.run(`(() => { const box = (q) => document.querySelector(q)?.getBoundingClientRect(); const r = box(".pet-cat [role=button]"), m = box(".pet-menu");
+    return { w: innerWidth, h: innerHeight, pet: Math.round(r.width), feet: [screenX + r.x + r.width / 2, screenY + box(".pet-cat").bottom].map(Math.round), menu: m && [screenX + m.x, screenY + m.y].map(Math.round) }; })()`);
+  const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 2);
+  const slide = async (to) => {
+    await pet.run(`document.querySelector(".pet-cat").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
+    await until("the menu opens", () => pet.run(`innerWidth > 300 && !!document.querySelector(".size-slider")`));
+    const start = await look();
+    const at = await pet.run(`(() => { const r = document.querySelector(".size-slider").getBoundingClientRect(); return { x: r.x + 8 + (r.width - 16) * document.querySelector(".size-slider").getAttribute("aria-valuenow") / 150 - (r.width - 16) / 3, y: r.y + r.height / 2, w: r.width - 16 }; })()`);
+    const mouse = (type, x, y) => pet.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+    await mouse("mousePressed", at.x, at.y);
+    await pet.run(`document.querySelector(".size-slider").focus(); document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "${to}", bubbles: true, cancelable: true }))`);
+    const during = await until("the slider's window", async () => { const l = await look(); return l.h >= 412 && near(l.menu, start.menu) && l; });
+    must(near(during.feet, start.feet), `moved while sliding: ${JSON.stringify({ start, during })}`);
+    await mouse("mouseReleased", at.x, at.y);
+    await pet.run(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+    return until("the menu closes", async () => { const l = await look(); return !l.menu && l.w <= 400 && l; });
+  };
+  await pet.invoke("plugin:window|set_position", { value: { Logical: { x: 500, y: 420 } } });
+  await sleep(300);
+  const before = await look();
+  await slide("End");
+  const big = await until("the largest pet", async () => { const l = await look(); return l.w === 400 && l.h === 412 && l; });
+  must(big.pet > 270 && near(big.feet, before.feet), JSON.stringify({ before, big }));
+  must(Object.values(JSON.parse(fs.readFileSync(path.join(data, "placements.json"), "utf8")).sizes).includes(200), "not saved");
+  await slide("Home");
+  const small = await until("the smallest pet", async () => { const l = await look(); return l.w === 256 && l.h === 178 && l; });
+  must(small.pet < 80 && near(small.feet, before.feet), JSON.stringify({ before, small }));
+  await pet.invoke("set_pet_size", { project: await pet.run("window.__PET_PROJECT__"), percent: 100, feet: [128, 128] });
+  await until("the normal size again", async () => (await look()).h === 256);
+  // Closed at once, while the window is still making room for the slider.
+  for (let i = 0; i < 3; i++) {
+    const was = await look();
+    await pet.run(`document.querySelector(".pet-cat").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
+    await until("the menu opens", () => pet.run(`innerWidth > 300 && !!document.querySelector(".size-slider")`));
+    await pet.run(`(() => { const key = (at, key) => at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); key(document.querySelector(".size-slider"), "End"); setTimeout(() => key(window, "Escape"), 0); })()`);
+    await sleep(700);
+    const now = await look();
+    must(!now.menu && now.w === 400 && now.h === 412 && near(now.feet, was.feet), `closed at once: ${JSON.stringify({ was, now })}`);
+    await pet.invoke("set_pet_size", { project: await pet.run("window.__PET_PROJECT__"), percent: 100, feet: [200, 362] });
+    await until("the normal size again", async () => (await look()).h === 256);
+  }
+  return `${before.pet} to ${big.pet} and ${small.pet} px`;
 });
 await check("10c. Settings offers the active project, and hatches it", async () => {
   await pet.invoke("open_settings");
@@ -411,6 +455,16 @@ await check("15. About shows the version and who made it", async () => {
   await settings.press("About");
   must((await settings.run(`document.querySelector(".about-credit a")?.href`)) === "https://github.com/clowneon1", "no link to the author");
   return until("version", async () => (await settings.text()).match(/agentpaw \d+\.\d+\.\d+/)?.[0]);
+});
+await check("22. About asks GitHub for the newest version, and links its notes", async () => {
+  await settings.press("About");
+  const said = await until("an answer", async () => (await settings.text()).match(/You're on the latest version|Version \d+\.\d+\.\d+ is here/)?.[0], 40_000);
+  must((await settings.text()).includes("Release notes"), "no release notes button");
+  const list = () => settings.run(`document.querySelector(".whats-new")?.open`);
+  const was = await list();
+  await settings.run(`document.querySelector(".whats-new summary").click()`);
+  must(typeof was === "boolean" && (await list()) === !was, "What's new does not fold");
+  return said;
 });
 await check("11. a moved pet comes back to its spot after a restart", async () => {
   await pet.invoke("plugin:window|set_position", { value: { Physical: { x: 333, y: 222 } } });

@@ -1,5 +1,6 @@
-/* Pet window: transparent. The window is 256x256, or wider while the menu is open.
-   The cat has a fixed position, so it doesn't move on screen when the window grows. */
+/* Pet window: transparent. The window is 256x256 for a medium pet, or wider while the
+   menu is open. petSize.ts says where things go at each size; the pet is placed from the left and
+   top, so it doesn't move on screen when the window grows for the menu. */
 
 html,
 body,
@@ -37,11 +38,11 @@ body,
   pointer-events: none;
 }
 
-/* 144 x 156 sprite centred in the 256 x 256 window. */
+/* The sprite is 144 x 156 at medium size. */
 .pet-cat {
   position: absolute;
-  left: 56px;
-  top: 50px;
+  left: var(--pet-left);
+  top: var(--pet-top);
 }
 
 /* Speech bubble over the pet: the pet's name, then one or two lines of what is happening. A
@@ -56,7 +57,7 @@ body,
   --bubble-line: 1px;
   position: absolute;
   top: 6px;
-  left: 128px;
+  left: var(--pet-middle);
   transform: translateX(-50%);
   box-sizing: border-box;
   width: max-content;
@@ -432,10 +433,10 @@ body,
 .pet-menu {
   position: absolute;
   z-index: 11;
-  left: 212px;
-  top: 16px;
+  left: var(--menu-left);
+  top: var(--menu-top);
   width: 184px;
-  max-height: calc(100% - 32px); /* a long list scrolls inside the window */
+  max-height: calc(100% - var(--menu-top) - 16px); /* a long list scrolls inside the window */
   overflow-y: auto;
   scrollbar-width: thin;
   box-sizing: border-box;
@@ -465,6 +466,57 @@ body,
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 100ms ease-out;
+}
+
+.pet-menu-size {
+  padding: 6px 12px 8px;
+}
+
+.size-words {
+  display: flex;
+  justify-content: space-between;
+}
+
+.size-words .num {
+  color: var(--on-surface-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A 4 px line with a 16 px handle at --at (0 to 1). The whole 24 px takes the mouse. */
+.size-slider {
+  position: relative;
+  height: 24px;
+  border-radius: 8px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.size-slider::before,
+.size-slider::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.size-slider::before {
+  inset-inline: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(var(--primary) 0 0) 0 / calc(8px + (100% - 16px) * var(--at)) 100% no-repeat var(--outline);
+}
+
+.size-slider::after {
+  left: calc((100% - 16px) * var(--at));
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.size-slider:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .pet-menu-toggle {

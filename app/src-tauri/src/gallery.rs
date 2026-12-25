@@ -1,7 +1,7 @@
 //! The avatar gallery: extra avatars in a public GitHub repo, downloaded one at a time.
 //!
-//! This is the only part of agentpaw that uses the internet, and only when the user opens the
-//! gallery or downloads an avatar. Everything is read from one fixed repo over HTTPS. A sheet
+//! Only this and update.rs use the internet, and only when the user opens the gallery or the About
+//! tab, or downloads something there. Everything is read from one fixed repo over HTTPS. A sheet
 //! must match the size and SHA-256 in the catalog, and is then checked like any imported one.
 
 use std::io::Read;
@@ -64,13 +64,18 @@ pub type Fetch<'a> = &'a dyn Fn(&str, u64) -> Result<Vec<u8>, String>;
 
 /// Reads an address over HTTPS, following no redirects.
 pub fn fetch(url: &str, limit: u64) -> Result<Vec<u8>, String> {
-    get(url, limit, true, &|_| ())
+    get(url, limit, true, 0, &|_| ())
 }
 
 /// Like `fetch`, and reports how much of an avatar's sheet is here, 0 to 100. The sheet's limit is
 /// its exact size. The list is small and says nothing.
 pub fn fetch_reporting(on_percent: &dyn Fn(u8)) -> impl Fn(&str, u64) -> Result<Vec<u8>, String> + '_ {
-    move |url, limit| if url.ends_with("/catalog.json") { fetch(url, limit) } else { get(url, limit, true, on_percent) }
+    move |url, limit| if url.ends_with("/catalog.json") { fetch(url, limit) } else { get(url, limit, true, 0, on_percent) }
+}
+
+/// Like `fetch_reporting`, for a release's installer, which GitHub keeps at another address.
+pub fn fetch_release(on_percent: &dyn Fn(u8)) -> impl Fn(&str, u64) -> Result<Vec<u8>, String> + '_ {
+    move |url, limit| if url == crate::update::LATEST { fetch(url, limit) } else { get(url, limit, true, 3, on_percent) }
 }
 
 /// Looks up a host as usual, but puts the address that answers first at the front. GitHub has eight,
@@ -108,25 +113,26 @@ fn quickest(addresses: &[SocketAddr]) -> Option<usize> {
     answers.recv().ok()
 }
 
-fn get(url: &str, limit: u64, https_only: bool, on_percent: &dyn Fn(u8)) -> Result<Vec<u8>, String> {
+fn get(url: &str, limit: u64, https_only: bool, redirects: u32, on_percent: &dyn Fn(u8)) -> Result<Vec<u8>, String> {
     use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
     // The TLS and certificates of the system (Schannel on Windows).
     let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
     let config = ureq::Agent::config_builder()
         .tls_config(tls)
         .https_only(https_only)
-        .max_redirects(0)
+        .max_redirects(redirects)
         .user_agent("agentpaw")
         .timeout_connect(Some(Duration::from_secs(10)))
-        .timeout_global(Some(Duration::from_secs(120)))
+        .timeout_recv_response(Some(Duration::from_secs(30)))
+        .timeout_global(Some(Duration::from_secs(600)))
         .build();
     let agent = ureq::Agent::with_parts(config, DefaultConnector::default(), QuickestFirst::default());
     let mut reply = agent.get(url).call().map_err(|e| match e {
-        ureq::Error::StatusCode(code) => format!("the avatar gallery answered with an error ({code}); try again later"),
-        _ => "could not reach the avatar gallery; check your internet connection".to_string(),
+        ureq::Error::StatusCode(code) => format!("GitHub answered with an error ({code}); try again later"),
+        _ => "could not reach GitHub; check your internet connection".to_string(),
     })?;
     if reply.status().as_u16() != 200 {
-        return Err(format!("the avatar gallery answered with an error ({}); try again later", reply.status().as_u16()));
+        return Err(format!("GitHub answered with an error ({}); try again later", reply.status().as_u16()));
     }
     let mut body = reply.body_mut().with_config().limit(limit).reader();
     let (mut bytes, mut chunk, mut told) = (Vec::new(), [0; 16 * 1024], None);
@@ -360,16 +366,17 @@ mod tests {
                 let _ = request.respond(reply);
             }
         });
-        let get = |url: &str, limit, https_only| get(url, limit, https_only, &|_| ());
+        let get = |url: &str, limit, https_only| get(url, limit, https_only, 0, &|_| ());
         assert_eq!(get(&format!("{base}/ok"), 5, false).unwrap(), b"12345");
         assert!(get(&format!("{base}/ok"), 4, false).unwrap_err().contains("larger"));
         assert!(get(&format!("{base}/missing"), 5, false).unwrap_err().contains("404"));
         assert!(get(&format!("{base}/moved"), 5, false).is_err());
+        assert_eq!(super::get(&format!("{base}/moved"), 5, false, 1, &|_| ()).unwrap(), b"12345");
         assert!(fetch(&format!("{base}/ok"), 5).is_err(), "plain http is refused");
         assert!(get("http://127.0.0.1:1/", 5, false).unwrap_err().contains("internet connection"));
 
         let told = RefCell::new(Vec::new());
-        super::get(&format!("{base}/big"), 400_000, false, &|p| told.borrow_mut().push(p)).unwrap();
+        super::get(&format!("{base}/big"), 400_000, false, 0, &|p| told.borrow_mut().push(p)).unwrap();
         let told = told.into_inner();
         assert_eq!((told[0], *told.last().unwrap()), (0, 100));
         assert!(told.len() > 3 && told.windows(2).all(|w| w[0] < w[1]), "each step once, going up: {told:?}");

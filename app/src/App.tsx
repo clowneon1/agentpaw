@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent as ReactMouseEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { LogicalSize, PhysicalPosition } from "@tauri-apps/api/dpi";
 import { listen } from "@tauri-apps/api/event";
@@ -76,6 +76,8 @@ import {
   successMoment,
   type EffectId,
 } from "./life";
+import { petLayout, roomLayout } from "./petSize";
+import { SizeSlider } from "./SizeSlider";
 import { EGG_FPS, EGG_FRAMES, eggMs, loadEggSheet, pickEggRow } from "./eggs";
 import { WANDER_MIN_MS, WANDER_SPREAD_MS, WANDER_UNTOUCHED_MS, planWalk, walkAt, type Walk } from "./wander";
 
@@ -112,10 +114,6 @@ function Effects({ id }: { id: EffectId }) {
 
 const DEV_SHOWN_KEY = "agentpaw.devActionsShown";
 
-// Window sizes. The cat stays put on screen: the window grows to the right for the menu.
-const PET_WINDOW = { w: 256, h: 256 };
-const MENU_WINDOW = { w: 400, h: 300 };
-
 // Movement past this many pixels turns a press into a drag, not a click.
 const DRAG_THRESHOLD_PX = 4;
 // A press this long without moving picks the pet up; a shorter one is a click.
@@ -124,7 +122,7 @@ const HOLD_MS = 180;
 const SWING_MS = 150;
 
 function resizeWindow(size: { w: number; h: number }) {
-  getCurrentWindow()
+  return getCurrentWindow()
     .setSize(new LogicalSize(size.w, size.h))
     .catch(() => {});
 }
@@ -269,7 +267,14 @@ function App() {
   const [hideAfterMs, setHideAfterMs] = useState(300_000);
   const [loadedSheet, setLoadedSheet] = useState<Sheet | null>(null);
   const ready = loadedSheet !== null; // nothing is drawn before, so no other character shows first
-  const sheet = loadedSheet ?? BUNDLED_SHEET;
+  const [savedSize, setSavedSize] = useState(100); // how large the pet is, in percent
+  // The slider is in use: the size it shows, and the size it started from. See roomLayout.
+  const [sizing, setSizing] = useState<{ from: number; percent: number } | null>(null);
+  const size = sizing?.percent ?? savedSize;
+  const sheet = useMemo(() => {
+    const full = loadedSheet ?? BUNDLED_SHEET;
+    return { ...full, scale: (full.scale * size) / 100 };
+  }, [loadedSheet, size]);
   const [anims, setAnims] = useState<Record<PetState, Anim>>(ANIMS);
   const [acknowledged, setAcknowledged] = useState(false);
   const [message, setMessage] = useState(() => pickMessage(ATTENTION_MESSAGES));
@@ -301,13 +306,41 @@ function App() {
     () => localStorage.getItem(DEV_SHOWN_KEY) !== "0",
   );
 
+  // The pet stays put on screen: the window grows to the right for the menu.
+  const layout = sizing ? roomLayout(sizing.from, sizing.percent) : petLayout(size, menuOpen);
   const openMenuWindow = () => {
     setMenuOpen(true);
-    resizeWindow(MENU_WINDOW);
+    resizeWindow(petLayout(size, true).window);
+  };
+  const roomMade = useRef<Promise<void>>(Promise.resolve());
+  // After the slider the app sizes and places the window, and saves the size. The window must have
+  // its room by then: made later, it would undo this.
+  const saveSize = async () => {
+    if (!sizing) return;
+    await roomMade.current;
+    setSavedSize(sizing.percent);
+    setSizing(null);
+    await invoke("set_pet_size", { project: PROJECT, percent: sizing.percent, feet: [layout.feet.x, layout.feet.y] });
   };
   const closeMenu = () => {
     setMenuOpen(false);
-    resizeWindow(PET_WINDOW);
+    if (sizing) saveSize().catch(() => {});
+    else resizeWindow(petLayout(size, false).window);
+  };
+  const slide = (percent: number) => {
+    if (sizing) return setSizing({ ...sizing, percent });
+    setSizing({ from: size, percent });
+    // Room for every size, without moving anything on screen.
+    const room = roomLayout(size, percent);
+    const win = getCurrentWindow();
+    roomMade.current = Promise.all([win.outerPosition(), win.scaleFactor()])
+      .then(async ([at, scale]) => {
+        await resizeWindow(room.window);
+        const x = Math.round(at.x - (room.feet.x - layout.feet.x) * scale);
+        const y = Math.round(at.y - (room.feet.y - layout.feet.y) * scale);
+        await win.setPosition(new PhysicalPosition(x, y));
+      })
+      .catch(() => {});
   };
 
   // Only the pet itself takes the mouse. While the mouse is over this window the app sends where
@@ -332,13 +365,13 @@ function App() {
     if (!menuOpen) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
-        setMenuOpen(false);
-        resizeWindow(PET_WINDOW);
+        closeMenu();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [menuOpen]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [menuOpen, size, sizing]);
 
   useEffect(() => {
     // Each window shows only its own project's pet. Outside the Tauri shell the calls fail and
@@ -351,6 +384,7 @@ function App() {
       setOwnAvatar(mine.avatar ?? null);
       setTool(mine.tool ?? null);
       setBorn(mine.born ?? null);
+      setSavedSize(mine.size ?? 100);
       // Another pet appeared: wave at a friend.
       const projects = views.map((v) => v.project);
       const before = knownProjects;
@@ -795,7 +829,10 @@ function App() {
     }
     if (item.action === "release-pet") {
       // Closes this window; the project's sessions are no longer shown.
-      invoke("release_pet", { project: PROJECT }).catch(() => {});
+      saveSize()
+        .catch(() => {})
+        .then(() => invoke("release_pet", { project: PROJECT }))
+        .catch(() => {});
       return;
     }
     const stateName = devStateFor(item.action);
@@ -806,8 +843,16 @@ function App() {
     closeMenu();
   };
 
+  const places = {
+    "--pet-left": `${layout.left}px`,
+    "--pet-top": `${layout.top}px`,
+    "--pet-middle": `${layout.feet.x}px`,
+    "--menu-left": `${layout.menuLeft}px`,
+    "--menu-top": `${layout.menuTop}px`,
+  } as CSSProperties;
+
   return (
-    <main className={away && saying === null ? "pet-window pet-away" : "pet-window"} onContextMenu={openMenu}>
+    <main className={away && saying === null ? "pet-window pet-away" : "pet-window"} style={places} onContextMenu={openMenu}>
       {ready && bubble && !menuOpen && (
         <div
           className={bubble.alert ? "pet-bubble pet-bubble-alert" : "pet-bubble"}
@@ -910,6 +955,13 @@ function App() {
                 return (
                   <li key={`head-${i}`} className="pet-menu-header" role="presentation">
                     {item.label}
+                  </li>
+                );
+              }
+              if (item.kind === "size") {
+                return (
+                  <li key="size" className="pet-menu-size" role="none">
+                    <SizeSlider percent={size} onChange={slide} />
                   </li>
                 );
               }

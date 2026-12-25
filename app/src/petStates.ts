@@ -54,6 +54,7 @@ export interface PetView {
   avatar?: string | null; // a hatched pet's own avatar id; null uses the avatar setting
   tool?: string | null; // the tool in use while working ("Read", "Grep"); never its input
   born?: number | null; // when the pet was hatched, ms since 1970
+  size?: number | null; // how large it is, in percent; missing is 100
 }
 
 /** This window's view from the list. A project with no sessions is asleep. */

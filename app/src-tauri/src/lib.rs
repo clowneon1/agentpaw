@@ -9,6 +9,7 @@ mod hooks;
 mod imagesize;
 mod placement;
 mod settings;
+mod update;
 mod windows;
 
 use std::path::PathBuf;
@@ -174,6 +175,35 @@ async fn gallery_download(app: tauri::AppHandle, id: String) -> Result<avatar::A
     Ok(saved)
 }
 
+/// The newest release on GitHub. Runs only when the user opens the About tab.
+#[tauri::command]
+async fn update_check(app: tauri::AppHandle) -> Result<update::Update, String> {
+    let current = app.package_info().version.to_string();
+    blocking(move || update::check(&current, update::installed(), &gallery::fetch)).await
+}
+
+/// Downloads the newest release, starts its installer and quits, so that files can be replaced.
+/// Settings hears "update-progress" on the way.
+#[tauri::command]
+async fn update_install(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Emitter;
+    if !update::installed() {
+        return Err("this copy was not installed, so it can't update itself; use the release page".into());
+    }
+    let teller = app.clone();
+    let current = app.package_info().version.to_string();
+    blocking(move || {
+        let tell = |percent: u8| {
+            let _ = teller.emit_to("settings", "update-progress", percent);
+        };
+        let folder = std::env::temp_dir().join("agentpaw-update");
+        update::run(&update::download(&current, &folder, &gallery::fetch_release(&tell))?)
+    })
+    .await?;
+    app.exit(0);
+    Ok(())
+}
+
 /// Deletes a downloaded avatar (`id` is its id on this computer). Whatever used it goes back
 /// to the default.
 #[tauri::command]
@@ -299,6 +329,16 @@ fn check_avatar(avatar: Option<&str>) -> Result<(), String> {
 async fn set_pet_avatar(app: tauri::AppHandle, project: String, avatar: Option<String>) -> Result<(), String> {
     check_avatar(avatar.as_deref())?;
     on_main(&app, move |app| windows::set_avatar(app, &project, avatar.as_deref()))
+}
+
+/// Makes a pet larger or smaller, in percent. `feet` is where its feet are in the window now.
+#[tauri::command]
+async fn set_pet_size(app: tauri::AppHandle, project: String, percent: u32, feet: (f64, f64)) -> Result<(), String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    on_main(&app, move |app| {
+        let _ = tx.send(windows::set_size(app, &project, percent, feet));
+    })?;
+    rx.recv().map_err(|e| e.to_string())?
 }
 
 /// Renames a pet. Returns the name as saved.
@@ -428,6 +468,8 @@ pub fn run() {
             gallery_list,
             gallery_download,
             gallery_remove,
+            update_check,
+            update_install,
             open_character,
             open_settings,
             hatch_pet,
@@ -435,6 +477,7 @@ pub fn run() {
             release_pet,
             rename_pet,
             set_pet_avatar,
+            set_pet_size,
             set_pet_away,
             set_pet_solid,
             list_pets,
