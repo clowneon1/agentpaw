@@ -9,6 +9,7 @@ import {
   HATCH_FRESH_MS,
   LOOP_FPS,
   LOVE_PETS,
+  EFFECT_MS,
   MOMENT_EFFECT,
   PHEW_AFTER_MS,
   WORRIED_AFTER_MS,
@@ -105,4 +106,14 @@ test("effects: each moment effect and state effect is drawn in App.css", () => {
   assert.equal(stateEffect("error", true), null, "calm errors don't sweat");
   for (const id of Object.keys(MOMENT_EFFECT)) assert.ok(MOMENTS[id], id);
   for (const spec of Object.values(MOMENTS)) if (spec.fallback) assert.ok(css.includes(`.${spec.fallback} {`), spec.fallback);
+});
+
+test("a pat makes one drawn heart, gone before its time is up", () => {
+  const css = readFileSync(new URL("../src/App.css", import.meta.url), "utf8");
+  const app = readFileSync(new URL("../src/App.tsx", import.meta.url), "utf8");
+  assert.equal(MOMENT_EFFECT.petted, "heart");
+  assert.equal(app.match(/const HEART = \(([\s\S]*?)\n\);/)[1].match(/<span/g).length, 1);
+  assert.match(app, /id === "heart" \? HEART : Array/);
+  const seconds = Number(css.match(/animation: fx-heart ([\d.]+)s/)[1]);
+  assert.ok(seconds * 1000 < EFFECT_MS, `${seconds}s`);
 });

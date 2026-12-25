@@ -1,7 +1,8 @@
 // What the ten gallery avatars (gallery.mjs) are drawn with: shaded shapes, faces, arms and props.
 // They live on a board 400 wide with the feet at y 404; `frame` puts that board into a sheet frame.
 
-import { HOLD, closedLaptop, shellHat, shells, snooze } from "./critters.mjs";
+import { HOLD, shellHat, shells, snooze } from "./critters.mjs";
+import { makeProps } from "./props.mjs";
 
 let ids = 0; // gradients and clip paths need a name of their own
 let INK = "#222", SHADE = "#3a1466";
@@ -50,6 +51,7 @@ export const write = (text, c = INK, k = 1, w = 6) => [...text].map((ch, i) => T
 /** One glossy eye. side is -1 or 1, r its size, c the glow low in the eye. */
 export function eye(kind, side, x, y, r, c, p) {
   if (kind === "wink") kind = side > 0 ? "happy" : "open";
+  if (kind === "peer") kind = side > 0 ? "open" : "half";
   if (kind === "peek") kind = side > 0 ? "open" : "closed";
   if (kind === "lens") kind = side > 0 ? "wide" : "open";
   if (kind === "closed") return L(`M${x - r},${y - 2} Q${x},${y + r * 0.9} ${x + r},${y - 2}`, 7);
@@ -67,6 +69,7 @@ export function eye(kind, side, x, y, r, c, p) {
 }
 export function brows(kind, gap, y, r, w = 6) {
   if (!kind) return "";
+  if (kind === "peer") return L(`M${200 + gap - r * 0.9},${y - r * 2} Q${200 + gap + r * 0.1},${y - r * 2.75} ${200 + gap + r * 1.1},${y - r * 1.9}`, w + 1);
   const x = 200 - gap, d = { soft: [-0.7, -1.75, 0, -2.1, 0.7, -1.75], worried: [-1.25, -1.45, -0.2, -1.85, 0.7, -2.05], angry: [-1.2, -1.95, -0.2, -1.6, 0.9, -1.3] }[kind];
   if (!d) throw new Error(`unknown brow: ${kind}`);
   const [a, b, e, f, g, h] = d.map((v) => v * r);
@@ -127,7 +130,7 @@ export function arms(p, a) {
   const places = { ...PLACES, ...a.places }, sleeve = a.draw ?? ((d) => limb(d, a.c, a.w)), [sx, sy] = a.from;
   const fist = (x, y, c = a.hand ?? a.c) => S(el(x, y, a.fist ?? 18, (a.fist ?? 18) * 0.92), c, { k: 5, w: 7 }) + (a.claw?.(x, y + 8) ?? "");
   const one = (side) => {
-    let kind = side < 0 ? p.L : p.R, [x, y] = places[kind] ?? (a.own?.[kind] ? [0, 0] : []);
+    let kind = side < 0 ? p.L : p.R; if (kind === "none") return ["", ""]; let [x, y] = places[kind] ?? (a.own?.[kind] ? [0, 0] : []);
     if (x === undefined) throw new Error(`unknown arm place: ${kind}`);
     if (p.rest > 0.3 && a.lies !== false) [kind, [x, y]] = ["paw", places.paw];
     if (p.closed && kind.startsWith("key")) [kind, [x, y]] = ["belly", places.belly];
@@ -148,7 +151,7 @@ export function arms(p, a) {
 
 // ---------- props ----------
 
-export function laptop(c, mark, icon) {
+function laptop(c, mark, icon) {
   return S("M116,316 Q116,306 127,306 H273 Q284,306 284,316 L290,392 H110Z", c, { k: 7, inside: F("M128,306 H176 L150,392 H112Z", "#fff", 0.16) + glow(200, 350, 44, mark, 0.55) }) + F(icon, mark)
     + S("M94,391 H306 Q306,407 291,407 H109 Q94,407 94,391Z", mix(c, "#ffffff", 0.12), { k: 4, w: 7, top: 3 });
 }
@@ -161,17 +164,30 @@ export const ICON = {
   sound: "M176,344 h8 v18 h-8z M190,334 h8 v38 h-8z M204,346 h8 v14 h-8z M218,338 h8 v30 h-8z",
 };
 export const holding = (p, y) => (p.hold ? at(200, y, T("scale(2.3)", HOLD[p.hold](0, 0, INK))) : "");
-export const shut = (p) => (p.closed ? at(200, 404, T("scale(2.3)", closedLaptop(INK))) : "");
+/** The laptop on the ground in front of them: open, shut, or not there. */
+export const computer = (p, c, mark, icon) => (p.laptop ? laptop(c, mark, icon) : p.closed ? S("M94,391 V384 Q94,376 104,376 H296 Q306,376 306,384 V391 Q306,407 291,407 H109 Q94,407 94,391Z", c, { k: 4, w: 7, top: 3, inside: L("M94,391 H306", 5) }) : "");
 export const hat = (p, y, k = 2.2) => (p.hat ? at(200, y, T(`scale(${k})`, shellHat(0, p.hatR, INK))) : "");
 /** A headband, cut to the shape of the head. */
 export const band = (p, head, y, c) => (p.band ? clip(head, L(`M40,${y + 14} Q200,${y - 22} 360,${y + 14}`, 38) + L(`M40,${y + 14} Q200,${y - 22} 360,${y + 14}`, 23, c)) : "");
 export function magnifier(p, x, y) {
   if (!p.glass) return "";
+  x += p.glass[0];
+  y += p.glass[1];
   const rod = `M${x + 33},${y + 35} L${x + 66},${y + 88}`;
   return L(rod, 22) + L(rod, 10, "#ffc84a") + F(el(x, y, 46), "#dff1fb", 0.3) + L(el(x, y, 46), 19) + L(el(x, y, 46), 7.5, "#ffc84a") + L(`M${x - 28},${y - 14} Q${x - 20},${y - 30} ${x - 4},${y - 32}`, 6, "#fff");
 }
 
 // ---------- a whole frame ----------
+
+let drawn = [];
+const gather = (f) => { const before = drawn; drawn = []; f(); const all = drawn.join(""); drawn = before; return all; };
+const pen = {
+  s: (d, c, w = 6) => drawn.push(w < 0.1 ? F(d, c) : S(d, c, { k: 5, w, top: 3 })), l: (d, c, w = 5) => drawn.push(L(d, w, c)), flat: (d, c, o) => drawn.push(F(d, c, o)),
+  at: (x, y, r, k, f) => drawn.push(T(`translate(${x},${y}) rotate(${r}) scale(${k})`, gather(f))),
+};
+const PROPS = makeProps(pen);
+/** The small things a scene (scenes.mjs) puts around somebody. */
+const things = (list, ink) => { pen.ink = ink; return gather(() => PROPS.put(list)); };
 
 const SIZE = 0.435; // of the board, in a frame
 /** Turns a character into the draw function that sheetSvg in maple.mjs wants. */
@@ -182,7 +198,8 @@ export const frame = ({ ink, shade, draw, fx = "#ffd25e", fxShape, z = [58, -138
   const spark = fxShape ?? star;
   const drops = !k ? "" : p.spray ? [[158, 262, 7], [242, 268, 6], [140, 292, 5], [256, 294, 7]].map(([x, y, r]) => F(el(x, y, r), "#bfe3f3") + L(el(x, y, r), 4)).join("")
     : spark(26 - 26 * k, 130 - 90 * k, 0.6 + 0.7 * k, fx) + spark(376 + 24 * k, 110 - 90 * k, 0.7 + 0.7 * k, fx) + spark(338 + 14 * k, 30 - 40 * k, 0.4 + 0.4 * k, fx);
-  const whole = T(`skewX(${-p.lean * 0.4}) scale(${1 + (1 - sy) * 0.4},${sy}) scale(${size}) translate(-200,-406)`, draw(p) + drops);
+  const whole = T(`skewX(${-p.lean * 0.4}) scale(${1 + (1 - sy) * 0.4},${sy}) scale(${size}) translate(-200,-406)`, draw(p) + things(p.on, ink) + drops);
   const around = (p.shells ? shells(INK) : "") + (p.ball ? HOLD.ball(p.ball[0], p.ball[1], INK) : "") + (p.teaDown ? HOLD.tea(-78, -12, INK) : "");
-  return at(96, 197, at(0, -p.up - p.hang * 13, p.hang ? T(`rotate(${p.swing},0,-150)`, whole) : whole) + around + (p.z === undefined ? "" : snooze(p.z, ...z, INK)));
+  const still = (list) => (list?.length ? T(`scale(${size}) translate(-200,-406)`, things(list, ink)) : "");
+  return at(96, 197, still(p.behind) + at(0, -p.up - p.hang * 13, p.hang ? T(`rotate(${p.swing},0,-150)`, whole) : whole) + still(p.front) + around + (p.z === undefined ? "" : snooze(p.z, ...z, INK)));
 };

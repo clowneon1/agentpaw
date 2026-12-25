@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
-import { newIds, searchGallery, seenAfter, sizeText, usedCategories, type Catalog } from "./gallery";
+import { INSTALLED, newIds, searchGallery, seenAfter, sizeText, usedCategories, type Catalog } from "./gallery";
 import { DownloadIcon, Note, TrashIcon } from "./icons";
 
 const SEEN_KEY = "agentpaw-gallery-seen";
@@ -53,7 +53,10 @@ export function GalleryView({
 
   const pictureDone = (id: string) => setArrived((before) => new Set(before).add(id));
 
-  const shown = useMemo(() => (catalog ? searchGallery(catalog, query, category) : []), [catalog, query, category]);
+  const shown = useMemo(
+    () => (catalog ? searchGallery(catalog, query, category, installed.flatMap((i) => i.gallery ?? [])) : []),
+    [catalog, query, category, installed],
+  );
 
   const run = async (id: string, work: () => Promise<unknown>) => {
     setBusy(id);
@@ -110,7 +113,7 @@ export function GalleryView({
               onChange={(e) => setQuery(e.target.value)}
             />
             <div className="button-row" role="group" aria-label="Category">
-              {[{ id: "", name: "All" }, ...usedCategories(catalog)].map((c) => (
+              {[{ id: "", name: "All" }, { id: INSTALLED, name: "Installed" }, ...usedCategories(catalog)].map((c) => (
                 <button
                   key={c.id}
                   className={category === c.id ? "chip active" : "chip"}
@@ -126,7 +129,9 @@ export function GalleryView({
               {catalog.avatars.length === 0
                 ? "No avatars here yet. Check back later."
                 : shown.length === 0
-                  ? "No avatars match."
+                  ? category === INSTALLED && !query.trim()
+                    ? "None installed yet. Download one from All."
+                    : "No avatars match."
                   : `${shown.length} ${shown.length === 1 ? "avatar" : "avatars"}${fresh.size ? `, ${fresh.size} new` : ""}`}
             </p>
 
@@ -170,7 +175,7 @@ export function GalleryView({
                       </div>
                       <div className="gallery-foot">
                         <span className="hint">
-                          {busy === a.id ? (have ? "Removing…" : "Downloading…") : have ? "Downloaded" : sizeText(a.sheet.bytes)}
+                          {busy === a.id ? (have ? "Removing…" : "Downloading…") : have ? "Installed" : sizeText(a.sheet.bytes)}
                         </span>
                         {have ? (
                           <>

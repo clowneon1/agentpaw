@@ -161,4 +161,6 @@ jobs:
       - name: Make the draft release
         run: |
           gh run download "$GITHUB_RUN_ID" --name "$ARTIFACT" --dir out
-          gh release create "$TAG" out/*-setup.exe --draft --verify-tag --title "agentpaw $TAG" --generate-notes
+          # The same file under a name that never changes, for the website's download link.
+          cp out/*-setup.exe agentpaw-setup.exe
+          gh release create "$TAG" out/*-setup.exe agentpaw-setup.exe --draft --verify-tag --title "agentpaw $TAG" --generate-notes

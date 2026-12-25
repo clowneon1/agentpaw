@@ -7,6 +7,7 @@ export type MenuItem =
   | { kind: "header"; label: string }
   | { kind: "action"; label: string; action: string }
   | { kind: "toggle"; label: string; checked: boolean; action: string }
+  | { kind: "size" }
   | { kind: "separator" };
 
 export const DEV_STATES: readonly PetState[] = [
@@ -34,11 +35,12 @@ export interface MenuOptions {
   devActionsShown: boolean; // user's show/hide choice
 }
 
-/** Returns the menu items. Settings and Release are always there; test actions only in dev builds. */
+/** Returns the menu items. Settings, Size and Release are always there; test actions only in dev builds. */
 export function buildMenu(opts: MenuOptions): MenuItem[] {
   const items: MenuItem[] = [
     { kind: "header", label: "Pet" },
     { kind: "action", label: "Settings…", action: "open-settings" },
+    { kind: "size" },
     { kind: "action", label: "Release this pet", action: "release-pet" },
   ];
 

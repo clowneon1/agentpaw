@@ -617,6 +617,61 @@
   gap: var(--space-lg);
 }
 
+.update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-md);
+}
+
+.ui .card.update.new {
+  border-color: var(--primary);
+}
+
+.update-text {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.update-text progress {
+  width: 100%;
+  accent-color: var(--primary);
+}
+
+.whats-new {
+  flex-basis: 100%;
+  padding-top: var(--space-md);
+  border-top: 1px solid var(--outline);
+}
+
+.whats-new summary {
+  width: fit-content;
+  border-radius: var(--radius);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.whats-new summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+.whats-new ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  margin: var(--space-sm) 0 0;
+  padding-left: 18px;
+}
+
+.update-actions {
+  display: flex;
+  gap: var(--space-sm);
+}
+
 .title-lg {
   margin: 0;
   font-size: 20px;

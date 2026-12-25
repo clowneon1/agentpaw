@@ -88,6 +88,8 @@ pub struct PetView {
     pub tool: Option<String>,
     /// When the pet was hatched, in ms since 1970, so a new pet can play its hatch once.
     pub born: Option<u64>,
+    /// How large the pet is, in percent. None is 100.
+    pub size: Option<u32>,
 }
 
 const MAX_LABEL: usize = 40;
@@ -349,7 +351,7 @@ impl Pet {
             .map(|(project, (state, _, e))| {
                 let text = summary_text(state, e.tool.as_deref(), e.target.as_deref());
                 let tool = if state == PetState::Work { e.tool.clone() } else { None };
-                PetView { project, state, text, name: None, avatar: None, tool, born: None }
+                PetView { project, state, text, name: None, avatar: None, tool, born: None, size: None }
             })
             .collect()
     }
@@ -789,7 +791,7 @@ mod tests {
         pet.views(now)
             .into_iter()
             .next()
-            .unwrap_or(PetView { project: String::new(), state: PetState::Sleep, text: None, name: None, avatar: None, tool: None, born: None })
+            .unwrap_or(PetView { project: String::new(), state: PetState::Sleep, text: None, name: None, avatar: None, tool: None, born: None, size: None })
     }
 
     #[test]
@@ -936,9 +938,9 @@ mod tests {
         assert_eq!(view_of(&pet, now).text.as_deref(), Some("needs your input"));
         dev_apply(&pet, "clear", None).unwrap();
         pet.apply_detail("s", "session.start", None, Some("p"), None, now);
-        assert_eq!(view_of(&pet, now), PetView { project: "p".into(), state: PetState::Idle, text: None, name: None, avatar: None, tool: None, born: None });
+        assert_eq!(view_of(&pet, now), PetView { project: "p".into(), state: PetState::Idle, text: None, name: None, avatar: None, tool: None, born: None, size: None });
         pet.apply_detail("s", "session.end", None, Some("p"), None, now);
-        assert_eq!(view_of(&pet, now), PetView { project: String::new(), state: PetState::Sleep, text: None, name: None, avatar: None, tool: None, born: None });
+        assert_eq!(view_of(&pet, now), PetView { project: String::new(), state: PetState::Sleep, text: None, name: None, avatar: None, tool: None, born: None, size: None });
     }
 
     #[test]

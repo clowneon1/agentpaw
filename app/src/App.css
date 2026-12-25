@@ -1,5 +1,6 @@
-/* Pet window: transparent. The window is 256x256, or wider while the menu is open.
-   The cat has a fixed position, so it doesn't move on screen when the window grows. */
+/* Pet window: transparent. The window is 256x256 for a medium pet, or wider while the
+   menu is open. petSize.ts says where things go at each size; the pet is placed from the left and
+   top, so it doesn't move on screen when the window grows for the menu. */
 
 html,
 body,
@@ -37,11 +38,11 @@ body,
   pointer-events: none;
 }
 
-/* 144 x 156 sprite centred in the 256 x 256 window. */
+/* The sprite is 144 x 156 at medium size. */
 .pet-cat {
   position: absolute;
-  left: 56px;
-  top: 50px;
+  left: var(--pet-left);
+  top: var(--pet-top);
 }
 
 /* Speech bubble over the pet: the pet's name, then one or two lines of what is happening. A
@@ -56,7 +57,7 @@ body,
   --bubble-line: 1px;
   position: absolute;
   top: 6px;
-  left: 128px;
+  left: var(--pet-middle);
   transform: translateX(-50%);
   box-sizing: border-box;
   width: max-content;
@@ -312,11 +313,28 @@ body,
   font: 700 16px/1 system-ui, sans-serif;
   opacity: 0;
 }
-.fx-hearts span {
-  left: calc(30% + var(--i) * 10%);
-  top: 30%;
-  color: #ff6f9c;
-  animation: fx-rise 1.4s ease-out calc(var(--i) * 0.12s) 1 forwards;
+/* One heart: pops out of the head, beats twice, then floats off. */
+.fx-heart span {
+  left: calc(50% - 22px);
+  top: 14%;
+  transform-origin: 50% 90%;
+  animation: fx-heart 1.55s linear 1 forwards;
+}
+.fx-heart svg {
+  display: block;
+  overflow: visible;
+}
+.fx-heart-shape {
+  fill: #ff7fa3;
+  stroke: #8f2f52;
+  stroke-width: 3.5;
+  stroke-linejoin: round;
+}
+.fx-heart-shine {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 3.5;
+  stroke-linecap: round;
 }
 .fx-sparkles span {
   left: calc(18% + var(--i) * 15%);
@@ -350,10 +368,17 @@ body,
   background: hsl(calc(var(--i) * 36deg) 85% 68%);
   animation: fx-confetti 1.5s ease-out calc(var(--i) * 0.05s) 1 forwards;
 }
-@keyframes fx-rise {
-  0% { opacity: 0; transform: translateY(0) scale(0.6); }
-  20% { opacity: 1; }
-  100% { opacity: 0; transform: translateY(-40px) scale(1.1); }
+@keyframes fx-heart {
+  0% { opacity: 0; transform: translateY(20px) scale(0.2); animation-timing-function: ease-out; }
+  12% { opacity: 1; transform: translateY(-3px) scale(1.12, 1.24); animation-timing-function: ease-in-out; }
+  20% { transform: translateY(1px) scale(1.12, 0.88); animation-timing-function: ease-in-out; }
+  28% { transform: translateY(0) scale(1); animation-timing-function: ease-out; }
+  36% { transform: translateY(-1px) scale(1.2); animation-timing-function: ease-in; }
+  44% { transform: translateY(-1px) scale(1); animation-timing-function: ease-out; }
+  52% { transform: translateY(-2px) scale(1.14); animation-timing-function: ease-in; }
+  62% { opacity: 1; transform: translateY(-3px) scale(1) rotate(0); animation-timing-function: ease-in-out; }
+  82% { opacity: 0.9; transform: translate(4px, -14px) scale(0.94) rotate(7deg); animation-timing-function: ease-in; }
+  100% { opacity: 0; transform: translate(-2px, -28px) scale(0.72) rotate(-5deg); }
 }
 @keyframes fx-twinkle {
   0%, 100% { opacity: 0; transform: scale(0.4) rotate(0); }
@@ -408,10 +433,10 @@ body,
 .pet-menu {
   position: absolute;
   z-index: 11;
-  left: 212px;
-  top: 16px;
+  left: var(--menu-left);
+  top: var(--menu-top);
   width: 184px;
-  max-height: calc(100% - 32px); /* a long list scrolls inside the window */
+  max-height: calc(100% - var(--menu-top) - 16px); /* a long list scrolls inside the window */
   overflow-y: auto;
   scrollbar-width: thin;
   box-sizing: border-box;
@@ -441,6 +466,57 @@ body,
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 100ms ease-out;
+}
+
+.pet-menu-size {
+  padding: 6px 12px 8px;
+}
+
+.size-words {
+  display: flex;
+  justify-content: space-between;
+}
+
+.size-words .num {
+  color: var(--on-surface-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+/* A 4 px line with a 16 px handle at --at (0 to 1). The whole 24 px takes the mouse. */
+.size-slider {
+  position: relative;
+  height: 24px;
+  border-radius: 8px;
+  cursor: pointer;
+  touch-action: none;
+}
+
+.size-slider::before,
+.size-slider::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
+}
+
+.size-slider::before {
+  inset-inline: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(var(--primary) 0 0) 0 / calc(8px + (100% - 16px) * var(--at)) 100% no-repeat var(--outline);
+}
+
+.size-slider::after {
+  left: calc((100% - 16px) * var(--at));
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--primary);
+}
+
+.size-slider:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .pet-menu-toggle {

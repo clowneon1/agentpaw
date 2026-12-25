@@ -46,6 +46,7 @@ test("the prompt reads /hatch and /release the way the app does", () => {
   assert.deepEqual(readCommand("/hatch ember Rusty"), { cmd: "hatch", who: "ember", name: "Rusty" });
   assert.deepEqual(readCommand("  /HATCH Yuzu  Little Biscuit "), { cmd: "hatch", who: "yuzu", name: "Little Biscuit" });
   assert.equal(readCommand("/hatch slime").name, "Slime");
+  assert.deepEqual(readCommand("/hatch biscuit"), { cmd: "hatch", who: "socks", name: "Biscuit" }, "by name when it is not the id");
   assert.equal(readCommand("/hatch", 0.999).who, CAST.at(-1).id);
   assert.equal(readCommand(`/hatch slime ${"x".repeat(40)}`).name.length, 24);
   assert.deepEqual(readCommand("/release Rusty"), { cmd: "release", name: "Rusty" });
@@ -83,4 +84,13 @@ test("the character wall names no number, which would go stale, and says how to 
   const wall = read("index.html").split('id="cast"')[1].split("</section>")[0];
   assert.doesNotMatch(wall, /\d+ characters/);
   assert.match(wall, /agentpaw-avatars#send-it-in/);
+});
+
+test("the download links fetch the installer itself, under the name each release gives it", () => {
+  const release = fs.readFileSync(path.join(root, ".github/workflows/release.yml"), "utf8");
+  assert.match(release, /gh release create "\$TAG" out\/\*-setup\.exe agentpaw-setup\.exe /);
+  const links = [...read("index.html").matchAll(/href="([^"]*\/releases\/[^"]*)"/g)].map((m) => m[1]);
+  assert.equal(links.length, 3);
+  for (const link of links) assert.equal(link, "https://github.com/clowneon1/agentpaw/releases/latest/download/agentpaw-setup.exe");
+  for (const page of PAGES) assert.match(read(page), /class="star" href="https:\/\/github\.com\/clowneon1\/agentpaw"/);
 });

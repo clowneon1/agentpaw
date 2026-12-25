@@ -9,9 +9,10 @@ import { ACTIONS } from "../../app/src/actions.ts";
 import { ART as POSES } from "./critter-poses.mjs";
 import { REST } from "./critters.mjs";
 import {
-  F, ICON, L, S, T, arms, at, band, both, brows, cheeks, clip, dark, el, eye, face, fade, frame, gape, glow, grit, hat, holding, laptop,
-  light, limb, magnifier, mirror, mouth, outside, shine, shut, star, tear, turned, wave, write,
+  F, ICON, L, S, T, arms, at, band, both, brows, cheeks, clip, computer, dark, el, eye, face, fade, frame, gape, glow, grit, hat, holding,
+  light, limb, magnifier, mirror, mouth, outside, shine, star, tear, turned, wave, write,
 } from "./gallery-kit.mjs";
+import { firstScene } from "./scenes.mjs";
 import { SHEET_H, SHEET_W, renderPng, sheetSvg } from "./maple.mjs";
 
 /** Moves a foot: n is 0 (left) or 1. */
@@ -26,7 +27,7 @@ function standing(p, { arm, behind = "", body, shoe, head, low = 96, overBody = 
   const torso = T(`translate(0,${404 * flat}) scale(1,${1 - flat})`, body);
   const feet = p.laptop || p.closed || p.rest > 0.3 ? "" : foot(p, 0, shoe) + foot(p, 1, shoe);
   return behind + (overBody ? "" : back) + (legsBehind ? feet + torso : torso + feet) + (overBody ? back : "")
-    + T(`translate(0,${p.fy * 2 + low * p.rest}) rotate(${p.fr},200,290)`, head) + props + shut(p) + holding(p, arm.holdY - arm.liftBy * p.lift) + front + after;
+    + T(`translate(0,${p.fy * 2 + low * p.rest}) rotate(${p.fr},200,290)`, head) + props + holding(p, arm.holdY - arm.liftBy * p.lift) + front + after;
 }
 
 // ---------- Quackers: the listening rubber duck ----------
@@ -34,7 +35,7 @@ function standing(p, { arm, behind = "", body, shoe, head, low = 96, overBody = 
 function quackers(p) {
   const Y = "#ffd12e", O = "#ff7e29", WING = "#ffc31c";
   const walking = p.walk !== undefined, hop = walking || p.hang ? 10 : 0;
-  const body = "M66,290 C60,232 120,214 190,220 C262,226 326,224 358,172 C398,250 376,400 238,404 H164 C98,402 70,352 66,290Z";
+  const body = "M58,312 C56,246 118,214 200,214 C282,214 344,246 342,312 C340,374 296,404 200,404 C104,404 60,374 58,312Z";
   const lines = p.cross ? "M-18,-12 L18,20 M18,-12 L-18,20" : "M-20,-12 H18 M-20,3 H20 M-20,18 H6";
   const pad = (x, y, r) => T(`translate(${x},${y}) rotate(${r})`, S("M-34,-42 H34 V44 H-34Z", "#fffaf0", { k: 5, w: 6 }) + F("M-34,-42 H34 V-28 H-34Z", "#e2574c") + L("M-34,-42 H34 V44 H-34Z", 6) + L("M-20,-42 V-50 M0,-42 V-50 M20,-42 V-50") + L(lines, 5, "#8a7f76"));
   const pen = 5 * wave(p.i, 2), rest = "M66,304 C60,350 92,372 130,352 C146,344 140,328 126,328 C112,322 84,318 66,304Z";
@@ -59,10 +60,10 @@ function quackers(p) {
   const head = (p.hat ? "" : S("M182,54 C164,28 180,8 206,12 C198,22 202,30 210,30 C220,24 232,30 230,38 C218,38 214,46 214,54Z", Y, { k: 6 })) + S(h, Y, { k: 16 }) + shine("M112,112 C122,78 148,58 178,54 C154,72 138,94 130,124 C124,136 108,128 112,112Z", 0.9)
     + band(p, h, 80, "#5bb7e8") + look + hat(p, 52);
   const web = S("M130,416 C128,396 172,392 178,416Z", O, { k: 4, w: 7 });
-  const torso = S(body, Y, { k: 20, inside: shine("M88,262 C100,240 128,236 148,240 C122,250 108,266 104,288 C100,298 82,284 88,262Z", 0.7) + L("M300,268 C326,262 344,244 352,222 M306,296 C334,290 356,270 364,244", 5, dark(Y, 0.35)) });
-  return back + at(0, -hop, (hop ? at(0, -6, foot(p, 0, web) + foot(p, 1, web)) : "") + (walking ? mirror(torso) : torso)
-    + T(`translate(0,${p.fy * 2 + 40 * p.rest}) rotate(${p.fr + 3 + 9 * p.rest},200,230)`, head)) + magnifier(p, 250, 136)
-    + (p.laptop ? laptop("#e9604f", "#fff5dc", ICON.talk) : "") + shut(p) + holding(p, 322 - 96 * p.lift) + front + (p.toss ? pad(38 - 6 * p.toss, 150 - 44 * p.toss, -20 * p.toss) : "");
+  const torso = S(body, Y, { k: 20, inside: F(el(200, 366, 78, 56), "#ffe27a", 0.8) + shine("M84,280 C94,254 118,240 142,236 C120,252 106,268 102,290 C98,300 80,300 84,280Z", 0.7) + both(L("M82,300 C78,336 96,360 122,364 M84,326 q14,16 30,18", 5, dark(Y, 0.35))) });
+  return back + at(0, -hop, "" + torso
+    + (p.laptop ? "" : both(S("M126,408 C124,384 184,384 182,408Z", O, { k: 4, w: 7 }))) + T(`translate(0,${p.fy * 2 + 40 * p.rest}) rotate(${p.fr},200,230)`, head)) + magnifier(p, 250, 136)
+    + computer(p, "#e9604f", "#fff5dc", ICON.talk) + holding(p, 322 - 96 * p.lift) + front + (p.toss ? pad(38 - 6 * p.toss, 150 - 44 * p.toss, -20 * p.toss) : "");
 }
 
 // ---------- Yuzu: a capybara who never leaves the hot tub ----------
@@ -79,11 +80,11 @@ function yuzu(p) {
   const look = p.back ? "" : turned(p, F(muzzle, "#e3bd90") + clip(muzzle, outside(muzzle, -12, -10, "#c4916a", 0.8)) + cheeks(87, 190, "#f08a72", p.blush) + nose + mouth(say, 200, 234) + eye(kind, -1, 200 - spot, 142, 15, "#a86b3c", p) + eye(kind, 1, 200 + spot, 142, 15, "#a86b3c", p)
     + at(0, 4, brows(p.brow === "angry" ? "soft" : p.brow, spot, 138, 14)) + (p.glasses ? both(F(el(122, 142, 27), "#fff", 0.2) + L(el(122, 142, 27), 7)) + L("M149,138 Q200,122 251,138", 7) : ""), 20);
   const fur = L("M150,84 l-5,14 M172,76 l-3,15 M228,76 l3,15 M250,84 l5,14 M104,212 l-10,8 M104,232 l-10,6 M296,212 l10,8 M296,232 l10,6", 5, dark(B, 0.45));
-  const head = both(S("M102,98 C84,74 104,54 130,66 L144,90Z", dark(B, 0.2), { k: 4, inside: F(el(116, 80, 11, 9), "#7d4a35") })) + S(skull, B, { k: 18, inside: fur }) + clip(skull, look) + band(p, skull, 104, "#f5f0e6") + (p.sweat ? tear(320, 96 + 16 * p.sweat) : p.tear ? tear(300, 150 + 20 * p.tear) : "") + (p.hat ? hat(p, 60) : fruit);
+  const head = both(S("M102,98 C84,74 104,54 130,66 L144,90Z", dark(B, 0.2), { k: 4, inside: F(el(116, 80, 11, 9), "#7d4a35") })) + S(skull, B, { k: 18, inside: fur }) + clip(skull, look) + band(p, skull, 104, "#f5f0e6") + (p.sweat ? tear(320, 96 + 16 * p.sweat) : p.tear ? tear(300, 150 + 20 * p.tear) : "") + (p.hat ? hat(p, 60) : p.nofruit ? "" : fruit);
   const paw = (x, y = 0) => at(x, y, S("M-24,300 C-26,272 26,272 24,300 C20,316 -20,316 -24,300Z", dark(B, 0.12), { k: 5, w: 7, inside: L("M-7,318 V302 M8,318 V302", 4) }));
   const PLACES = { up: [36, 214], high: [30, 166], waveA: [22, 226], waveB: [38, 190], out: [24, 262], chin: [150, 266], belly: [158, 280], mouth: [160, 250], eye: [122, 160], brow: [118, 120], cheek: [96, 214] };
   const arm = (kind, m) => {
-    let to = PLACES[kind], typing = kind === "keyUp" ? -9 : 0;
+    if (kind === "none") return ["", ""]; let to = PLACES[kind], typing = kind === "keyUp" ? -9 : 0;
     if (p.hold) to = kind === "side" ? [164, 262 - 34 * p.lift] : to;
     if (p.glass && m) to = [46, 236];
     const put = (b) => (m ? mirror(b) : b);
@@ -97,7 +98,7 @@ function yuzu(p) {
   const legs = p.walk !== undefined || p.hang ? foot(p, 0, S("M112,416 V384 H164 V416Z", dark(B, 0.12), { k: 5, w: 7, inside: L("M130,418 v-12 M146,418 v-12", 4) })) + foot(p, 1, S("M112,416 V384 H164 V416Z", dark(B, 0.12), { k: 5, w: 7, inside: L("M130,418 v-12 M146,418 v-12", 4) })) : "";
   const steam = p.hang || p.walk !== undefined || p.ball ? "" : [[14, 176], [388, 166]].map(([x, y], n) => { const d = `M${x + 3 * wave(p.i, 1, n * 2)},${y - 7 * wave(p.i, 1, n * 2)} q-13,-13 0,-26 q13,-13 0,-26`; return L(d, 13, "#5aa9bd") + L(d, 6, "#d8f5fb"); }).join("");
   const suds = p.suds ? [[52, 262, 14], [350, 258, 17], [334, 230, 9], [72, 236, 8]].map(([x, y, r]) => S(el(x, y - 10 * p.suds, r), "#d8f5fb", { k: 3, w: 5 })).join("") : "";
-  const lap = p.laptop || p.closed ? at(0, -84, (p.laptop ? laptop("#5e6f8e", "#ffd36b", ICON.star) : "") + shut(p)) : "";
+  const lap = p.laptop || p.closed ? at(0, -84, computer(p, "#5e6f8e", "#ffd36b", ICON.star)) : "";
   return at(0, legs ? -14 : 0, at(0, 4, legs) + steam + T(`translate(0,${p.fy * 2 + sink}) rotate(${p.fr * 0.7},200,300)`, head) + magnifier(p, 278, 142) + la + ra + tub + rim + suds + lap + lp + rp + holding(p, 262 - 34 * p.lift));
 }
 
@@ -117,7 +118,7 @@ function lotl(p) {
     behind: p.walk === undefined ? tail : mirror(tail),
     body: S("M132,276 C116,340 122,404 158,404 H242 C278,404 284,340 268,276Z", B, { inside: F(el(200, 356, 46, 48), "#ffe6ee") }),
     shoe: S("M122,405 C116,376 178,376 174,405Z", B, { k: 6, w: 7, inside: L("M140,406 v-10 M156,406 v-10", 4) }),
-    head: head + magnifier(p, 284, 182), props: p.laptop ? laptop("#58c5d6", "#fff0f5", ICON.star) : "",
+    head: head + magnifier(p, 284, 182), props: computer(p, "#58c5d6", "#fff0f5", ICON.star),
   });
 }
 
@@ -147,7 +148,7 @@ function wisp(p) {
   const body = T(`translate(0,${404 * 0.22 * p.rest}) scale(1,${1 - 0.22 * p.rest})`, sheet);
   const note = (x, y, k) => T(`translate(${x},${y}) scale(${k})`, L("M0,30 V-14 L24,-22 V22", 15) + L("M0,30 V-14 L24,-22 V22", 6, N) + S(el(-8, 30, 12, 9), N, { k: 3, w: 5, top: 0 }) + S(el(16, 22, 12, 9), N, { k: 3, w: 5, top: 0 }));
   return at(0, -5 - 4 * t * (p.rest > 0.3 ? 0.4 : 1), back + body + T(`translate(0,${p.fy * 2 + sink}) rotate(${p.fr},200,250)`, at(0, 17 * p.rest, cans) + bags + look + hat(p, 34)) + magnifier(p, 250, 184 + sink)
-    + (p.laptop ? laptop("#3a2c80", N, ICON.sound) : "") + shut(p) + holding(p, 300 - 52 * p.lift) + front
+    + computer(p, "#3a2c80", N, ICON.sound) + holding(p, 300 - 52 * p.lift) + front
     + (p.notes ? note(362, 74 + 6 * t, 0.8 + 0.15 * p.notes) + (p.notes > 1 ? note(20, 92 - 6 * t, 0.75) : "") : "") + (p.loud ? L("M24,116 l-14,-14 M20,150 H2 M376,116 l14,-14 M380,150 H398", 9, "#ff5f8a") : ""));
 }
 
@@ -169,7 +170,7 @@ function ember(p) {
   const ear = both(T(`rotate(${fold},96,190)`, S("M92,158 L40,130 L60,166 L36,184 L60,200 L48,222 L98,212Z", D, { k: 8 })));
   const crest = S("M178,74 C176,44 190,26 200,14 C210,26 224,44 222,74 L212,104 H188Z", "#ffb02e", { k: 6, w: 7, to: "#ff6a2a" });
   // Its eyes are slits under heavy brows, unless something touches it.
-  const soft = ["wide", "shine", "wonder", "half", "closed", "happy", "tight"], gentle = p.brow === "worried" || p.brow === "soft" || ["shine", "wide", "wonder", "happy", "closed", "tight"].includes(p.eyes);
+  const soft = ["wide", "shine", "wonder", "half", "closed", "happy", "tight"], gentle = p.brow === "worried" || p.brow === "soft" || p.brow === "peer" || ["shine", "wide", "wonder", "happy", "closed", "tight"].includes(p.eyes);
   const slit = (side) => {
     const x = p.lx * 3 * side * -1;
     const b = S("M104,152 L170,172 C170,206 108,212 104,152Z", "#ffdf4d", { k: 0, w: 6, top: 0, to: "#ff8a1f", inside: F(el(146 - x, 179 + p.ly * 2, 7, 18)) + F(el(138 - x, 172 + p.ly * 2, 4, 5), "#fff") });
@@ -178,6 +179,7 @@ function ember(p) {
   const one = (side) => {
     let k = p.eyes;
     if (k === "wink") k = side > 0 ? "happy" : "open";
+    if (k === "peer") k = side > 0 ? "wide" : "half";
     if (k === "peek") k = side > 0 ? "open" : "closed";
     if (k === "lens") k = side > 0 ? "wide" : "open";
     return soft.includes(k) || p.brow === "worried" ? eye(k === "open" ? "wide" : k, side, 200 + 62 * side, 178, 21, "#ffae2e", p) : slit(side);
@@ -195,7 +197,7 @@ function ember(p) {
     arm: { from: [132, 304], w: 25, c: B, claw, holdY: 330, liftBy: 64, glass: [262, 178], places: { side: [108, 346] } },
     behind: p.walk === undefined ? wing + tail : wing + mirror(tail), body, low: 104,
     shoe: S("M116,405 C108,370 178,370 174,405Z", B, { k: 6, w: 7 }) + F("M126,408 l5,-14 l7,14z M142,408 l5,-15 l7,15z M158,408 l5,-14 l7,14z", "#fff"),
-    head: head + magnifier(p, 262, 178), props: p.laptop ? laptop("#3b2030", "#ff9d2e", ICON.flame) : "", after: fire,
+    head: head + magnifier(p, 262, 178), props: computer(p, "#3b2030", "#ff9d2e", ICON.flame), after: fire,
   });
 }
 
@@ -209,6 +211,15 @@ const LIPS = {
   smile: [[5, 8], [6, 9, 4], [10, 8]], grin: [[4, 7.4], [5, 8.4], [6, 9.2, 4], [10, 8.4], [11, 7.4]], open: [[6, 7.6, 4, 2.2]], laugh: [[4.5, 7, 7], [5.5, 8, 5], [6.5, 9, 3]], yawn: [[6, 7, 4, 3.6]], o: [[7, 7.6, 2, 2]],
   small: [[7, 8.6, 2]], flat: [[6, 8.6, 4]], pout: [[5, 9.4], [6, 8.4, 4], [10, 9.4]], wobble: [[5, 8.8], [6, 8.2], [7, 8.8], [8, 8.2], [9, 8.8], [10, 8.2]], side: [[6, 8.8, 3], [9, 8]], tongue: [[5, 7.6], [6, 8.6, 4], [10, 7.6], [8, 9.6, 2]],
 };
+/** What runs on the screen: a pixel Glitch sprinting along the progress bar. n is 0 to 8. */
+function jogger(px, n, paint) {
+  const h = 0.5, x = 0.4 + n * 1.4, up = n % 2 ? 0.5 : 0, y = 6.4 - up, half = (c, cells) => px(c, cells.map(([a, b, w = 1, k = 1]) => [x + a * h, y + b * h, w * h, k * h]));
+  const legs = [[[1, 7, 1, 1], [0, 8, 1, 1], [-1, 8, 1, 1], [6, 7, 1, 1], [7, 8, 2, 1]], [[2, 7, 1, 2], [3, 9, 2, 1], [5, 7, 1, 1], [4, 8, 1, 1]], [[1, 7, 2, 1], [0, 8, 1, 1], [5, 7, 2, 1], [6, 8, 2, 1]], [[3, 7, 1, 1], [2, 8, 1, 1], [4, 7, 1, 2], [4, 9, 2, 1]]][n % 4];
+  const slide = (n * 1.7) % 4;
+  return px("#2f9c70", [[0, 10.9, 16, 1.1]]) + px(paint, [[0, 10.9, x + 2, 1.1]])
+    + px("#2f9c70", [[x - 2.2 - slide * 0.3, 7.2, 1.6, 0.5], [x - 2.8 + slide * 0.2, 8.4, 2, 0.5], [x - 1.9 - slide * 0.2, 9.6, 1.2, 0.5]].filter(([a]) => a > -1))
+    + half("#ffe45c", [[4, -1, 1, 1], [0, 0, 8, 7], ...legs]) + half("#0b3a2c", [[1, 1, 6, 4]]) + half("#5dffa8", [[3, 2, 1, 2], [5, 2, 1, 2]]);
+}
 function glitch(p) {
   const B = "#efe3c2", M = "#8896a6", asleep = p.rest > 0.7, party = p.party;
   const paint = p.crash ? "#ffffff" : asleep ? "#3c9c72" : party ? "#ffe45c" : p.blush > 0.88 ? "#ffa9d4" : "#5dffa8";
@@ -220,21 +231,22 @@ function glitch(p) {
     if (k === "peek") k = side > 0 ? "open" : "closed";
     if (k === "lens") k = side > 0 ? "wide" : "open";
     if (k === "wonder") k = "wide";
+    if (k === "peer") k = side > 0 ? "open" : "half";
     const cells = k === "tight" && side > 0 ? PIXELS.tight.map(([x, y]) => [2 - x, y]) : PIXELS[k];
-    const dx = (side < 0 ? 2 : 11) + p.lx * 0.4 + p.turn * 1.6, dy = 2 + p.ly * 0.35 + p.fy * 0.06;
+    const dx = (side < 0 ? 2 : 11) + p.lx * 0.4 + p.turn * 1.6, dy = (p.jog === undefined && p.file === undefined ? 2 : p.file === undefined ? 0.5 : 1.1) + p.ly * 0.35 + p.fy * 0.06;
     return px(paint, cells, dx, dy) + (["open", "wide", "shine"].includes(k) ? px("#eafff3", k === "shine" ? [[0, 0], [2, 2.4]] : [[0, 0]], dx, dy) : "");
   };
   const frown = p.brow === "angry" ? px(paint, [[1, 0], [2, 0.5], [3, 1], [4, 1.4], [14, 0], [13, 0.5], [12, 1], [11, 1.4]]) : p.brow === "worried" ? px(paint, [[1.4, 1], [2.4, 0.5], [3.4, 0], [14, 1], [13, 0.5], [12, 0]], 0, -0.3) : "";
   const pink = p.blush > 0.88 && !p.crash ? px("#ff6fa8", [[1, 7, 2], [13, 7, 2]]) : "";
-  const code = p.laptop ? px("#2f9c70", [[0, 0, 5], [6, 0, 3], [10, 0, 4], [0, 11, 7], [8, 11, 3]], -(p.i % 4) * 0.7) : p.crash ? px("#93a8ff", [[(p.i * 3) % 8, 6, 4], [5, 6.5, 3], [(p.i * 5) % 9, 6.9, 6, 0.6], [0, 0, 3, 0.6], [6, 11.4, 9, 0.6]]) + px("#ff5f8a", [[(p.i * 2) % 7, 5.4, 5, 0.6], [0, 8 - (p.i % 3), 2]]) : party ? px("#ff6fc4", [[0, 0], [15, 1], [0, 9], [14, 10], [8, 0]], p.i % 2 ? 0.8 : 0) + px("#5fe8ff", [[1, 6], [14.6, 6], [3, 10.5], [9, 11]], 0, p.i % 2 ? -0.8 : 0) : "";
+  const code = p.jog !== undefined ? jogger(px, p.jog, paint) : p.file !== undefined ? px("#2f9c70", [[1, 6.6, 3], [5, 6.6, 6], [2, 8, 4], [7, 8, 5], [2, 9.4, 2.4], [5.2, 9.4, 4], [10, 9.4, 3], [1, 10.8, 7]]) + px("#ffe45c", p.file === 1 ? [[2, 8, 4], [7, 8, 5]] : [[2, 9.4, 2.4], [5.2, 9.4, 4], [10, 9.4, 3]]) + (p.eyes === "peer" ? px(paint, [[11, 0], [12, -0.5, 2], [14, 0]]) : "") : p.pix ? p.pix.map(([c,l])=>px(c,l)).join("") : p.laptop ? px("#2f9c70", [[0, 0, 5], [6, 0, 3], [10, 0, 4], [0, 11, 7], [8, 11, 3]], -(p.i % 4) * 0.7) : p.crash ? px("#93a8ff", [[(p.i * 3) % 8, 6, 4], [5, 6.5, 3], [(p.i * 5) % 9, 6.9, 6, 0.6], [0, 0, 3, 0.6], [6, 11.4, 9, 0.6]]) + px("#ff5f8a", [[(p.i * 2) % 7, 5.4, 5, 0.6], [0, 8 - (p.i % 3), 2]]) : party ? px("#ff6fc4", [[0, 0], [15, 1], [0, 9], [14, 10], [8, 0]], p.i % 2 ? 0.8 : 0) + px("#5fe8ff", [[1, 6], [14.6, 6], [3, 10.5], [9, 11]], 0, p.i % 2 ? -0.8 : 0) : "";
   const scr = "M100,92 Q188,80 276,92 Q294,96 296,112 Q304,172 296,232 Q294,248 276,252 Q188,264 100,252 Q82,248 80,232 Q72,172 80,112 Q82,96 100,92Z";
   const [def, fillScr] = fade(top, low);
   const bezel = S("M90,80 H286 Q306,82 306,102 V246 Q306,262 286,264 H90 Q70,262 70,246 V102 Q70,82 90,80Z", dark(B, 0.32), { k: 0, w: 5, top: 0 });
   const front = p.back ? S("M96,96 H280 V250 H96Z", dark(B, 0.16), { k: 6, w: 6, inside: L("M120,126 H256 M120,148 H256 M120,170 H256 M120,192 H200", 8) + F(el(238, 218, 13)) })
-    : bezel + def + F(scr, fillScr) + clip(scr, glow(188, 170, 120, paint, asleep ? 0.12 : 0.3) + at(92 + p.turn * 6, 98 + p.fy, code + pink + frown + sight(-1) + sight(1) + px(paint, LIPS[p.mouth], p.turn * 1.6)) + Array.from({ length: 22 }, (_, i) => F(`M70,${86 + i * 8} H310 v2.5 H70Z`, "#000", 0.17)).join("") + shine("M76,100 Q120,84 176,84 L116,196 L70,216Z", 0.13)) + L(scr, 6)
+    : bezel + def + F(scr, fillScr) + clip(scr, glow(188, 170, 120, paint, asleep ? 0.12 : 0.3) + at(92 + p.turn * 6, 98 + p.fy, code + pink + (p.noface ? "" : frown + sight(-1) + sight(1) + (p.jog === undefined && p.file === undefined ? px(paint, LIPS[p.mouth], p.turn * 1.6) : ""))) + Array.from({ length: 22 }, (_, i) => F(`M70,${86 + i * 8} H310 v2.5 H70Z`, "#000", 0.17)).join("") + shine("M76,100 Q120,84 176,84 L116,196 L70,216Z", 0.13)) + L(scr, 6)
       + (p.glasses ? [134, 242].map((x) => F(el(x, 146, 38), "#fff", 0.1) + L(el(x, 146, 38), 12) + L(el(x, 146, 38), 6, "#ff9d3c")).join("") + L("M172,142 Q188,134 204,142", 7) : "");
   const box = "M76,58 H300 Q324,58 324,82 V276 Q324,300 300,300 H76 Q52,300 52,276 V82 Q52,58 76,58Z";
-  const side = S("M300,58 L346,78 Q360,84 360,98 V258 Q360,270 348,276 L304,300Z", dark(B, 0.2), { k: 0, top: 0, inside: L("M334,120 V170 M346,122 V168", 5) });
+  const side = "" && S("M300,58 L346,78 Q360,84 360,98 V258 Q360,270 348,276 L304,300Z", dark(B, 0.2), { k: 0, top: 0, inside: L("M334,120 V170 M346,122 V168", 5) });
   const spring = (d) => L(d, 24) + L(d, 12, M) + L(d, 12).replace('stroke-linecap="round"', 'stroke-dasharray="4 8"');
   const lower = 92 * p.rest;
   const leg = (x, n) => foot({ ...p, step: p.step * 1.5 }, n, n ? mirror(shin(x)) : shin(x));
@@ -242,7 +254,7 @@ function glitch(p) {
   const lamp = p.crash ? (p.i % 2 ? "#ff4d5a" : "#ffb8bd") : "#ffb02e", sway = 5 * wave(p.i);
   const wire = `M188,56 C184,32 ${212 + sway},38 ${210 + sway},16`;
   const aerial = p.hat ? "" : L(wire, 12) + L(wire, 5, M) + S(el(210 + sway, 12, 13), lamp, { k: 4, w: 6 });
-  const plug = L("M330,290 C372,320 330,356 366,374", 13) + T("translate(372,382) rotate(-40)", S("M-14,-12 H12 V12 H-14Z", M, { k: 4, w: 6 }) + L("M12,-5 H24 M12,6 H24", 6));
+  const plug = p.noplug ? "" : L("M330,290 C372,320 330,356 366,374", 13) + T("translate(372,382) rotate(-40)", S("M-14,-12 H12 V12 H-14Z", M, { k: 4, w: 6 }) + L("M12,-5 H24 M12,6 H24", 6));
   const [back, hands] = arms(p, {
     from: [58, 226], c: "#ff9d3c", hand: "#ff9d3c", draw: spring, stub: false, lies: false, holdY: 336, liftBy: 84, glass: [242, 146],
     places: { side: [24, 298], down: [30, 306], hip: [22, 284], up: [18, 142], high: [22, 92], waveA: [2, 168], waveB: [18, 130], out: [2, 226], chin: [150, 282], belly: [150, 318], mouth: [160, 244], eye: [128, 160], brow: [122, 96], cheek: [92, 220], key: [108, 314], keyUp: [110, 302] },
@@ -251,7 +263,7 @@ function glitch(p) {
   const shell = side + S(box, B, { k: 10, inside: F("M52,270 H324 V300 H52Z", dark(B, 0.16)) + L("M76,280 h60 M76,290 h40", 4, dark(B, 0.45)) }) + front + S(el(276, 284, 7), "#ffb02e", { k: 2, w: 4, top: 0 }) + S(el(298, 284, 7), p.crash ? "#ff4d5a" : "#5dffa8", { k: 2, w: 4, top: 0 })
     + (p.band ? L("M52,74 H324", 26) + L("M50,74 H326", 13, "#ff6fc4") : badge);
   const bolts = p.crash && p.i % 3 !== 1 ? both(L("M14,84 l14,14 l-16,4 l14,16", 14) + L("M14,84 l14,14 l-16,4 l14,16", 7, "#ffc93c")) : "";
-  return T(`rotate(${p.fr * 0.55 + (p.crash ? -5 : 0)},200,404)`, (p.laptop ? "" : leg(140, 0) + leg(240, 1)) + at(0, lower, (p.rest > 0.1 ? "" : plug) + aerial + back + shell + hat(p, 54) + magnifier(p, 242, 146)) + (p.laptop ? laptop("#59687d", "#5dffa8", ICON.prompt) : "") + shut(p) + holding(p, 336 - 84 * p.lift) + at(0, lower, hands)) + bolts;
+  return T(`rotate(${p.fr * 0.55 + (p.crash ? -5 : 0)},200,404)`, (p.laptop ? "" : leg(140, 0) + leg(240, 1)) + at(12, lower, (p.rest > 0.1 ? "" : plug) + aerial + back + shell + hat(p, 54) + magnifier(p, 242, 146)) + computer(p, "#59687d", "#5dffa8", ICON.prompt) + holding(p, 336 - 84 * p.lift) + at(0, lower, hands)) + bolts;
 }
 
 // ---------- Tapi: brown sugar milk tea, and one pearl who got out ----------
@@ -266,7 +278,7 @@ function tapi(p) {
     return F(el(px, py, 17), "#2a100c") + F(el(px + 2, py + 3, 12.7), "#57261a") + F(el(px, py - 1, 13.2), "#3a1710") + shine(el(px - 5, py - 6, 4.5, 3.5), 0.9);
   };
   const streak = (x, w, y) => F(`M${x},136 C${x - 6},200 ${x + 12},220 ${x + 4},${y} C${x + 8},${y + 12} ${x + w},${y + 10} ${x + w - 2},${y - 4} C${x + w + 8},220 ${x + w - 6},190 ${x + w + 4},136Z`, "#8a4520", 0.62);
-  const friend = (x, y, glad, shy) => S(el(x, y, 27, 25), "#4a1e14", { k: 7, w: 7, top: 3 }) + shine(el(x - 10, y - 11, 6, 4)) + (glad ? L(`M${x - 14},${y + 1} q5,-8 10,0 M${x + 4},${y + 1} q5,-8 10,0`, 4, "#fff") : shy ? L(`M${x - 14},${y - 2} q5,6 10,0 M${x + 4},${y - 2} q5,6 10,0`, 4, "#fff") : F(el(x - 9, y, 3.6, 4.6), "#fff") + F(el(x + 9, y, 3.6, 4.6), "#fff")) + F(el(x - 16, y + 8, 5, 3), "#ff8a8a") + F(el(x + 16, y + 8, 5, 3), "#ff8a8a");
+  const friend = p.nofriend ? () => "" : (x, y, glad, shy) => S(el(x, y, 27, 25), "#4a1e14", { k: 7, w: 7, top: 3 }) + shine(el(x - 10, y - 11, 6, 4)) + (glad ? L(`M${x - 14},${y + 1} q5,-8 10,0 M${x + 4},${y + 1} q5,-8 10,0`, 4, "#fff") : shy ? L(`M${x - 14},${y - 2} q5,6 10,0 M${x + 4},${y - 2} q5,6 10,0`, 4, "#fff") : F(el(x - 9, y, 3.6, 4.6), "#fff") + F(el(x + 9, y, 3.6, 4.6), "#fff")) + F(el(x - 16, y + 8, 5, 3), "#ff8a8a") + F(el(x + 16, y + 8, 5, 3), "#ff8a8a");
   const glad = ["happy", "tight", "wink"].includes(p.eyes), shy = p.eyes === "closed" || p.rest > 0.5;
   const cup = "M92,142 H308 L284,374 Q281,398 256,398 H144 Q119,398 116,374Z";
   const [back, front] = arms(p, {
@@ -283,7 +295,7 @@ function tapi(p) {
     + S(cup, M, { k: 16, to: "#d9955f", inside: F(`M80,136 H320 V166 Q290,${186 + bob} 256,170 Q222,${156 - bob} 190,176 Q150,${190 + bob} 80,164Z`, "#fff1dc") + streak(104, 22, 232) + streak(272, 24, 218) + streak(142, 12, 196) + streak(238, 13, 190) + heap.map(pearl).join("") + shine("M110,150 L126,330 Q127,340 134,340 L122,150Z", 0.75) + [[288, 250], [282, 276], [292, 206]].map(([x, y]) => F(el(x, y, 5, 7), "#fff", 0.75)).join("") })
     + mug + band(p, "M70,116 H330 V210 H70Z", 178, "#ff7da6") + at(0, p.fy, look) + hat(p, 52) + (p.spill || p.hat ? "" : friend(132 - 14 * jump, 48 - 20 * jump, glad, shy)) + magnifier(p, 252, 240));
   const puddle = p.spill ? S("M310,398 C302,382 330,386 342,380 C356,370 392,380 398,396 C396,410 316,411 310,398Z", "#d9955f", { k: 4, w: 6 }) + friend(356, 364 + 2 * wave(p.i), false, p.i % 4 === 3) + tear(388, 330 + 6 * (p.i % 4)) : "";
-  return body + puddle + (p.laptop ? laptop("#ff9dbb", "#fff5e8", ICON.heart) : "") + shut(p) + holding(p, 322 - 58 * p.lift) + front;
+  return body + puddle + computer(p, "#ff9dbb", "#fff5e8", ICON.heart) + holding(p, 322 - 58 * p.lift) + front;
 }
 
 // ---------- Spike: a cactus who says no ----------
@@ -318,7 +330,7 @@ function spike(p) {
   });
   const plant = T(`translate(0,${p.fy}) rotate(${p.fr * 0.6 + 5 * p.rest},200,330)`, limbs + S(trunk, B, { k: 18, inside: ridges }) + [[128, 130], [270, 124], [126, 282], [272, 278], [178, 112], [228, 104], [176, 294], [226, 296]].filter(([, y]) => !p.band || y > 140).map(([x, y]) => spine(x, y)).join("") + band(p, trunk, 122, "#ee5a4a") + flower + look + hat(p, 54) + magnifier(p, 244, 196));
   const hop = p.walk !== undefined ? 6 * Math.abs(wave(p.i, 1)) : 0;
-  return at(0, -hop, plant + pot + (p.laptop ? laptop("#e8e0c8", "#ff6fa8", ICON.star) : "") + shut(p) + holding(p, 292 - 34 * p.lift) + sign + front) + (p.no ? both(L("M30,84 l-18,-18 M76,50 l-8,-24", 10, "#ff5a3c")) : "");
+  return at(0, -hop, plant + pot + computer(p, "#e8e0c8", "#ff6fa8", ICON.star) + holding(p, 292 - 34 * p.lift) + sign + front) + (p.no ? both(L("M30,84 l-18,-18 M76,50 l-8,-24", 10, "#ff5a3c")) : "");
 }
 
 // ---------- Zero: the visor does the talking ----------
@@ -332,11 +344,12 @@ function zero(p) {
   const glyph = (side) => {
     let k = p.eyes;
     if (k === "wink") k = side > 0 ? "happy" : "open";
+    if (k === "peer") k = side > 0 ? "wide" : "half";
     if (k === "peek") k = side > 0 ? "open" : "closed";
     if (k === "lens") k = side > 0 ? "wide" : "open";
     const x = 200 + side * 58 + p.lx * 3, y = 188 + p.ly * 2, l = (d, w = 8) => L(d, w, p.fault ? "#ffffff" : N);
     if (p.fault && k !== "closed") return l(`M${x - 13},${y - 13} l26,26 M${x + 13},${y - 13} l-26,26`);
-    if (p.laptop && (k === "open" || k === "half")) { const s = (p.i % 4) * 7; return clip(visor, [0, 1, 2, 3].map((n) => l(`M${x - 28},${y - 22 + n * 14 - (s % 14)} h${18 + ((n * 13 + p.i * 7) % 30)}`, 5)).join("")); }
+    if ((p.laptop||p.code) && !p.glasses && (k === "open" || k === "half")) { const s = (p.i % 4) * 7; return clip(visor, [0, 1, 2, 3].map((n) => l(`M${x - 28},${y - 22 + n * 14 - (s % 14)} h${18 + ((n * 13 + p.i * 7) % 30)}`, 5)).join("")); }
     if (k === "open") return l(`M${x - 5},${y - 8} v16 M${x + 7},${y - 8} v16`, 7);
     if (k === "happy") return l(`M${x - 19},${y + 8} Q${x},${y - 20} ${x + 19},${y + 8}`, 9);
     if (k === "closed") return l(`M${x - 16},${y + 3} h32`);
@@ -365,7 +378,7 @@ function zero(p) {
       } },
     body: S("M138,280 C112,304 108,340 112,366 H288 C292,340 288,304 262,280Z", H, { k: 14, to: LOW, inside: F("M100,352 H300 V370 H100Z", "#18204a") }) + (p.laptop || p.back ? "" : S("M152,322 H248 L260,360 H140Z", "#24305f", { k: 5, w: 5 }) + at(200, 342, L("M-12,-7 l8,7 l-8,7 M2,8 h12", 5, N))),
     shoe: L("M172,356 V384", 42) + L("M172,356 V384", 28, "#454d6e") + S("M128,404 C122,372 196,366 198,404Z", "#eef1ff", { k: 7, inside: F("M120,394 H204 V410 H120Z", N) + L("M154,382 l10,8 M166,378 l8,9", 4, V) }),
-    head: head + magnifier(p, 258, 184), low: 92, legsBehind: true, props: p.laptop ? laptop("#1a2150", N, ICON.prompt) : "", after: tags,
+    head: head + magnifier(p, 258, 184), low: 92, legsBehind: true, props: computer(p, "#1a2150", N, ICON.prompt), after: tags,
   });
 }
 
@@ -379,6 +392,7 @@ function hana(p) {
   const amber = (side) => {
     let k = p.eyes;
     if (k === "wink") k = side > 0 ? "happy" : "open";
+    if (k === "peer") k = side > 0 ? "open" : "half";
     if (k === "peek") k = side > 0 ? "open" : "closed";
     if (k === "lens") k = side > 0 ? "wide" : "open";
     const x = 200 + 54 * side;
@@ -404,7 +418,7 @@ function hana(p) {
     + (p.back ? "" : F("M168,274 L200,320 L232,274Z", "#fff") + L("M164,274 L200,322 L236,274", 6) + L("M176,276 L200,308 L224,276", 4, R)) + S("M118,320 H282 L286,346 H114Z", G, { k: 6, w: 7 }) + L("M150,322 v22 M250,322 v22", 4, dark(G, 0.4))
     + S("M200,332 C170,310 158,322 160,334 C160,348 174,352 200,334 C226,352 240,348 240,334 C242,322 230,310 200,332Z", "#ff8fb1", { k: 4, w: 6 }) + S(el(200, 333, 9), "#ff8fb1", { k: 3, w: 5 });
   const mark = (w, c) => [0, 90, 180, 270].map((a) => T(`rotate(${a})`, L("M7,-26 Q7,-7 26,-7", w, c))).join("");
-  const armed = p.club && p.rest < 0.3, high = ["up", "high", "waveA", "waveB", "out"].includes(p.R);
+  const armed = p.club && !p.own && p.rest < 0.3, high = ["up", "high", "waveA", "waveB", "out"].includes(p.R);
   const hipArm = (put, f) => ["", put(limb("M138,306 Q84,320 118,350", R, 34) + f(130, 354))];
   return standing(p, {
     arm: { from: [138, 306], w: 34, c: R, hand: K, holdY: 334, liftBy: 76, glass: [254, 190], fist: 17,
@@ -415,7 +429,7 @@ function hana(p) {
       } },
     behind: armed && high ? club(352, p.R === "high" ? 136 : 172, 14 + sway) : "", overBody: true, legsBehind: true, body: robe, low: 98,
     shoe: L("M176,358 V388", 34) + L("M176,358 V388", 20, K) + S("M146,392 H200 V400 H146Z", "#a8623a", { k: 2, w: 6, top: 2 }) + L("M158,404 v3 M188,404 v3", 9) + L("M176,376 L162,390 M176,376 L190,390", 5, R),
-    head, props: p.laptop ? laptop("#4a1c3c", G, ICON.star) : "",
+    head, props: computer(p, "#4a1c3c", G, ICON.star),
     after: p.rage ? T(`translate(34,50) rotate(12) scale(${1 + 0.12 * wave(p.i, 2)})`, mark(15) + mark(7, "#ff3d4d")) + L("M360,40 l14,-16 M380,70 l18,-8", 8, "#ff3d4d") : "",
   });
 }
@@ -491,9 +505,10 @@ export const AVATARS = {
   zero: { ink: "#0f1230", shade: "#1a0a5e", draw: zero, fx: "#3dffc0", size: 0.44 },
   hana: { ink: "#2c0a24", shade: "#5a0a6e", draw: hana, fx: "#ffc136", size: 0.425 },
 };
+const posed = (name, id, i, pose) => { const { p, ...things } = firstScene(name, id, i, pose); return { ...pose, ...p, ...things }; };
 const memo = {};
 /** The 36 x 8 poses of one avatar. */
-export const artOf = (name) => (memo[name] ??= Object.fromEntries(Object.entries(POSES).map(([id, list]) => [id, list.map((f, i) => ({ ...REST, ...f, ...shared(id, i), ...HERO[name](id, i) }))])));
+export const artOf = (name) => (memo[name] ??= Object.fromEntries(Object.entries(POSES).map(([id, list]) => [id, list.map((f, i) => (posed(name, id, i, { ...REST, ...f, ...shared(id, i), ...HERO[name](id, i) })))])));
 export const drawOf = (name) => frame(AVATARS[name]);
 export const gallerySheet = (name) => sheetSvg(ACTIONS, { art: artOf(name), draw: drawOf(name), defs: "" });
 
