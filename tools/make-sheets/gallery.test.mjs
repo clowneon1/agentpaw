@@ -27,3 +27,19 @@ for (const name of Object.keys(AVATARS)) {
 
   test(`${name} fills the sheet`, () => assert.equal(gallerySheet(name).match(/url\(#sticker\)/g).length, 36 * 8));
 }
+
+test("reading takes a laptop and glasses, except for Glitch (all screen) and Zero (a visor)", () => {
+  for (const name of Object.keys(AVATARS)) {
+    const reading = artOf(name).reading, desk = (p) => Boolean(p.laptop) || p.on.some(([kind]) => kind === "desk");
+    assert.ok(reading.every((p) => desk(p) === (name !== "glitch")), name);
+    if (!["glitch", "zero", "quackers"].includes(name)) assert.ok(reading.every((p) => p.glasses), name); // Quackers never takes them off
+  }
+});
+
+test("Glitch never has a laptop, open or shut", () => {
+  for (const [id, list] of Object.entries(artOf("glitch"))) assert.ok(list.every((p) => !p.laptop && !p.closed), id);
+});
+
+test("a pat has no hearts of its own: the app draws the one that floats up", () => {
+  for (const name of Object.keys(AVATARS)) for (const p of artOf(name).petted) assert.doesNotMatch(JSON.stringify([p.on, p.behind, p.front, p.hold ?? null]), /heart/, name);
+});

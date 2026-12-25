@@ -6,10 +6,10 @@ import { SHEET_H, SHEET_W } from "./maple.mjs";
 import { framesOf, softPage } from "./soft.mjs";
 import { IDS, movesOf } from "./soft/moves.mjs";
 
-const MOODS = ["happy", "closed", "tight", "half", "open", "wide", "keen", "sad", "wink"];
+const MOODS = ["happy", "closed", "tight", "half", "open", "wide", "keen", "sad", "wink", "lift", "peer"];
 const MOUTHS = ["open", "big", "o", "yawn", "wob", "flat", "sad", "smirk"];
 
-test("there are ten crayon avatars", () => assert.equal(new Set(IDS).size, 10));
+test("there are ten avatars drawn on the canvas", () => assert.equal(new Set(IDS).size, 10));
 
 for (const id of IDS) {
   const moves = movesOf(id);
@@ -44,6 +44,23 @@ for (const id of IDS) {
   });
 }
 
-test("those who look left are turned round to walk right", () => {
-  for (const id of IDS) assert.equal(movesOf(id).walk.every((p) => p.flip === -1), ["puddle", "berry", "blub", "nimbus"].includes(id), id);
+test("they all face you, whatever they do", () => {
+  for (const id of IDS) for (const [action, list] of Object.entries(movesOf(id))) assert.ok(list.every((p) => p.flip === undefined), `${id} ${action}`);
+});
+
+test("they work and read at a laptop in front of them, and read with glasses on", () => {
+  for (const id of IDS) {
+    const { work, reading } = movesOf(id);
+    for (const p of [...work, ...reading]) assert.ok(p.front.some(([kind]) => kind === "desk"), id);
+    assert.ok(reading.every((p) => p.glass) && work.every((p) => !p.glass), id);
+  }
+});
+
+test("a pat has no hearts of its own: the app draws the one that floats up", () => {
+  for (const id of IDS) assert.doesNotMatch(JSON.stringify(movesOf(id).petted), /heart/, id);
+});
+
+test("both of Biscuit's ears do the same thing", () => {
+  for (const [action, list] of Object.entries(movesOf("socks"))) for (const p of list) assert.ok([undefined, 1].includes(p.xt?.earsUp), action);
+  assert.match(softPage("socks"), /ears=\[\[-1,up\?1:0\],\[1,up\?1:0\]\]/);
 });

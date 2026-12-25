@@ -29,9 +29,9 @@ export const CAST = [
   ["maple", "Maple", "A round little red panda with a leaf on her head.", "#e98048"],
   ["ember", "Ember", "A small dragon with a broken horn and a big temper. It breathes fire at bugs, never at you.", "#e2523f"],
   ["yuzu", "Yuzu", "A capybara who works from a hot tub. Errors cost it one drop of sweat, and never the orange on its head.", "#f2a33c"],
-  ["wisp", "Wisp", "A ghost on the night shift: headphones on, coffee in hand, not impressed.", "#b9b4e8"],
+  ["wisp", "Wisp", "A ghost on the night shift: headphones on, lights off, not impressed.", "#b9b4e8"],
   ["puddle", "Puddle", "A bunny who has mostly melted onto your taskbar. When a build breaks, it melts completely.", "#f7c6d4"],
-  ["quackers", "Quackers", "A rubber duck who listens to your bug, takes notes and has doubts.", "#ffd34d"],
+  ["quackers", "Quackers", "A rubber duck who listens to your bug and has doubts.", "#ffd34d"],
   ["glitch", "Glitch", "An old computer that woke up. Its whole mood is on the screen, blue ones included.", "#d9cfae"],
   ["lotl", "Lotl", "A soft pink axolotl. Its feathery gills lift when it is happy and droop when a build breaks.", "#ffa9c0"],
   ["spike", "Spike", "A grumpy cactus with a sign that says no. Finish the job and its flower opens.", "#7fb86a"],
@@ -41,10 +41,10 @@ export const CAST = [
   ["bada", "Bada", "A small white cat with an extremely big face. When a build breaks, it comes closer and stares.", "#ffffff"],
   ["quilt", "Quilt", "A bear who will not leave the blanket. When a build breaks, only the eyes are left.", "#8fb3d9"],
   ["pippin", "Pippin", "A round chick with a leaf for an umbrella. It always expects rain. When a build breaks, it was right.", "#ffe27a"],
-  ["berry", "Berry", "A hedgehog dressed as a strawberry. When a build breaks, it curls up and rolls away.", "#f0566a"],
+  ["berry", "Berry", "A hedgehog dressed as a strawberry. When a build breaks, a leaf falls off the disguise.", "#f0566a"],
   ["blub", "Blub", "A baby seal, mostly eyes. It needs a kind word. When a build breaks, it needs two.", "#c9d6e3"],
   ["nimbus", "Nimbus", "A sheep who is mostly cloud, asleep and slightly floating. When a build breaks, it rains.", "#dfe9fa"],
-  ["socks", "Socks", "A puppy with your sock. It is his sock now. When a build breaks, he offers it back.", "#d8a878"],
+  ["socks", "Biscuit", "A puppy with floppy ears. They go up when you call, and hang when a build breaks.", "#d8a878"],
   ["genda", "Genda", "A baby elephant named after her marigold. When a build breaks, she hides behind it.", "#ffb52e"],
   ["pocket", "Pocket", "A hamster saving one seed for later. When a build breaks, he drops everything he had.", "#edc08a"],
 ].map(([id, name, note, egg], i) => ({ id, name, note, egg, builtIn: i < 3 }));
@@ -65,12 +65,12 @@ export function readCommand(text, rand = 0) {
   const [word = "", who, ...rest] = text.trim().split(/\s+/);
   const cmd = word.toLowerCase().replace(/^\//, "");
   if (cmd === "release") return { cmd, name: [who, ...rest].filter(Boolean).join(" ") };
-  if (cmd !== "hatch") return { error: "Try /hatch, a character and a name. For example: /hatch yuzu Biscuit" };
+  if (cmd !== "hatch") return { error: "Try /hatch, a character and a name. For example: /hatch yuzu Rusty" };
   if (!who) {
     const pick = CAST[Math.floor(rand * CAST.length)];
     return { cmd, who: pick.id, name: pick.name };
   }
-  const pick = CAST.find((c) => c.id === who.toLowerCase());
+  const pick = CAST.find((c) => [c.id, c.name.toLowerCase()].includes(who.toLowerCase()));
   if (!pick) return { error: `No character is called ${who.slice(0, 24)}. Try ember, puddle or quackers.` };
   return { cmd, who: pick.id, name: rest.join(" ").slice(0, 24) || pick.name };
 }

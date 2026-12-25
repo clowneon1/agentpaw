@@ -46,6 +46,7 @@ test("the prompt reads /hatch and /release the way the app does", () => {
   assert.deepEqual(readCommand("/hatch ember Rusty"), { cmd: "hatch", who: "ember", name: "Rusty" });
   assert.deepEqual(readCommand("  /HATCH Yuzu  Little Biscuit "), { cmd: "hatch", who: "yuzu", name: "Little Biscuit" });
   assert.equal(readCommand("/hatch slime").name, "Slime");
+  assert.deepEqual(readCommand("/hatch biscuit"), { cmd: "hatch", who: "socks", name: "Biscuit" }, "by name when it is not the id");
   assert.equal(readCommand("/hatch", 0.999).who, CAST.at(-1).id);
   assert.equal(readCommand(`/hatch slime ${"x".repeat(40)}`).name.length, 24);
   assert.deepEqual(readCommand("/release Rusty"), { cmd: "release", name: "Rusty" });
