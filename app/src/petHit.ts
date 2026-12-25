@@ -26,7 +26,7 @@ function maskOf(shown: ShownFrame, w: number, h: number): Uint8ClampedArray | nu
     image.src = src;
   }
   if (!image?.complete || image.naturalWidth === 0) return null;
-  const key = `${row}:${column}`;
+  const key = `${row}:${column}:${w}`;
   const known = masks.get(key);
   if (known) return known;
   canvas ??= document.createElement("canvas");

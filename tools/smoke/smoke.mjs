@@ -272,6 +272,26 @@ await check("18. a long menu scrolls inside the window", async () => {
   await pet.run(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
   must(r.scrolled && r.fits && r.reached, JSON.stringify(r));
 });
+await check("23. the menu's sizes make the pet larger, keep its feet in place, and are remembered", async () => {
+  const look = () => pet.run(`(() => { const r = document.querySelector(".pet-cat [role=button]").getBoundingClientRect(); return { w: innerWidth, h: innerHeight, pet: Math.round(r.width), feet: innerHeight - Math.round(r.bottom), x: screenX + innerWidth / 2, y: screenY + innerHeight, menu: !!document.querySelector(".pet-menu") }; })()`);
+  const pick = async (name) => {
+    await pet.run(`document.querySelector(".pet-cat").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
+    await until("the menu opens", () => pet.run(`!!document.querySelector(".pet-menu")`));
+    await sleep(300);
+    await pet.run(`document.querySelector('.pet-menu [aria-label="${name}"]').click()`);
+  };
+  await pet.invoke("plugin:window|set_position", { value: { Logical: { x: 500, y: 420 } } });
+  await sleep(300);
+  const before = await look();
+  await pick("Extra large");
+  const big = await until("an extra large pet", async () => { const l = await look(); return l.w === 400 && l.pet > 270 && !l.menu && l; });
+  must(big.h === 412 && Math.abs(big.x - before.x) <= 2 && Math.abs(big.y - before.y) <= 2, JSON.stringify({ before, big }));
+  must(Object.values(JSON.parse(fs.readFileSync(path.join(data, "placements.json"), "utf8")).sizes).includes(200), "not saved");
+  await pick("Medium");
+  const back = await until("a medium pet again", async () => { const l = await look(); return l.w === 256 && l.pet < 150 && l; });
+  must(Math.abs(back.x - before.x) <= 2 && Math.abs(back.y - before.y) <= 2, JSON.stringify({ before, back }));
+  return `${before.pet} to ${big.pet} px`;
+});
 await check("10c. Settings offers the active project, and hatches it", async () => {
   await pet.invoke("open_settings");
   settings = await settingsWindow();

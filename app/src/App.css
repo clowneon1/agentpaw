@@ -1,5 +1,6 @@
-/* Pet window: transparent. The window is 256x256, or wider while the menu is open.
-   The cat has a fixed position, so it doesn't move on screen when the window grows. */
+/* Pet window: transparent. The window is 256x256 for a medium pet, or wider while the
+   menu is open. petSize.ts says where things go at each size; the pet is placed from the left and
+   top, so it doesn't move on screen when the window grows for the menu. */
 
 html,
 body,
@@ -37,10 +38,10 @@ body,
   pointer-events: none;
 }
 
-/* 144 x 156 sprite centred in the 256 x 256 window. */
+/* The sprite is 144 x 156 at medium size. */
 .pet-cat {
   position: absolute;
-  left: 56px;
+  left: var(--pet-left);
   top: 50px;
 }
 
@@ -56,7 +57,7 @@ body,
   --bubble-line: 1px;
   position: absolute;
   top: 6px;
-  left: 128px;
+  left: var(--pet-middle);
   transform: translateX(-50%);
   box-sizing: border-box;
   width: max-content;
@@ -408,7 +409,7 @@ body,
 .pet-menu {
   position: absolute;
   z-index: 11;
-  left: 212px;
+  left: var(--menu-left);
   top: 16px;
   width: 184px;
   max-height: calc(100% - 32px); /* a long list scrolls inside the window */
@@ -441,6 +442,39 @@ body,
   white-space: nowrap;
   cursor: pointer;
   transition: background-color 100ms ease-out;
+}
+
+.pet-menu-sizes {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 6px 4px 12px;
+}
+
+.pet-menu-sizes span {
+  flex: 1;
+}
+
+.pet-menu-sizes button {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  font: 700 12px/16px var(--font);
+  cursor: pointer;
+}
+
+.pet-menu-sizes button:hover {
+  background: var(--primary-soft);
+  color: var(--on-primary-soft);
+}
+
+.pet-menu-sizes button[aria-checked="true"] {
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
 .pet-menu-toggle {

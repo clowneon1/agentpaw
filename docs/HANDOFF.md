@@ -15,7 +15,7 @@ Read this first when starting a new session in this folder.
 
 ## Locked decisions
 
-- **D1:** the pet window is 256×256. It grows to the right only while the right-click menu is open.
+- **D1:** the pet window is 256×256 for a medium pet; each pet has its own size (S, M, L, XL in its menu, `petSize.ts`). It grows to the right only while the right-click menu is open.
 - **v1 scope:** Claude Code only, in the CLI, VS Code and Antigravity. The hook test passed for all three. Everything else is out of v1.
 - **Approvals:** the native Claude Code prompt stays. The pet shows a summary bubble and an action-required alert. No yes/no from the pet for now.
 - **Art:** the default pet is Mochi, a chubby cat drawn by `tools/make-sheets/mochi.mjs` (all 36 actions, 16 x 18). Slime and Clad, with the same 36 actions, are drawn by `tools/make-sheets/critters.mjs`. No other character ships; Maple, the default in 1.0.0, is a download in the avatar gallery. Pets saved with an earlier one move to Mochi, Slime or Clad at startup (`RETIRED` in `avatar.rs`). Clad was called Claude until 2026-12-16; renamed because Anthropic's [trademark guidelines](https://www.anthropic.com/legal/trademark-guidelines) need its approval for any use of its names or brand elements. Its look (coral box, four legs) is still close to the Claude Code mascot. Art whose rights are unclear was left out of the public history.

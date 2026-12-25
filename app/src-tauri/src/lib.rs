@@ -331,6 +331,16 @@ async fn set_pet_avatar(app: tauri::AppHandle, project: String, avatar: Option<S
     on_main(&app, move |app| windows::set_avatar(app, &project, avatar.as_deref()))
 }
 
+/// Makes a pet larger or smaller, in percent.
+#[tauri::command]
+async fn set_pet_size(app: tauri::AppHandle, project: String, percent: u32) -> Result<(), String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    on_main(&app, move |app| {
+        let _ = tx.send(windows::set_size(app, &project, percent));
+    })?;
+    rx.recv().map_err(|e| e.to_string())?
+}
+
 /// Renames a pet. Returns the name as saved.
 #[tauri::command]
 async fn rename_pet(app: tauri::AppHandle, project: String, name: String) -> Result<String, String> {
@@ -467,6 +477,7 @@ pub fn run() {
             release_pet,
             rename_pet,
             set_pet_avatar,
+            set_pet_size,
             set_pet_away,
             set_pet_solid,
             list_pets,

@@ -21,8 +21,9 @@ use crate::placement::{self, Area, Spot, Store};
 
 pub const SETTINGS_LABEL: &str = "settings";
 pub const TRAY_ID: &str = "main";
-const PET_SIZE: f64 = 256.0;
-const CELL: f64 = 272.0; // pet size plus a gap
+/// The sizes a pet can have, in percent. The page has the same list (petSize.ts).
+const SIZES: [u32; 4] = [75, 100, 150, 200];
+const CELL: f64 = 272.0; // a medium pet's window plus a gap
 const COLUMNS: usize = 4;
 /// Minimized windows report a position far off screen; that is not a place to remember.
 const OFF_SCREEN: i32 = -30_000;
@@ -267,6 +268,7 @@ pub fn fold(views: &[PetView], store: &Store) -> Vec<PetView> {
                 avatar: store.avatars.get(project).cloned(),
                 tool,
                 born: store.born.get(project).copied(),
+                size: store.sizes.get(project).copied(),
             }
         })
         .collect()
@@ -442,13 +444,53 @@ fn ensure_open(app: &AppHandle, project: &str) {
     open(app, project, slot);
 }
 
+/// The window for a pet of this size, in logical pixels: the pet, room for its bubble above, and a
+/// margin. The page has the same sums (petSize.ts).
+fn window_for(percent: u32) -> (f64, f64) {
+    let scale = f64::from(percent) / 100.0;
+    ((144.0 * scale + 112.0).max(256.0), 156.0 * scale + 100.0)
+}
+
+/// Where a window goes when its pet changes size, so that the feet stay where they are. `top` is
+/// the top of the screen: a pet that was below it does not grow past it, which would hide its bubble.
+fn resized(at: Spot, from: (f64, f64), to: (f64, f64), scale: f64, top: Option<i32>) -> Spot {
+    let y = at.y + ((from.1 - to.1) * scale).round() as i32;
+    Spot {
+        x: at.x + ((from.0 - to.0) / 2.0 * scale).round() as i32,
+        y: top.filter(|top| at.y >= *top).map_or(y, |top| y.max(top)),
+    }
+}
+
+/// Makes a pet larger or smaller, and remembers it. Main thread only.
+pub fn set_size(app: &AppHandle, project: &str, percent: u32) -> Result<(), String> {
+    if !SIZES.contains(&percent) {
+        return Err(format!("a pet can't be {percent}% large"));
+    }
+    let pets = app.state::<Pets>();
+    let before = pets.store.lock().unwrap().sizes.insert(project.to_string(), percent).unwrap_or(100);
+    if let Some(window) = app.get_webview_window(&label_for(project)) {
+        let to = window_for(percent);
+        if let (Ok(at), Ok(scale)) = (window.outer_position(), window.scale_factor()) {
+            let top = window.current_monitor().ok().flatten().map(|m| m.work_area().position.y);
+            let spot = resized(Spot { x: at.x, y: at.y }, window_for(before), to, scale, top);
+            let _ = window.set_size(tauri::LogicalSize::new(to.0, to.1));
+            let _ = window.set_position(PhysicalPosition::new(spot.x, spot.y));
+        }
+    }
+    pets.save_now();
+    publish(app);
+    Ok(())
+}
+
 fn open(app: &AppHandle, project: &str, slot: usize) {
+    let size = app.state::<Pets>().store.lock().unwrap().sizes.get(project).copied().unwrap_or(100);
+    let (width, height) = window_for(size);
     let x = 40.0 + (slot % COLUMNS) as f64 * CELL;
     let y = 40.0 + (slot / COLUMNS) as f64 * CELL;
     let built = WebviewWindowBuilder::new(app, label_for(project), WebviewUrl::App("index.html".into()))
         .title("agentpaw")
         .initialization_script(&init_script(project))
-        .inner_size(PET_SIZE, PET_SIZE)
+        .inner_size(width, height)
         .position(x, y)
         .resizable(false)
         .decorations(false)
@@ -692,6 +734,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_pet_that_changes_size_keeps_its_feet_in_place() {
+        let (medium, large) = (window_for(100), window_for(200));
+        assert_eq!((medium, large, window_for(75)), ((256.0, 256.0), (400.0, 412.0), (256.0, 217.0)));
+        let at = Spot { x: 500, y: 600 };
+        // On a 150 % screen: 72 px left and 156 px up, times 1.5.
+        let big = resized(at, medium, large, 1.5, Some(0));
+        assert_eq!(big, Spot { x: 392, y: 366 });
+        assert_eq!(resized(big, large, medium, 1.5, Some(0)), at, "and back");
+        // Near the top it stops there; a pet the user put past the top is left alone.
+        assert_eq!(resized(Spot { x: 500, y: 20 }, medium, large, 1.0, Some(0)).y, 0);
+        assert_eq!(resized(Spot { x: 500, y: -30 }, medium, large, 1.0, Some(0)).y, -186);
+    }
+
+    #[test]
+    fn each_pet_shows_its_own_size() {
+        let mut store = store_with(&["api", "docs"]);
+        store.sizes.insert("api".into(), 150);
+        let sizes: Vec<_> = fold(&[], &store).into_iter().map(|v| (v.project, v.size)).collect();
+        assert_eq!(sizes, [("api".to_string(), Some(150)), ("docs".to_string(), None)]);
+    }
+
+    #[test]
     fn the_mouse_is_placed_in_the_windows_own_pixels() {
         let (at, size) = ((-100, 50), (384, 384)); // a 256 px window at 150 %
         assert_eq!(local_point((-100.0, 50.0), at, size, 1.5), Some((0.0, 0.0)));
@@ -711,7 +775,7 @@ mod tests {
     }
 
     fn view(state: PetState) -> PetView {
-        PetView { project: "p".into(), state, text: None, name: None, avatar: None, tool: None, born: None }
+        PetView { project: "p".into(), state, text: None, name: None, avatar: None, tool: None, born: None, size: None }
     }
 
     #[test]
@@ -754,7 +818,7 @@ mod tests {
     }
 
     fn pv(project: &str, state: PetState) -> PetView {
-        PetView { project: project.into(), state, text: Some(format!("line {project}")), name: None, avatar: None, tool: None, born: None }
+        PetView { project: project.into(), state, text: Some(format!("line {project}")), name: None, avatar: None, tool: None, born: None, size: None }
     }
 
     fn store_with(hatched: &[&str]) -> Store {
@@ -861,7 +925,7 @@ mod tests {
         let mut store = Store::default();
         hatch_in(&mut store, "quiet", Some("Nap"));
         let shown = fold(&[], &store);
-        assert_eq!(shown, vec![PetView { project: "quiet".into(), state: PetState::Sleep, text: None, name: Some("Nap".into()), avatar: None, tool: None, born: None }]);
+        assert_eq!(shown, vec![PetView { project: "quiet".into(), state: PetState::Sleep, text: None, name: Some("Nap".into()), avatar: None, tool: None, born: None, size: None }]);
     }
 
     #[test]

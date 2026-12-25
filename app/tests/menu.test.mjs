@@ -9,6 +9,7 @@ test("release builds show only Settings and Release, never the test actions", ()
   const items = buildMenu({ devAvailable: false, devActionsShown: true });
   assert.deepEqual(actions(items), ["open-settings", "release-pet"]);
   assert.ok(!items.some((i) => i.kind === "toggle"));
+  assert.ok(items.some((i) => i.kind === "sizes"), "and the sizes");
 });
 
 test("every build offers Settings first", () => {

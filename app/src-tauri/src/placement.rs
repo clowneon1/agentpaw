@@ -32,6 +32,8 @@ pub struct Store {
     pub names: BTreeMap<String, String>,
     /// A hatched pet's own avatar id, by project. Missing means the avatar setting.
     pub avatars: BTreeMap<String, String>,
+    /// How large each pet is, in percent, by project. Missing means 100.
+    pub sizes: BTreeMap<String, u32>,
     /// When each pet was last hatched, in ms since 1970. The window plays the hatch once.
     pub born: BTreeMap<String, u64>,
 }
