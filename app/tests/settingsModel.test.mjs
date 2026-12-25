@@ -1,10 +1,12 @@
 // Run: node --test app/tests/settingsModel.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import {
   avatarPicked,
   DEFAULT_SETTINGS,
   LIMITS,
+  TABS,
   clampPose,
   clampTo,
   firstProblem,
@@ -13,6 +15,19 @@ import {
   poseShown,
 } from "../src/settingsModel.ts";
 import { ANIMS } from "../src/petStates.ts";
+
+test("General comes just before About", () => {
+  assert.deepEqual(TABS.map(([id]) => id), ["pet", "poses", "timings", "sounds", "hooks", "general", "about"]);
+});
+
+test("theme, startup and the most project pets are on the General tab only", () => {
+  const source = fs.readFileSync(new URL("../src/Settings.tsx", import.meta.url), "utf8");
+  const part = (name) => source.slice(source.indexOf(`function ${name}(`)).split(/\n}\r?\n/)[0];
+  for (const control of ['id="theme"', "<StartWithWindows />", 'id="max-pets"']) {
+    assert.ok(part("GeneralTab").includes(control), `${control} is not on General`);
+    assert.equal(source.split(control).length, 2, `${control} is there more than once`);
+  }
+});
 
 test("defaults match the bridge defaults", () => {
   assert.deepEqual(DEFAULT_SETTINGS.timings, { idleSleepSecs: 180, shortStateSecs: 4, silentWorkSecs: 600, hideAfterSecs: 300 });

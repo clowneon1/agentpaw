@@ -7,6 +7,19 @@ import type { ThemePref } from "./theme.ts";
 import { ANIMS, STATES, type Anim, type PetState } from "./petStates.ts";
 import { MAX_COLS, MAX_ROWS } from "./sheet.ts";
 
+export type Tab = "pet" | "poses" | "timings" | "sounds" | "hooks" | "general" | "about";
+
+/** The tabs in the order shown. */
+export const TABS: [Tab, string][] = [
+  ["pet", "Pet"],
+  ["poses", "Poses"],
+  ["timings", "Timings"],
+  ["sounds", "Sounds"],
+  ["hooks", "Hooks"],
+  ["general", "General"],
+  ["about", "About"],
+];
+
 export interface TimingsSettings {
   idleSleepSecs: number;
   shortStateSecs: number;

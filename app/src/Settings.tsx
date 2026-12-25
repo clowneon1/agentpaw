@@ -1,4 +1,4 @@
-// Settings window: avatar, poses, timings, hooks and theme. Opened from the tray or the pet's menu.
+// Settings window: avatar, poses, timings, sounds, hooks and general settings. Opened from the tray or the pet's menu.
 // The states and the hook mapping are fixed in code; this window changes how they look and how
 // long things take.
 
@@ -14,6 +14,7 @@ import {
   avatarPicked,
   DEFAULT_SETTINGS,
   LIMITS,
+  TABS,
   clampPose,
   firstProblem,
   footerStatus,
@@ -22,6 +23,7 @@ import {
   poseShown,
   type LimitKey,
   type SettingsFull,
+  type Tab,
 } from "./settingsModel";
 import { THEME_OPTIONS, themePref } from "./theme";
 import { otherActions } from "./actionPreview";
@@ -39,17 +41,6 @@ interface AvatarInfo {
   frameHeight: number;
   gallery?: string | null; // its id in the gallery, if it was downloaded
 }
-
-type Tab = "pet" | "poses" | "timings" | "sounds" | "hooks" | "about";
-
-const TABS: [Tab, string][] = [
-  ["pet", "Pet"],
-  ["poses", "Poses"],
-  ["timings", "Timings"],
-  ["sounds", "Sounds"],
-  ["hooks", "Hooks"],
-  ["about", "About"],
-];
 
 const STATE_LABELS: Record<PetState, string> = {
   sleep: "Sleep",
@@ -223,7 +214,6 @@ export function SettingsWindow() {
               savedAvatar={saved.avatar}
               setDraft={setDraft}
               avatars={avatars}
-              wrong={wrong}
               onError={(text) => setMessage({ ok: false, text })}
               onGallery={() => setGallery(true)}
             />
@@ -233,6 +223,7 @@ export function SettingsWindow() {
         {tab === "timings" && <TimingsTab draft={draft} setDraft={setDraft} wrong={wrong} />}
         {tab === "sounds" && <SoundsTab draft={draft} setDraft={setDraft} />}
         {tab === "hooks" && <HooksTab />}
+        {tab === "general" && <GeneralTab draft={draft} setDraft={setDraft} wrong={wrong} />}
         {tab === "about" && <AboutTab avatar={draft.avatar} />}
       </section>
 
@@ -289,7 +280,6 @@ function PetTab({
   savedAvatar,
   setDraft,
   avatars,
-  wrong,
   onError,
   onGallery,
 }: {
@@ -297,7 +287,6 @@ function PetTab({
   savedAvatar: string;
   setDraft: (s: SettingsFull) => void;
   avatars: AvatarInfo[];
-  wrong: LimitKey[];
   onError: (text: string) => void;
   onGallery: () => void;
 }) {
@@ -323,7 +312,6 @@ function PetTab({
     ...avatars,
   ];
   const BUILTIN_COUNT = options.length - avatars.length;
-  const capWrong = wrong.includes("maxPetWindows");
   const nameOf = (id: string) => options.find((a) => a.id === id)?.displayName ?? id;
 
   return (
@@ -391,8 +379,49 @@ function PetTab({
 
       <HatchForm options={options} above={draft.avatar} saved={savedAvatar} />
       <PetNames options={options} above={draft.avatar} saved={savedAvatar} />
+    </div>
+  );
+}
+
+/** Settings for the whole app, not for one pet. */
+function GeneralTab({
+  draft,
+  setDraft,
+  wrong,
+}: {
+  draft: SettingsFull;
+  setDraft: (s: SettingsFull) => void;
+  wrong: LimitKey[];
+}) {
+  const capWrong = wrong.includes("maxPetWindows");
+  return (
+    <div className="tab-page">
+      <section className="group">
+        <h2>Appearance</h2>
+        <div className="setting-row">
+          <label htmlFor="theme">
+            <span>Theme</span>
+            <span className="hint">System default follows the Windows light or dark setting.</span>
+          </label>
+          <select
+            id="theme"
+            className="theme-select"
+            value={draft.theme}
+            onChange={(e) => setDraft({ ...draft, theme: themePref(e.target.value) })}
+          >
+            {THEME_OPTIONS.map(([id, label]) => (
+              <option key={id} value={id}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </div>
+      </section>
+
+      <StartWithWindows />
 
       <section className="group">
+        <h2>Project pets</h2>
         <div className="setting-row">
           <label htmlFor="max-pets">
             <span>Most project pets open at once</span>
@@ -415,30 +444,6 @@ function PetTab({
               {LIMITS.maxPetWindows[0]} to {LIMITS.maxPetWindows[1]}
             </span>
           </span>
-        </div>
-      </section>
-
-      <StartWithWindows />
-
-      <section className="group">
-        <h2>Appearance</h2>
-        <div className="setting-row">
-          <label htmlFor="theme">
-            <span>Theme</span>
-            <span className="hint">System default follows the Windows light or dark setting.</span>
-          </label>
-          <select
-            id="theme"
-            className="theme-select"
-            value={draft.theme}
-            onChange={(e) => setDraft({ ...draft, theme: themePref(e.target.value) })}
-          >
-            {THEME_OPTIONS.map(([id, label]) => (
-              <option key={id} value={id}>
-                {label}
-              </option>
-            ))}
-          </select>
         </div>
       </section>
     </div>

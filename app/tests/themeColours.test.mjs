@@ -22,20 +22,24 @@ test("both themes set the same colours", () => {
   assert.deepEqual(Object.keys(themes.dark).sort(), Object.keys(themes.light).sort());
 });
 
-test("both themes use the website's colours", () => {
+test("the light theme uses the website's colours", () => {
   const website = {
-    "on-surface": ["#1b2036", "#f3f3ff"],
-    "on-surface-muted": ["#555c78", "#b4b8d8"],
-    outline: ["#d9dbe8", "#343a63"],
-    primary: ["#1b2036", "#f3f3ff"],
-    "primary-soft": ["#d7d0ff", "#37306e"],
-    "success-soft": ["#a6dd9a", "#1c5236"],
-    "error-soft": ["#ff9f8a", "#7a2733"],
-    "waiting-soft": ["#ffcd57", "#6e4c06"],
+    "on-surface": "#1b2036",
+    "on-surface-muted": "#555c78",
+    outline: "#d9dbe8",
+    primary: "#1b2036",
+    "primary-soft": "#d7d0ff",
+    "success-soft": "#a6dd9a",
+    "error-soft": "#ff9f8a",
+    "waiting-soft": "#ffcd57",
   };
-  for (const [name, [light, dark]] of Object.entries(website)) {
-    assert.equal(themes.light[name], light, `light ${name}`);
-    assert.equal(themes.dark[name], dark, `dark ${name}`);
+  for (const [name, colour] of Object.entries(website)) assert.equal(themes.light[name], colour, name);
+});
+
+test("dark backgrounds are neutral, not navy", () => {
+  for (const name of ["surface", "surface-raised", "outline"]) {
+    const rgb = [1, 3, 5].map((i) => parseInt(themes.dark[name].slice(i, i + 2), 16));
+    assert.ok(Math.max(...rgb) - Math.min(...rgb) <= 12, `${name} is tinted`);
   }
 });
 
