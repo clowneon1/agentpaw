@@ -79,3 +79,9 @@ test("the page only deploys by hand, and only website/", () => {
   assert.match(flow, /\non:\n  workflow_dispatch:\n\npermissions:/);
   assert.match(flow, /path: website\/\n/);
 });
+
+test("the character wall names no number, which would go stale, and says how to share one", () => {
+  const wall = read("index.html").split('id="cast"')[1].split("</section>")[0];
+  assert.doesNotMatch(wall, /\d+ characters/);
+  assert.match(wall, /agentpaw-avatars#send-it-in/);
+});
