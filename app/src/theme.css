@@ -1,8 +1,8 @@
-/* agentpaw theme: the colour tokens for light and dark, type, spacing, and the shared controls
+/* agentpaw theme: the colour tokens for each theme, type, spacing, and the shared controls
    from the component sheet. Every window reads its
    colours from here. useTheme.ts sets data-theme on <html>. Orange is for the pet only: no
    control uses it. Light is the website's (website/styles.css): ink controls, lavender highlights.
-   Dark is neutral charcoal with lavender controls, calmer than the website's navy in a small window.
+   There are six dark ones; Midnight, near-black with a hint of the website's navy, is the default.
    No shadows, gradients or glows. */
 
 :root,
@@ -32,7 +32,62 @@
   --checker: #eae7fb;
 }
 
+/* The dark themes, in the order of the dropdown (theme.ts). "dark" is Midnight, the one the system setting uses. */
+
+/* Midnight */
 :root[data-theme="dark"] {
+  --surface: #11131f;
+  --on-surface: #eeeffa;
+  --surface-raised: #1a1d2d;
+  --on-surface-muted: #a8adc6;
+  --outline: #323750;
+  --primary: #c3b8ff;
+  --on-primary: #11131f;
+  --primary-hover: #d7d0ff;
+  --primary-soft: #352f5c;
+  --on-primary-soft: #eeeffa;
+  --success: #a6dd9a;
+  --success-soft: #1c4030;
+  --on-success-soft: #eeeffa;
+  --error: #ff9f8a;
+  --error-soft: #552631;
+  --on-error-soft: #eeeffa;
+  --waiting: #ffcd57;
+  --waiting-soft: #4d3a12;
+  --on-waiting-soft: #eeeffa;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A8ADC6' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2311131F' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  --checker: #232739;
+}
+
+/* Navy */
+:root[data-theme="navy"] {
+  --surface: #14172e;
+  --on-surface: #f3f3ff;
+  --surface-raised: #1d2140;
+  --on-surface-muted: #b4b8d8;
+  --outline: #343a63;
+  --primary: #f3f3ff;
+  --on-primary: #14172e;
+  --primary-hover: #d7d0ff;
+  --primary-soft: #37306e;
+  --on-primary-soft: #f3f3ff;
+  --success: #a6dd9a;
+  --success-soft: #1c5236;
+  --on-success-soft: #f3f3ff;
+  --error: #ff9f8a;
+  --error-soft: #7a2733;
+  --on-error-soft: #f3f3ff;
+  --waiting: #ffcd57;
+  --waiting-soft: #6e4c06;
+  --on-waiting-soft: #f3f3ff;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23B4B8D8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2314172E' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  --checker: #23284a;
+}
+
+/* Charcoal */
+:root[data-theme="charcoal"] {
   --surface: #17181c;
   --on-surface: #ececf1;
   --surface-raised: #202127;
@@ -57,6 +112,84 @@
   --checker: #292a32;
 }
 
+/* Plum */
+:root[data-theme="plum"] {
+  --surface: #1b1527;
+  --on-surface: #f5effc;
+  --surface-raised: #261e36;
+  --on-surface-muted: #b9acd0;
+  --outline: #44375c;
+  --primary: #dcc2ff;
+  --on-primary: #1b1527;
+  --primary-hover: #e3ceff;
+  --primary-soft: #48306b;
+  --on-primary-soft: #f5effc;
+  --success: #a6dd9a;
+  --success-soft: #21432f;
+  --on-success-soft: #f5effc;
+  --error: #ff9f8a;
+  --error-soft: #5a2536;
+  --on-error-soft: #f5effc;
+  --waiting: #ffcd57;
+  --waiting-soft: #523b14;
+  --on-waiting-soft: #f5effc;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23B9ACD0' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231B1527' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  --checker: #302644;
+}
+
+/* Cocoa */
+:root[data-theme="cocoa"] {
+  --surface: #1c1714;
+  --on-surface: #f8f0e8;
+  --surface-raised: #28211d;
+  --on-surface-muted: #bfafa2;
+  --outline: #493d36;
+  --primary: #ffe2bf;
+  --on-primary: #1c1714;
+  --primary-hover: #ffe8cc;
+  --primary-soft: #51402f;
+  --on-primary-soft: #f8f0e8;
+  --success: #a6dd9a;
+  --success-soft: #26402a;
+  --on-success-soft: #f8f0e8;
+  --error: #ff9f8a;
+  --error-soft: #59291f;
+  --on-error-soft: #f8f0e8;
+  --waiting: #ffcd57;
+  --waiting-soft: #54400f;
+  --on-waiting-soft: #f8f0e8;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23BFAFA2' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%231C1714' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  --checker: #332a25;
+}
+
+/* Pine */
+:root[data-theme="pine"] {
+  --surface: #101a19;
+  --on-surface: #ebf5f2;
+  --surface-raised: #192625;
+  --on-surface-muted: #a3b8b3;
+  --outline: #314543;
+  --primary: #a8e3cd;
+  --on-primary: #101a19;
+  --primary-hover: #b9e9d7;
+  --primary-soft: #214d45;
+  --on-primary-soft: #ebf5f2;
+  --success: #a6dd9a;
+  --success-soft: #1e4a2c;
+  --on-success-soft: #ebf5f2;
+  --error: #ff9f8a;
+  --error-soft: #552a2a;
+  --on-error-soft: #ebf5f2;
+  --waiting: #ffcd57;
+  --waiting-soft: #4a3c12;
+  --on-waiting-soft: #ebf5f2;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A3B8B3' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23101A19' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  --checker: #213130;
+}
+
 :root {
   --font: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
   --space-xs: 4px;
@@ -73,7 +206,7 @@
 /* ---------- Window frame (Settings and Character) ---------- */
 
 /* Native parts such as scroll bars follow the theme too. */
-:root[data-theme="dark"] .ui {
+:root[data-theme]:not([data-theme="light"]) .ui {
   color-scheme: dark;
 }
 

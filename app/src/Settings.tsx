@@ -401,7 +401,7 @@ function GeneralTab({
         <div className="setting-row">
           <label htmlFor="theme">
             <span>Theme</span>
-            <span className="hint">System default follows the Windows light or dark setting.</span>
+            <span className="hint">System default is Light or Midnight, following Windows.</span>
           </label>
           <select
             id="theme"
