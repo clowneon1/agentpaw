@@ -82,11 +82,13 @@ fn known_grid(columns: u32, rows: u32) -> bool {
 /// Characters that ship with the app (app/public/pets). Chosen without an import.
 pub const BUILTIN: [&str; 2] = ["slime", "clad"];
 
-/// Avatars that ship with the app, with their display names: the bundled Maple, then BUILTIN.
-const SHIPPED: [(&str, &str); 3] = [(BUNDLED, "Maple"), ("slime", "Slime"), ("clad", "Clad")];
+/// Avatars that ship with the app, with their display names: the bundled Mochi, then BUILTIN.
+const SHIPPED: [(&str, &str); 3] = [(BUNDLED, "Mochi"), ("slime", "Slime"), ("clad", "Clad")];
 
-/// Characters that shipped before v1 and are gone, with the one that takes their place.
-const RETIRED: [(&str, &str); 7] = [
+/// Characters that shipped before v1 and are gone, with the one that takes their place. Mochi
+/// was a download before it became the default.
+const RETIRED: [(&str, &str); 8] = [
+    ("mochi", BUNDLED),
     ("puppy", BUNDLED),
     ("fluffy-dog", BUNDLED),
     ("pixel-slime", "slime"),
@@ -112,6 +114,10 @@ pub fn resolve(root: &Path, query: &str) -> Result<String, String> {
     let q = slug(query);
     let words = |s: &str| slug(s).split('-').map(str::to_string).collect::<Vec<_>>();
     let exact: Vec<&(String, String)> = all.iter().filter(|(id, name)| *id == q || slug(name) == q).collect();
+    // An id is one avatar's alone; a name can be shared (a "mochi" downloaded before it shipped).
+    if let Some((id, _)) = exact.iter().find(|(id, _)| *id == q) {
+        return Ok(id.clone());
+    }
     let matches = if exact.is_empty() {
         all.iter()
             .filter(|(id, name)| words(id).contains(&q) || words(name).contains(&q))
@@ -144,6 +150,11 @@ pub fn display_name(root: &Path, id: &str) -> String {
 /// True if the id names a shipped avatar.
 pub fn is_shipped(id: &str) -> bool {
     SHIPPED.iter().any(|(i, _)| *i == id)
+}
+
+/// True if the app uses the id itself: a shipped avatar, or an older one it replaces.
+pub fn is_reserved(id: &str) -> bool {
+    is_shipped(id) || RETIRED.iter().any(|(old, _)| *old == id)
 }
 
 /// An id is safe as a folder name: lowercase letters, digits and single dashes, not empty.
@@ -633,8 +644,8 @@ mod tests {
         let src = write_source(&root, "dog.png", &png_bytes(1536, 1872));
         import(&root, &src, "Snow Wolf").unwrap();
         for (typed, want) in [
-            ("maple", BUNDLED),
-            ("Maple", BUNDLED),
+            ("mochi", BUNDLED),
+            ("Mochi", BUNDLED),
             ("bundled", BUNDLED),
             ("slime", "slime"),
             ("CLAD", "clad"),
@@ -643,6 +654,12 @@ mod tests {
         ] {
             assert_eq!(resolve(&root, typed), Ok(want.to_string()), "{typed}");
         }
+        assert!(resolve(&root, "maple").unwrap_err().contains("Get more avatars"), "Maple is a download");
+        import(&root, &src, "Maple").unwrap();
+        assert_eq!(resolve(&root, "Maple"), Ok("maple".to_string()));
+        // One called Mochi from before the app shipped its own is still the one meant by name.
+        import(&root, &src, "Mochi").unwrap();
+        assert_eq!(resolve(&root, "mochi"), Ok("mochi".to_string()));
         let unknown = resolve(&root, "dragon").unwrap_err();
         assert!(unknown.contains("dragon") && unknown.contains("Slime") && unknown.contains("Snow Wolf"), "{unknown}");
     }
@@ -759,9 +776,10 @@ mod tests {
     fn a_retired_character_is_replaced_unless_the_user_imported_one_by_that_name() {
         let root = temp_root("retired");
         assert_eq!(replacement(&root, "pixel-slime"), Some("slime"));
+        assert_eq!(replacement(&root, "mochi"), Some(BUNDLED));
         assert_eq!(replacement(&root, "puppy"), Some(BUNDLED));
         assert_eq!(replacement(&root, "claude"), Some("clad"));
-        for kept in [BUNDLED, "slime", "clad", "my-cat"] {
+        for kept in [BUNDLED, "slime", "clad", "maple", "my-cat"] {
             assert_eq!(replacement(&root, kept), None, "{kept}");
         }
         for (old, new) in RETIRED {
@@ -774,7 +792,7 @@ mod tests {
 
     #[test]
     fn the_default_character_ships_both_pages() {
-        let sheet = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/pets/maple/maple.png");
+        let sheet = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../public/pets/mochi/mochi.png");
         let bytes = std::fs::read(&sheet).expect("the default sheet ships with the app");
         let size = crate::imagesize::size_of(&bytes).expect("a PNG");
         assert_eq!((size.width, size.height), (3072, 3744));

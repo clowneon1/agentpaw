@@ -1,7 +1,7 @@
-// Draws Mochi, a chubby orange and white cat for the avatar gallery (agentpaw-avatars). It uses the
+// Draws Mochi, a chubby orange and white cat and the default character. It uses the
 // poses of Slime and Clad, but has no arms: whatever they do with an arm, its tail and face do.
 //
-//   node tools/make-sheets/mochi.mjs out.png
+//   node tools/make-sheets/mochi.mjs [out.png]        the sheet
 
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -222,6 +222,6 @@ export const ART = Object.fromEntries(Object.entries(POSES).map(([id, frames]) =
 export const mochiSheet = () => sheetSvg(ACTIONS, { art: ART, draw: drawMochi, defs: "" });
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
-  if (!process.argv[2]) throw new Error("where to? node tools/make-sheets/mochi.mjs out.png");
-  renderPng(mochiSheet(), SHEET_W, SHEET_H, path.resolve(process.argv[2]));
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  renderPng(mochiSheet(), SHEET_W, SHEET_H, path.resolve(process.argv[2] ?? path.join(here, "../../app/public/pets/mochi/mochi.png")));
 }

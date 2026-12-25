@@ -23,8 +23,8 @@ import {
   type PetState,
   type PetView,
 } from "./petStates";
-import { BUNDLED_SHEET, poseOnSheet, type Sheet } from "./sheet";
-import { loadSheet } from "./sheetLoader";
+import { avatarToDraw, BUNDLED_SHEET, poseOnSheet, type Sheet } from "./sheet";
+import { loadSheet, pictureLoaded } from "./sheetLoader";
 import {
   ATTENTION_MESSAGES,
   cueFor,
@@ -247,14 +247,16 @@ function App() {
   const [state, setState] = useState<PetState>("idle");
   const [detail, setDetail] = useState<string | null>(null); // session text from the bridge
   const [name, setName] = useState<string | null>(null); // this pet's name
-  const [ownAvatar, setOwnAvatar] = useState<string | null>(null); // a hatched pet's own avatar
+  const [ownAvatar, setOwnAvatar] = useState<string | null | undefined>(undefined); // a hatched pet's own avatar; undefined until known
   const [settingsAvatar, setSettingsAvatar] = useState<string | null>(null); // the avatar setting
   const [saying, setSaying] = useState<string | null>(null); // a message from `agentpaw say`
   const [away, setAway] = useState(false); // faded away after sleeping; clicks pass through
   const [wakeKey, setWakeKey] = useState(0); // bumped by the tray's "Show sleeping pets"
   const [idleSleepMs, setIdleSleepMs] = useState(180_000);
   const [hideAfterMs, setHideAfterMs] = useState(300_000);
-  const [sheet, setSheet] = useState<Sheet>(BUNDLED_SHEET);
+  const [loadedSheet, setLoadedSheet] = useState<Sheet | null>(null);
+  const ready = loadedSheet !== null; // nothing is drawn before, so no other character shows first
+  const sheet = loadedSheet ?? BUNDLED_SHEET;
   const [anims, setAnims] = useState<Record<PetState, Anim>>(ANIMS);
   const [acknowledged, setAcknowledged] = useState(false);
   const [message, setMessage] = useState(() => pickMessage(ATTENTION_MESSAGES));
@@ -270,7 +272,7 @@ function App() {
   const [lean, setLean] = useState(0); // degrees, while held
   const [tool, setTool] = useState<string | null>(null); // the tool in use while working
   const [born, setBorn] = useState<number | null>(null); // when this pet was hatched
-  const [egg, setEgg] = useState<{ sheet: Sheet | null; row: number; key: number } | null>(null);
+  const [egg, setEgg] = useState<{ sheet: Sheet | null; row: number; key: number } | "coming" | null>(null);
   const [fx, setFx] = useState<{ id: EffectId; key: number } | null>(null);
   const busySince = useRef<number | null>(null); // Claude thinking or working in one go since
   const petTimes = useRef<number[]>([]); // recent pets, for love
@@ -345,7 +347,9 @@ function App() {
     let knownProjects: string[] | null = null;
     const unlisten = listen<PetView[]>("pet-projects", (event) => show(event.payload));
     // A window that opens after an event may have missed it, so ask for the latest views.
-    invoke<PetView[]>("current_views").then(show).catch(() => {});
+    invoke<PetView[]>("current_views")
+      .then(show)
+      .catch(() => setOwnAvatar((own) => own ?? null));
     const applySettings = (s: SettingsView) => {
       applyUiTimings(s.ui);
       sound.current = s.sound;
@@ -357,7 +361,7 @@ function App() {
     // Timings, poses and avatar from the settings file, now and whenever they are saved.
     invoke<SettingsView>("get_settings")
       .then(applySettings)
-      .catch(() => {});
+      .catch(() => setSettingsAvatar((id) => id ?? "bundled"));
     const unlistenSettings = listen<SettingsView>("settings-changed", (e) => applySettings(e.payload));
     // `agentpaw say`: wave and show the message for a few seconds.
     let sayTimer = 0;
@@ -383,11 +387,14 @@ function App() {
   }, []);
 
   // The sheet: this pet's own avatar when it has one, else the avatar setting.
-  const avatarId = ownAvatar ?? settingsAvatar;
+  const avatarId = avatarToDraw(ownAvatar, settingsAvatar);
   useEffect(() => {
     if (avatarId === null) return;
     let live = true;
-    loadSheet(avatarId).then((s) => live && setSheet(s));
+    loadSheet(avatarId).then(async (s) => {
+      await pictureLoaded(s);
+      if (live) setLoadedSheet(s);
+    });
     return () => {
       live = false;
     };
@@ -454,11 +461,13 @@ function App() {
   }, [live]);
 
   // A new pet hatches once: an egg (from the egg sheet, or drawn in code), then "just hatched".
-  useEffect(() => {
-    if (!isFreshHatch(born, Date.now(), localStorage.getItem(hatchSeenKey(PROJECT)))) return;
+  // Before the paint, so the pet isn't seen ahead of its egg.
+  useLayoutEffect(() => {
+    if (!ready || !isFreshHatch(born, Date.now(), localStorage.getItem(hatchSeenKey(PROJECT)))) return;
     localStorage.setItem(hatchSeenKey(PROJECT), String(born));
     let done = false;
     let timer = 0;
+    setEgg("coming");
     loadEggSheet(sheet.scale).then((eggSheet) => {
       if (done) return;
       setEgg({ sheet: eggSheet, row: eggSheet ? pickEggRow(eggSheet.rows, Math.random()) : 0, key: Date.now() });
@@ -470,14 +479,17 @@ function App() {
     return () => {
       done = true;
       window.clearTimeout(timer);
+      setEgg(null);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [born]);
+  }, [born, ready]);
 
-  // Popping in when the window opens and when a faded pet comes back.
-  useEffect(() => {
-    playRef.current("pop-in");
-  }, []);
+  // Popping in when the pet first shows (unless it is waking up already) and when a faded pet
+  // comes back.
+  useLayoutEffect(() => {
+    if (ready && !moment) playRef.current("pop-in");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready]);
   const wasAway = useRef(away);
   useEffect(() => {
     if (wasAway.current && !away) playRef.current("pop-in");
@@ -783,7 +795,7 @@ function App() {
 
   return (
     <main className={away && saying === null ? "pet-window pet-away" : "pet-window"} onContextMenu={openMenu}>
-      {bubble && !menuOpen && (
+      {ready && bubble && !menuOpen && (
         <div
           className={bubble.alert ? "pet-bubble pet-bubble-alert" : "pet-bubble"}
           data-state={live}
@@ -796,6 +808,7 @@ function App() {
           <span className="pet-bubble-tail" aria-hidden="true" />
         </div>
       )}
+      {ready && egg !== "coming" && (
       <div
         key={cueKey}
         className={hops > 0 ? "pet-cat pet-hop" : "pet-cat"}
@@ -870,6 +883,7 @@ function App() {
         </div>
         </div>
       </div>
+      )}
 
       {menuOpen && menuItems.length > 0 && (
         <>

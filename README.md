@@ -6,13 +6,13 @@ A desktop pet for Windows that shows what Claude Code is doing. Each project get
 thinks, types, waits for you, celebrates and naps along with that project's sessions.
 
 <p>
-  <img src="dev-assets/character-refs/maple.png" alt="Maple, a red panda" height="150">
+  <img src="dev-assets/character-refs/mochi.png" alt="Mochi, a chubby orange and white cat" height="150">
   <img src="dev-assets/character-refs/slime.png" alt="Slime, a round blue blob" height="150">
   <img src="dev-assets/character-refs/clad.png" alt="Clad, a boxy coral critter" height="150">
 </p>
 
-It works with the Claude Code CLI and the extension in VS Code and Antigravity. Maple, Slime and
-Clad are built in, and you can make your own character.
+It works with the Claude Code CLI and the extension in VS Code and Antigravity. Mochi, Slime and
+Clad are built in. Get more characters in the app, or make your own.
 
 ## Install
 
@@ -20,11 +20,11 @@ Needs Windows 10 or 11, and Claude Code.
 
 1. Download the installer from the [latest release](https://github.com/clowneon1/agentpaw/releases/latest)
    and run it. It is not code signed yet, so Windows may warn you: choose **More info**, then
-   **Run anyway**. Maple hatches on your desktop and Settings opens with the first steps. After
+   **Run anyway**. Mochi hatches on your desktop and Settings opens with the first steps. After
    that, agentpaw lives in the tray: right-click its icon for Settings.
 2. On the **Hooks** tab, install the Claude Code hooks. You see what changes first, and a backup of
    the file is kept. Sessions that are already running may need a restart to pick them up.
-3. Maple now shows what Claude is doing in any project. To give a project its own pet, type
+3. Mochi now shows what Claude is doing in any project. To give a project its own pet, type
    `/hatch` in Claude Code there, or use **Hatch a pet** on the **Pet** tab.
 
 | In Claude Code | What it does |

@@ -18,7 +18,7 @@ user controls is the look (which sheet and which rows show each state) and the b
 | --- | --- | --- |
 | Pet states | 7 fixed in Rust (`PetState`) | Same 7, fixed |
 | Hook → state | Fixed in `hook.rs` and `effect_for` | Same, fixed. Install/remove from the app |
-| Avatar | Maple by default, Slime and Clad built in, imported and self-made characters | Choose an avatar folder: `pet.json` + 8×9 sheet, checked on import |
+| Avatar | Mochi by default, Slime and Clad built in, imported and self-made characters | Choose an avatar folder: `pet.json` + 8×9 sheet, checked on import |
 | Rows per state | Hardcoded in `petStates.ts` (`ANIMS`) | Per-state row, start, frames, fps, edited in a settings window with a sheet preview |
 | Timings | Constants in `config.ts`, `config.rs`, `bridge.rs`; rebuild to change | `settings.json`, validated, editable in the app, with reset to defaults |
 | Windows | One window per hatched project (max 8); no close | One starter pet for every project without its own; one pet per project, hatched with `/hatch`, from Settings or `agentpaw hatch`; remember positions; keep on screen across monitors |
@@ -127,7 +127,7 @@ It drives the installed app's real windows and hook command, in a data folder of
 
 **By hand:**
 
-- [ ] Tray: the icon shows Maple, the tooltip names what is waiting or working, every menu item works, and Quit leaves no process and frees port 47821.
+- [ ] Tray: the icon shows the logo, the tooltip names what is waiting or working, every menu item works, and Quit leaves no process and frees port 47821.
 - [ ] Settings › Hatch a pet › Choose project folder… opens the folder picker and hatches that folder.
 - [ ] Hooks installed for your account, then a new Claude Code session moves its pet.
 - [ ] Drag a pet: she hangs, then lands where you let go. Leave her idle: she sometimes takes a walk.

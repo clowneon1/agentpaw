@@ -77,10 +77,10 @@ test("the most pet windows is 1 to 16, default 8", () => {
   assert.equal(firstProblem({ ...DEFAULT_SETTINGS, maxPetWindows: 16 }), null);
 });
 
-test("built-in characters load from their own folder, on the same grid as Maple", async () => {
+test("built-in characters load from their own folder, on the same grid as Mochi", async () => {
   const { BUILTIN_AVATARS, builtinSheet, BUNDLED_SHEET } = await import("../src/sheet.ts");
   assert.equal(BUILTIN_AVATARS.length, 2);
-  assert.equal(BUNDLED_SHEET.src, "/pets/maple/maple.png");
+  assert.equal(BUNDLED_SHEET.src, "/pets/mochi/mochi.png");
   assert.deepEqual([BUNDLED_SHEET.cols, BUNDLED_SHEET.rows], [16, 18]);
   for (const a of BUILTIN_AVATARS) {
     const s = builtinSheet(a.id);
@@ -89,6 +89,16 @@ test("built-in characters load from their own folder, on the same grid as Maple"
     assert.deepEqual([s.cols, s.rows], [16, 18]);
   }
   assert.equal(builtinSheet("not-a-character"), null);
+});
+
+test("a pet's avatar is its own, else the setting, and unknown until the app has sent both", async () => {
+  const { avatarToDraw } = await import("../src/sheet.ts");
+  assert.equal(avatarToDraw(undefined, null), null);
+  assert.equal(avatarToDraw(undefined, "bundled"), null, "the setting alone could be the wrong character");
+  assert.equal(avatarToDraw(null, null), null);
+  assert.equal(avatarToDraw("maple", null), "maple");
+  assert.equal(avatarToDraw("maple", "bundled"), "maple");
+  assert.equal(avatarToDraw(null, "slime"), "slime");
 });
 
 test("a pose outside the sheet in use falls back to the built-in pose", async () => {

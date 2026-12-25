@@ -27,9 +27,9 @@ export function poseOnSheet(anim: Anim, fallback: Anim, sheet: { cols: number; r
   return fitsSheet(anim, sheet) ? anim : fallback;
 }
 
-// The default pet, Maple (tools/make-sheets/maple.mjs): 192 x 208 frames, Pages A and B (16 x 18, 3072 x 3744 sheet).
+// The default pet, Mochi (tools/make-sheets/mochi.mjs): 192 x 208 frames, Pages A and B (16 x 18, 3072 x 3744 sheet).
 export const BUNDLED_SHEET: Sheet = {
-  src: "/pets/maple/maple.png",
+  src: "/pets/mochi/mochi.png",
   frameW: 192,
   frameH: 208,
   scale: 0.75,
@@ -37,7 +37,7 @@ export const BUNDLED_SHEET: Sheet = {
   rows: 18,
 };
 
-/** The other characters that ship with the app (tools/make-sheets/critters.mjs), on the same grid as Maple. */
+/** The other characters that ship with the app (tools/make-sheets/critters.mjs), on the same grid as Mochi. */
 export const BUILTIN_AVATARS: { id: string; displayName: string }[] = [
   { id: "slime", displayName: "Slime" },
   { id: "clad", displayName: "Clad" },
@@ -47,6 +47,12 @@ export const BUILTIN_AVATARS: { id: string; displayName: string }[] = [
 export function builtinSheet(id: string): Sheet | null {
   if (!BUILTIN_AVATARS.some((a) => a.id === id)) return null;
   return { ...BUNDLED_SHEET, src: `/pets/${id}/${id}.png` };
+}
+
+/** The avatar a pet draws: its own, else the avatar setting. Null until that is known, so a pet
+ * never shows as another character first. `own` is undefined until the app has sent this pet. */
+export function avatarToDraw(own: string | null | undefined, setting: string | null): string | null {
+  return own === undefined ? null : (own ?? setting);
 }
 
 /** Sheet for an imported avatar, from its frame size and grid. */

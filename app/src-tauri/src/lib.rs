@@ -535,7 +535,7 @@ pub fn run() {
             }
             // The first start shows a pet and the first steps, so it is clear that it works.
             if first_start {
-                windows::hatch(app.handle(), windows::STARTER, Some("Maple"), None);
+                windows::hatch(app.handle(), windows::STARTER, Some("Mochi"), None);
                 let app = app.handle().clone();
                 tauri::async_runtime::spawn(async move {
                     let _ = windows::open_settings(&app, true);

@@ -1,0 +1,8 @@
+{
+  "id": "mochi",
+  "displayName": "Mochi",
+  "description": "A chubby orange and white cat who stays calm about everything. The default pet.",
+  "spritesheetPath": "mochi.png",
+  "frameWidth": 192,
+  "frameHeight": 208
+}
