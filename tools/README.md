@@ -8,6 +8,7 @@
 | `make-sheets/mochi.mjs` | Draws Mochi, the default character. It uses the critters' poses, with the tail and face in place of arms |
 | `make-sheets/gallery.mjs` | Draws the ten avatars of the gallery's second batch (`gallery.mjs quackers out.png`): Quackers, Yuzu, Lotl, Wisp, Ember, Glitch, Tapi, Spike, Zero and Hana. They use the critters' poses; `gallery-kit.mjs` has the shared faces, arms and props |
 | `make-sheets/soft.mjs` | Draws the ten crayon avatars of the gallery's third batch (`soft.mjs bada out.png`): Bada, Puddle, Quilt, Pippin, Berry, Blub, Nimbus, Socks, Genda and Pocket. `soft/` has the crayon, the characters and their actions |
+| `website/sprites.py` | Cuts the website's small character sheets from the full ones (needs Python with Pillow and the agentpaw-avatars folder) |
 | `release/repack.mjs` | Packs a signed app into the installer again (used by the release workflow) |
 | `make-sheets/references.mjs` | Draws the bundled characters side by side, into `dev-assets/character-refs` |
 | `fit-sheet/fit-sheet.mjs` | Fits generated pictures of poses into an exact character sheet |
