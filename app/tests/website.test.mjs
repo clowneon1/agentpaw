@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { ACTIONS as APP } from "../src/actions.ts";
-import { ACTIONS, LARGE, SESSION, startOf, stepAt } from "../../website/app.js";
+import { CAST, landing, MOVES, readCommand, SMALL, STATES } from "../../website/cast.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const site = path.join(root, "website");
@@ -24,19 +24,43 @@ test("every local link, picture and font on the site exists", () => {
       if (id) assert.ok(read(file || page).includes(`id="${id}"`), `${page}: no #${id}`);
     }
   }
+  for (const [, file] of read("app.js").matchAll(/from "\.\/([^"]+)"/g)) assert.ok(fs.existsSync(path.join(site, file)), file);
   assert.ok(fs.existsSync(path.join(site, read("index.html").match(/agentpaw\/(assets\/[^"]+)"/)[1])));
 });
 
-test("the viewer has the app's 36 moves, in the same cells", () => {
-  assert.deepEqual(ACTIONS.map(([id, label, row, half]) => ({ id, label, row, half })), APP.map(({ id, label, row, half }) => ({ id, label, row, half })));
+test("the site's moves are the app's, in the same cells", () => {
+  for (const [id, row, half] of MOVES) {
+    const move = APP.find((a) => a.id === id);
+    assert.deepEqual([move?.row, move?.half], [row, half], id);
+  }
+  assert.ok([...STATES.map((s) => s.move), ...SMALL].every((id) => MOVES.some(([m]) => m === id)));
 });
 
-test("the hero's session loops through its steps", () => {
-  SESSION.forEach((s, i) => {
-    assert.ok(LARGE.includes(s.move), s.move);
-    assert.deepEqual(stepAt(startOf(i)), { i, into: 0 });
-  });
-  assert.equal(stepAt(startOf(SESSION.length)).i, 0);
+test("every character has its two sheets, and the first three are the ones that ship", () => {
+  for (const { id } of CAST) for (const f of [`${id}.webp`, `${id}-small.webp`]) assert.ok(fs.existsSync(path.join(site, "assets/pets", f)), f);
+  assert.equal(fs.readdirSync(path.join(site, "assets/pets")).length, CAST.length * 2);
+  assert.deepEqual(CAST.filter((c) => c.builtIn).map((c) => c.id).sort(), fs.readdirSync(path.join(root, "app/public/pets")).sort());
+  assert.match(read("index.html"), new RegExp(`${CAST.length} characters, ${APP.length} moves`));
+});
+
+test("the prompt reads /hatch and /release the way the app does", () => {
+  assert.deepEqual(readCommand("/hatch ember Rusty"), { cmd: "hatch", who: "ember", name: "Rusty" });
+  assert.deepEqual(readCommand("  /HATCH Yuzu  Little Biscuit "), { cmd: "hatch", who: "yuzu", name: "Little Biscuit" });
+  assert.equal(readCommand("/hatch slime").name, "Slime");
+  assert.equal(readCommand("/hatch", 0.999).who, CAST.at(-1).id);
+  assert.equal(readCommand(`/hatch slime ${"x".repeat(40)}`).name.length, 24);
+  assert.deepEqual(readCommand("/release Rusty"), { cmd: "release", name: "Rusty" });
+  assert.match(readCommand("/hatch dragon").error, /No character is called dragon/);
+  assert.match(readCommand("hello").error, /Try \/hatch/);
+  assert.ok(readCommand("").error);
+});
+
+test("a falling pet lands on the first thing under its feet", () => {
+  const box = { left: 100, right: 200, top: 50 }, bar = { left: 0, right: 500, top: 90 };
+  assert.equal(landing([bar, box], 150, 40, 95), box);
+  assert.equal(landing([bar, box], 300, 40, 95), bar, "beside the box");
+  assert.equal(landing([bar, box], 150, 60, 80), null, "already below the box");
+  assert.equal(landing([bar, box], 150, 50, 50), box, "standing still");
 });
 
 test("both pages can switch theme, and set a saved one before they are drawn", () => {
@@ -46,7 +70,7 @@ test("both pages can switch theme, and set a saved one before they are drawn", (
     assert.ok(html.indexOf('<script src="theme.js">') > 0 && html.indexOf("theme.js") < html.indexOf("styles.css"), page);
   }
   const css = read("styles.css");
-  for (const name of ["ground", "ink", "quiet", "line", "raised", "green", "desk"]) assert.match(css, new RegExp(`--${name}: light-dark\\(`), name);
+  for (const name of ["ground", "ink", "quiet", "line", ...STATES.map((s) => s.move).filter((m) => m !== "sleep")]) assert.match(css, new RegExp(`--${name}: light-dark\\(`), name);
   for (const theme of ["light", "dark"]) assert.ok(css.includes(`:root[data-theme="${theme}"] { color-scheme: ${theme}; }`));
 });
 

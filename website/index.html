@@ -12,105 +12,120 @@
   <meta property="og:image" content="https://clowneon1.github.io/agentpaw/assets/social.png">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" type="image/png" href="assets/icon.png">
-  <link rel="preload" as="image" href="assets/maple-large.webp">
+  <link rel="preload" as="font" type="font/woff2" href="assets/bagel-fat-one-latin-400-normal.woff2" crossorigin>
   <script src="theme.js"></script>
   <link rel="stylesheet" href="styles.css">
 </head>
-<body id="top">
+<body id="top" data-state="work">
   <a class="skip" href="#main">Skip to content</a>
-  <header class="nav wrap">
-    <a class="brand" href="#top"><img src="assets/icon.png" alt="" width="36" height="36">agentpaw</a>
-    <nav aria-label="Main">
-      <a href="#pets">Pets</a>
-      <a href="#privacy">Privacy</a>
-      <a href="#setup">Set up</a>
-      <a href="faq.html">Questions</a>
-      <a href="https://github.com/clowneon1/agentpaw">GitHub</a>
-    </nav>
-    <button type="button" class="theme" id="theme" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
-  </header>
+  <div class="desktop" id="desktop">
+    <header class="nav wrap">
+      <a class="brand" href="#top"><img src="assets/icon.png" alt="" width="36" height="36">agentpaw</a>
+      <nav aria-label="Main">
+        <a href="#cast">Characters</a>
+        <a href="#privacy">Privacy</a>
+        <a href="#setup">Set up</a>
+        <a href="faq.html">Questions</a>
+        <a href="https://github.com/clowneon1/agentpaw">GitHub</a>
+      </nav>
+      <button type="button" class="theme" id="theme" hidden><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/></svg></button>
+    </header>
 
-  <main id="main">
-    <section class="hero wrap">
+    <section class="hero wrap" id="main" tabindex="-1">
+      <h1><span class="line" data-ledge="text">Your code</span> <span class="line" data-ledge="text">has company</span></h1>
       <div class="hero-copy">
-        <h1>Your code has company</h1>
-        <p class="lead">agentpaw is a desktop pet that acts out what Claude Code is doing. Look up from anything and you know whether it is busy, finished, or stuck waiting for you.</p>
+        <p class="lead">agentpaw puts a pet on your desktop that acts out what Claude Code is doing. One glance tells you whether it is busy, finished, or stuck waiting for you.</p>
         <p class="actions">
           <a class="button" href="https://github.com/clowneon1/agentpaw/releases/latest">Download for Windows</a>
-          <a class="text-link" href="#setup">See how to set it up</a>
+          <span class="small">Free and open source.<br>Windows 10 or 11.</span>
         </p>
-        <p class="small">Free and open source. Windows 10 or 11, about 12 MB.</p>
       </div>
-
-      <div class="stage" id="stage">
-        <div class="window">
-          <div class="window-bar"><span>checkout-api</span><button type="button" id="pause" aria-pressed="false">Pause</button></div>
-          <ol class="log" id="log" aria-hidden="true"></ol>
+      <form class="prompt" id="prompt" data-ledge="box" hidden>
+        <label for="command">Hatch one here, the way you do in Claude Code</label>
+        <div class="prompt-line">
+          <span aria-hidden="true">&gt;</span>
+          <input id="command" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="60" value="/hatch ember Rusty" aria-describedby="answer">
+          <button type="submit">Run</button>
         </div>
-        <div class="maple" id="maple">
-          <p class="bubble" id="bubble"></p>
-          <button type="button" class="pet pet-large" id="hero-pet" aria-label="Pet Maple"></button>
-        </div>
-      </div>
-
-      <div class="steps" id="steps" role="group" aria-label="Show Maple when Claude Code"></div>
-      <p class="small hint">Click Maple to pet her, or drag her somewhere else.</p>
+        <p class="answer" id="answer" role="status">Click a pet to pet it. Pick it up and drop it anywhere.</p>
+      </form>
     </section>
 
-    <section class="desk" aria-labelledby="desk-title">
-      <div class="wrap">
-        <h2 id="desk-title">One pet for each project</h2>
-        <p class="lead">Running three sessions at once? Hatch a pet for each folder and stop hunting through terminals for the one that needs an answer.</p>
+    <div class="taskbar" id="taskbar" data-ledge="box">
+      <div class="wrap taskbar-in">
+        <span class="taskbar-label" id="states-label">Claude is</span>
+        <div class="states" id="states" role="group" aria-labelledby="states-label"></div>
+        <button type="button" class="pause" id="pause">Pause</button>
       </div>
-      <ul class="shelf wrap" id="shelf">
-        <li><div class="pet" data-pet="slime" data-action="wait"></div><strong>storefront</strong><span class="needs">Needs your answer</span></li>
-        <li><div class="pet" data-pet="maple" data-action="work"></div><strong>checkout-api</strong><span>Editing a file</span></li>
-        <li><div class="pet" data-pet="clad" data-action="sleep"></div><strong>side-project</strong><span>No session, asleep</span></li>
+    </div>
+    <div class="critters" id="critters"></div>
+  </div>
+
+  <main>
+    <section class="projects" aria-labelledby="projects-title">
+      <div class="wrap projects-copy">
+        <h2 id="projects-title">Three sessions, three pets</h2>
+        <p class="lead">Give each project its own pet and stop hunting through terminals for the one that needs an answer.</p>
+      </div>
+      <ul class="rooms" id="rooms">
+        <li data-state="wait"><button type="button" class="pet" data-who="spike" data-move="wait" aria-label="Answer Spike"></button><strong>storefront</strong><span>Needs your answer</span></li>
+        <li data-state="work"><button type="button" class="pet" data-who="quackers" data-move="work" aria-label="Pet Quackers"></button><strong>checkout-api</strong><span>Editing cart.ts</span></li>
+        <li data-state="sleep"><button type="button" class="pet" data-who="puddle" data-move="sleep" aria-label="Pet Puddle"></button><strong>side-project</strong><span>No session, asleep</span></li>
       </ul>
     </section>
 
-    <section class="wrap pets" id="pets" aria-labelledby="pets-title">
-      <div class="pets-copy">
-        <h2 id="pets-title">Three characters, 36 moves each</h2>
-        <p>Every move is eight drawn frames. Some follow the session. Others are just for you: tickle them, pick them up, or catch them playing with a ball.</p>
-        <div class="tabs" id="characters" role="group" aria-label="Character">
-          <button type="button" data-pet="maple" aria-pressed="true">Maple</button>
-          <button type="button" data-pet="slime" aria-pressed="false">Slime</button>
-          <button type="button" data-pet="clad" aria-pressed="false">Clad</button>
+    <section class="cast" id="cast" data-state="idle" aria-labelledby="cast-title">
+      <div class="wrap cast-in">
+        <div class="cast-copy">
+          <h2 id="cast-title">Break the build and see who copes</h2>
+          <p class="actions" id="build"></p>
+          <div class="chosen" id="chosen" aria-live="polite">
+            <h3 id="chosen-name">Mochi</h3>
+            <p id="chosen-note">A chubby cat who stays calm about everything and does it all with their tail.</p>
+            <p class="small" id="chosen-from">Comes with the app.</p>
+            <p class="actions"><button type="button" class="button quiet" id="chosen-hatch">Hatch Mochi on this page</button></p>
+          </div>
+          <p class="small">24 characters, 36 moves each. Want someone else? The app helps you make your own from your own pictures.</p>
         </div>
-        <p id="character-note" class="note"></p>
-        <p>Want someone else? The app helps you make your own character from your own pictures.</p>
-      </div>
-      <div class="viewer">
-        <div class="viewer-floor"><div class="pet" id="viewer-pet" data-pet="maple" data-action="celebrate" role="img" aria-label="Maple, big celebration"></div></div>
-        <div class="moves" id="moves" role="group" aria-label="Move"></div>
+        <ul class="wall" id="wall"></ul>
       </div>
     </section>
 
     <section class="wrap privacy" id="privacy" aria-labelledby="privacy-title">
       <h2 id="privacy-title">It watches the work, not your words</h2>
-      <p class="lead">agentpaw listens only on your own computer and sends nothing to the internet.</p>
-      <div class="columns">
-        <div><h3>What it is told</h3><ul><li>That something happened, such as a task finishing</li><li>Which tool is in use</li><li>The name of the project folder</li><li>The name of a file, without its path, or the site a web page is on</li></ul></div>
-        <div><h3>What it never gets</h3><ul><li>Your prompts</li><li>Your code</li><li>Claude's replies or any other output</li></ul></div>
+      <div class="privacy-copy">
+        <p class="lead">Everything agentpaw hears stays on your computer. It goes online only when you open its avatar gallery, to fetch new characters from GitHub, and sends nothing about you or your work.</p>
+        <div class="columns">
+          <div><h3>What it is told</h3><ul><li>That something happened, such as a task finishing</li><li>Which tool is in use</li><li>The name of the project folder</li><li>The name of a file, without its path, or the site a web page is on</li></ul></div>
+          <div><h3>What it never gets</h3><ul><li>Your prompts</li><li>Your code</li><li>Claude's replies or any other output</li></ul></div>
+        </div>
       </div>
     </section>
 
     <section class="wrap setup" id="setup" aria-labelledby="setup-title">
-      <h2 id="setup-title">Set it up</h2>
+      <h2 id="setup-title">Set it up in three steps</h2>
       <ol>
-        <li><h3>Install the app</h3><p>Run the installer from the <a href="https://github.com/clowneon1/agentpaw/releases/latest">latest release</a>. It is not code signed yet, so Windows may warn you. Choose <b>More info</b>, then <b>Run anyway</b>.</p></li>
-        <li><h3>Connect Claude Code</h3><p>Right-click the tray icon, open <b>Settings</b>, and install the hooks on the <b>Hooks</b> tab. You see every change first, and your old file is backed up.</p></li>
-        <li><h3>Hatch a pet</h3><p>On the <b>Pet</b> tab, choose a project folder and press <b>Hatch</b>. Restart any Claude Code session that was already open.</p></li>
+        <li><h3>Install the app</h3><p>Run the installer from the <a href="https://github.com/clowneon1/agentpaw/releases/latest">latest release</a>. It is not code signed yet, so Windows may warn you. Choose <b>More info</b>, then <b>Run anyway</b>. Mochi hatches on your desktop.</p></li>
+        <li><h3>Connect Claude Code</h3><p>Settings opens by itself the first time. Install the hooks on the <b>Hooks</b> tab. You see every change first, and your old file is backed up.</p></li>
+        <li><h3>Hatch a pet</h3><p>Start a new Claude Code session in a project and type <code>/hatch</code>. That folder now has a pet of its own.</p></li>
       </ol>
       <p>It works with the Claude Code command line and the extension in VS Code and Antigravity.</p>
-      <p class="actions"><a class="button" href="https://github.com/clowneon1/agentpaw/releases/latest">Download for Windows</a><a class="text-link" href="faq.html">Read common questions</a></p>
     </section>
   </main>
 
-  <footer class="wrap">
-    <p>Made by <a href="https://github.com/clowneon1">clowneon1</a>. <a href="https://github.com/clowneon1/agentpaw/blob/main/LICENSE">MIT license</a>.</p>
-    <p>Claude and Claude Code are trademarks of Anthropic. agentpaw is an independent project, not made or endorsed by Anthropic.</p>
+  <section class="night" data-state="sleep" aria-labelledby="night-title">
+    <div class="wrap">
+      <h2 id="night-title">They sleep when you do</h2>
+      <p class="actions"><a class="button" href="https://github.com/clowneon1/agentpaw/releases/latest">Download for Windows</a><a href="faq.html">Read common questions</a></p>
+    </div>
+    <div class="sleepers wrap" id="sleepers" role="group" aria-label="Sleeping pets"></div>
+  </section>
+
+  <footer>
+    <div class="wrap">
+      <p>Made by <a href="https://github.com/clowneon1">clowneon1</a>. <a href="https://github.com/clowneon1/agentpaw/blob/main/LICENSE">MIT license</a>.</p>
+      <p>Claude and Claude Code are trademarks of Anthropic. agentpaw is an independent project, not made or endorsed by Anthropic.</p>
+    </div>
   </footer>
   <script type="module" src="app.js"></script>
 </body>
