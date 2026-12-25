@@ -10,6 +10,7 @@ import { execFileSync, spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const exe = process.argv[2] && path.resolve(process.argv[2]); // commands run from another folder
 if (!exe || !fs.existsSync(exe)) {
@@ -147,7 +148,7 @@ await check("1. starts with no pet window", async () => {
 await check("1b. characters that no longer ship are replaced", async () => {
   const read = (f) => JSON.parse(fs.readFileSync(path.join(data, f), "utf8"));
   must(read("placements.json").avatars.old === "slime", "the pet was not moved to Slime");
-  must(read("settings.json").avatar === "bundled", "the default was not moved to Maple");
+  must(read("settings.json").avatar === "bundled", "the default was not moved to Mochi");
 });
 await check("2. a second copy exits by itself", async () => {
   const second = spawn(exe, [], { env, stdio: "ignore" });
@@ -160,12 +161,40 @@ await check("10a. work in a project without a pet opens nothing", async () => {
   await sleep(1000);
   must((await pages()).length === 0, "a window opened");
 });
-await check("10b. the hatch command opens a pet as Maple, with her sheet loaded", async () => {
-  const r = cli(["hatch", "maple", "Pip", "--project", "api"]);
+await check("10b. the hatch command opens a pet as Mochi, with its sheet loaded", async () => {
+  const r = cli(["hatch", "mochi", "Pip", "--project", "api"]);
   must(r.status === 0, `hatch failed: ${r.stderr}`);
   pet = await petWindow("api");
-  await until("sprite shows", () => pet.run(`[...document.querySelectorAll("*")].some((e) => getComputedStyle(e).backgroundImage.includes("maple.png"))`));
-  must((await pet.run(`new Promise((r) => { const i = new Image(); i.onload = () => r(i.width + "x" + i.height); i.onerror = () => r("missing"); i.src = "/pets/maple/maple.png"; })`)) === "3072x3744", "sheet did not load");
+  await until("sprite shows", () => pet.run(`[...document.querySelectorAll("*")].some((e) => getComputedStyle(e).backgroundImage.includes("mochi.png"))`));
+  must((await pet.run(`new Promise((r) => { const i = new Image(); i.onload = () => r(i.width + "x" + i.height); i.onerror = () => r("missing"); i.src = "/pets/mochi/mochi.png"; })`)) === "3072x3744", "sheet did not load");
+});
+await check("10b1. a pet with its own avatar never shows another character first", async () => {
+  const dir = path.join(data, "avatars", "big-critter"); // a full sheet, like a download
+  fs.mkdirSync(dir, { recursive: true });
+  fs.copyFileSync(fileURLToPath(new URL("../../app/public/pets/clad/clad.png", import.meta.url)), path.join(dir, "sheet.png"));
+  fs.writeFileSync(path.join(dir, "pet.json"), JSON.stringify({ displayName: "Big Critter", spritesheetPath: "sheet.png", frameWidth: 192, frameHeight: 208, columns: 16, rows: 18 }));
+  const r = cli(["hatch", "big-critter", "Bea", "--project", "flash"]);
+  must(r.status === 0, `hatch failed: ${r.stderr}`);
+  const page = await petWindow("flash");
+  // Loads the page again, noting everything it draws, in order.
+  await page.send("Page.enable");
+  await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__drawn = [];
+    new MutationObserver(() => { for (const e of document.querySelectorAll(".pet-egg, [aria-label^='Pet: ']")) {
+      const what = e.matches(".pet-egg, [aria-label='Pet: egg']") ? "egg" : e.style.backgroundImage.startsWith('url("data:') ? "own" : e.style.backgroundImage;
+      if (window.__drawn.at(-1) !== what) window.__drawn.push(what);
+    } }).observe(document, { subtree: true, childList: true, attributes: true });` });
+  const drawn = async () => {
+    await page.send("Page.reload");
+    return until("the pet shows", async () => { const d = await page.run("window.__drawn"); return d?.includes("own") && d; });
+  };
+  await until("the pet shows", () => page.run(`!!document.querySelector("[aria-label^='Pet: ']")`));
+  const again = await drawn();
+  must(String(again) === "own", `drew ${again}`);
+  await page.run("localStorage.clear()"); // as if just hatched
+  const hatched = await drawn();
+  must(String(hatched) === "egg,own", `drew ${hatched}`);
+  must(cli(["release", "flash"]).status === 0, "release failed");
+  await until("window closes", async () => (await pages()).length === 1);
 });
 await check("10b2. Slime and Clad ship full sheets", async () => {
   for (const id of ["slime", "clad"])
@@ -385,7 +414,7 @@ await check("15. About shows the version and who made it", async () => {
 });
 await check("11. a moved pet comes back to its spot after a restart", async () => {
   await pet.invoke("plugin:window|set_position", { value: { Physical: { x: 333, y: 222 } } });
-  await until("position saved", () => JSON.parse(fs.readFileSync(path.join(data, "placements.json"), "utf8")).spots.api?.x === 333 || (cli(["hatch", "--project", "save", "maple"]), false));
+  await until("position saved", () => JSON.parse(fs.readFileSync(path.join(data, "placements.json"), "utf8")).spots.api?.x === 333 || (cli(["hatch", "--project", "save", "mochi"]), false));
   await stop();
   await start();
   pet = await petWindow("api");
@@ -399,7 +428,7 @@ await check("10e. releasing a pet closes its window and the app keeps running", 
   must(await healthy(), "the app stopped");
 });
 
-await check("21. the very first start hatches Maple and shows the first steps", async () => {
+await check("21. the very first start hatches Mochi and shows the first steps", async () => {
   await stop();
   for (const f of ["placements.json", "settings.json"]) fs.rmSync(path.join(data, f), { force: true });
   await start();

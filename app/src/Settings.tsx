@@ -260,10 +260,10 @@ export function SettingsWindow() {
 function Welcome({ onHooks, onClose }: { onHooks: () => void; onClose: () => void }) {
   return (
     <section className="card welcome" aria-labelledby="welcome-title">
-      <h2 id="welcome-title">Welcome! Maple is on your desktop now</h2>
+      <h2 id="welcome-title">Welcome! Mochi is on your desktop now</h2>
       <ol>
         <li>
-          <strong>Connect Claude Code</strong>, so she can see what it is doing.{" "}
+          <strong>Connect Claude Code</strong>, so Mochi can see what Claude is doing.{" "}
           <button onClick={onHooks}>Install the hooks…</button>
         </li>
         <li>
@@ -273,7 +273,7 @@ function Welcome({ onHooks, onClose }: { onHooks: () => void; onClose: () => voi
           <strong>
             Type <code>/hatch</code> in Claude Code
           </strong>{" "}
-          to give the folder you are in its own pet. Maple watches the rest.
+          to give the folder you are in its own pet. Mochi watches the rest.
         </li>
       </ol>
       <div className="welcome-foot">
@@ -318,7 +318,7 @@ function PetTab({
   };
 
   const options: AvatarInfo[] = [
-    { id: "bundled", displayName: "Maple (default)", frameWidth: 0, frameHeight: 0 },
+    { id: "bundled", displayName: "Mochi (default)", frameWidth: 0, frameHeight: 0 },
     ...BUILTIN_AVATARS.map(({ id, displayName }) => ({ id, displayName, frameWidth: 0, frameHeight: 0 })),
     ...avatars,
   ];
@@ -532,7 +532,7 @@ function PetNames({ options, above, saved }: { options: AvatarInfo[]; above: str
       <h2>Your pets</h2>
       {pets !== null && pets.length === 0 ? (
         <div className="card empty-pets">
-          <SpriteFrame sheet={sleepy} pose={ANIMS.sleep} size={96} label="Maple curled up asleep" />
+          <SpriteFrame sheet={sleepy} pose={ANIMS.sleep} size={96} label="Mochi asleep" />
           <p>
             No pets yet. Hatch one above, or type <code>/hatch</code> in Claude Code.
           </p>

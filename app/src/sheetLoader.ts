@@ -3,6 +3,15 @@
 import { invoke } from "@tauri-apps/api/core";
 import { BUNDLED_SHEET, builtinSheet, sheetFor, type Sheet } from "./sheet";
 
+/** Waits until a sheet's picture has loaded (or failed), so it can be drawn at once. */
+export function pictureLoaded(sheet: Sheet): Promise<void> {
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = img.onerror = () => resolve();
+    img.src = sheet.src;
+  });
+}
+
 /** The sheet for an avatar: the bundled cat, or an imported one. Falls back to the bundled cat. */
 export async function loadSheet(avatar: string): Promise<Sheet> {
   if (avatar === "bundled") return BUNDLED_SHEET;

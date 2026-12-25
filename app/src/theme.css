@@ -1,6 +1,6 @@
 /* agentpaw theme: the colour tokens for light and dark, type, spacing, and the shared controls
    from the component sheet. Every window reads its
-   colours from here. useTheme.ts sets data-theme on <html>. Orange is for Maple only: no
+   colours from here. useTheme.ts sets data-theme on <html>. Orange is for the pet only: no
    control uses it. No shadows, gradients or glows. */
 
 :root,
