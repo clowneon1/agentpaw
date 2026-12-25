@@ -302,6 +302,18 @@ await check("23. the size slider: the menu stays under the mouse, the feet stay 
   must(small.pet < 80 && near(small.feet, before.feet), JSON.stringify({ before, small }));
   await pet.invoke("set_pet_size", { project: await pet.run("window.__PET_PROJECT__"), percent: 100, feet: [128, 128] });
   await until("the normal size again", async () => (await look()).h === 256);
+  // Closed at once, while the window is still making room for the slider.
+  for (let i = 0; i < 3; i++) {
+    const was = await look();
+    await pet.run(`document.querySelector(".pet-cat").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
+    await until("the menu opens", () => pet.run(`innerWidth > 300 && !!document.querySelector(".size-slider")`));
+    await pet.run(`(() => { const key = (at, key) => at.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })); key(document.querySelector(".size-slider"), "End"); setTimeout(() => key(window, "Escape"), 0); })()`);
+    await sleep(700);
+    const now = await look();
+    must(!now.menu && now.w === 400 && now.h === 412 && near(now.feet, was.feet), `closed at once: ${JSON.stringify({ was, now })}`);
+    await pet.invoke("set_pet_size", { project: await pet.run("window.__PET_PROJECT__"), percent: 100, feet: [200, 362] });
+    await until("the normal size again", async () => (await look()).h === 256);
+  }
   return `${before.pet} to ${big.pet} and ${small.pet} px`;
 });
 await check("10c. Settings offers the active project, and hatches it", async () => {
@@ -448,6 +460,10 @@ await check("22. About asks GitHub for the newest version, and links its notes",
   await settings.press("About");
   const said = await until("an answer", async () => (await settings.text()).match(/You're on the latest version|Version \d+\.\d+\.\d+ is here/)?.[0], 40_000);
   must((await settings.text()).includes("Release notes"), "no release notes button");
+  const list = () => settings.run(`document.querySelector(".whats-new")?.open`);
+  const was = await list();
+  await settings.run(`document.querySelector(".whats-new summary").click()`);
+  must(typeof was === "boolean" && (await list()) === !was, "What's new does not fold");
   return said;
 });
 await check("11. a moved pet comes back to its spot after a restart", async () => {

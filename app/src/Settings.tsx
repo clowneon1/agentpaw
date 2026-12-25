@@ -1288,8 +1288,9 @@ function Updates({ dirty }: { dirty: boolean }) {
         )}
       </div>
       {update && points.length > 0 && (
-        <div className="whats-new">
-          <h2>What's new in {update.version}</h2>
+        // Open when there is something to update to; one line otherwise.
+        <details className="whats-new" open={update.newer}>
+          <summary>What's new in {update.version}</summary>
           <ul>
             {points.map((p, i) => (
               <li key={i}>
@@ -1297,7 +1298,7 @@ function Updates({ dirty }: { dirty: boolean }) {
               </li>
             ))}
           </ul>
-        </div>
+        </details>
       )}
     </section>
   );

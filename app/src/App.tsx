@@ -109,7 +109,7 @@ const HOLD_MS = 180;
 const SWING_MS = 150;
 
 function resizeWindow(size: { w: number; h: number }) {
-  getCurrentWindow()
+  return getCurrentWindow()
     .setSize(new LogicalSize(size.w, size.h))
     .catch(() => {});
 }
@@ -299,9 +299,12 @@ function App() {
     setMenuOpen(true);
     resizeWindow(petLayout(size, true).window);
   };
-  // After the slider the app sizes and places the window, and saves the size.
+  const roomMade = useRef<Promise<void>>(Promise.resolve());
+  // After the slider the app sizes and places the window, and saves the size. The window must have
+  // its room by then: made later, it would undo this.
   const saveSize = async () => {
     if (!sizing) return;
+    await roomMade.current;
     setSavedSize(sizing.percent);
     setSizing(null);
     await invoke("set_pet_size", { project: PROJECT, percent: sizing.percent, feet: [layout.feet.x, layout.feet.y] });
@@ -317,12 +320,12 @@ function App() {
     // Room for every size, without moving anything on screen.
     const room = roomLayout(size, percent);
     const win = getCurrentWindow();
-    Promise.all([win.outerPosition(), win.scaleFactor()])
-      .then(([at, scale]) => {
-        resizeWindow(room.window);
+    roomMade.current = Promise.all([win.outerPosition(), win.scaleFactor()])
+      .then(async ([at, scale]) => {
+        await resizeWindow(room.window);
         const x = Math.round(at.x - (room.feet.x - layout.feet.x) * scale);
         const y = Math.round(at.y - (room.feet.y - layout.feet.y) * scale);
-        return win.setPosition(new PhysicalPosition(x, y));
+        await win.setPosition(new PhysicalPosition(x, y));
       })
       .catch(() => {});
   };

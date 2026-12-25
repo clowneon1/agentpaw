@@ -647,15 +647,23 @@
   border-top: 1px solid var(--outline);
 }
 
-.whats-new h2 {
-  margin: 0 0 var(--space-sm);
+.whats-new summary {
+  width: fit-content;
+  border-radius: var(--radius);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.whats-new summary:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .whats-new ul {
   display: flex;
   flex-direction: column;
   gap: var(--space-sm);
-  margin: 0;
+  margin: var(--space-sm) 0 0;
   padding-left: 18px;
 }
 
