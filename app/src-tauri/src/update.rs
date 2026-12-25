@@ -24,6 +24,7 @@ struct Installer {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Release {
     version: String,
+    body: String,
     installer: Option<Installer>,
 }
 
@@ -36,6 +37,8 @@ pub struct Update {
     pub newer: bool,
     /// The release's page.
     pub notes: String,
+    /// The text of that page, in Markdown.
+    pub body: String,
     /// The installer's size. None if this copy can't update itself.
     pub bytes: Option<u64>,
 }
@@ -63,7 +66,8 @@ fn parse(text: &[u8]) -> Result<Release, String> {
         let sha256 = a["digest"].as_str()?.strip_prefix("sha256:")?.to_ascii_lowercase();
         (a["browser_download_url"] == url.as_str()).then_some(Installer { url, bytes, sha256 })
     });
-    Ok(Release { version: version.to_string(), installer })
+    let body = value["body"].as_str().unwrap_or_default().to_string();
+    Ok(Release { version: version.to_string(), body, installer })
 }
 
 fn newer(release: &Release, current: &str) -> bool {
@@ -76,6 +80,7 @@ pub fn check(current: &str, installed: bool, fetch: Fetch) -> Result<Update, Str
     Ok(Update {
         newer: newer(&release, current),
         notes: format!("{RELEASES}/tag/v{}", release.version),
+        body: release.body,
         bytes: release.installer.filter(|_| installed).map(|i| i.bytes),
         version: release.version,
     })
@@ -127,6 +132,7 @@ mod tests {
         let name = format!("agentpaw_{version}_x64-setup.exe");
         json!({
             "tag_name": format!("v{version}"),
+            "body": "- **Quicker.**",
             "assets": [{
                 "name": name, "size": SETUP.len(), "digest": format!("sha256:{hash}"),
                 "browser_download_url": format!("{RELEASES}/download/v{version}/{name}"),
@@ -151,6 +157,7 @@ mod tests {
     fn the_answer_has_the_size_and_the_release_page() {
         let got = check("1.0.0", true, &serve(release("1.2.0"), SETUP)).unwrap();
         assert_eq!((got.version.as_str(), got.bytes), ("1.2.0", Some(SETUP.len() as u64)));
+        assert_eq!(got.body, "- **Quicker.**");
         assert_eq!(got.notes, "https://github.com/clowneon1/agentpaw/releases/tag/v1.2.0");
         // A copy that was not installed is told about it, but can't update itself.
         assert_eq!(check("1.0.0", false, &serve(release("1.2.0"), SETUP)).unwrap().bytes, None);

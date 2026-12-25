@@ -32,7 +32,7 @@ import type { SoundGroup, SoundId, SoundSettings } from "./sounds";
 import { useTheme } from "./useTheme";
 import { CheckIcon, AlertIcon, Note, PlayIcon } from "./icons";
 import { SpriteFrame, useSheet } from "./SpriteFrame";
-import { updateText, type Update } from "./update";
+import { updateText, whatsNew, type Update } from "./update";
 import { sizeText } from "./gallery";
 import { GalleryView } from "./GalleryView";
 
@@ -1252,6 +1252,7 @@ function Updates({ dirty }: { dirty: boolean }) {
   };
 
   const text = updateText(update, percent);
+  const points = update ? whatsNew(update.body) : [];
   return (
     <section className={update?.newer ? "card update new" : "card update"} aria-label="Updates">
       <div className="update-text" role="status">
@@ -1286,6 +1287,18 @@ function Updates({ dirty }: { dirty: boolean }) {
           </button>
         )}
       </div>
+      {update && points.length > 0 && (
+        <div className="whats-new">
+          <h2>What's new in {update.version}</h2>
+          <ul>
+            {points.map((p, i) => (
+              <li key={i}>
+                {p.title && <strong>{p.title}</strong>} {p.text}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </section>
   );
 }

@@ -414,7 +414,7 @@ await check("15. About shows the version and who made it", async () => {
 });
 await check("22. About asks GitHub for the newest version, and links its notes", async () => {
   await settings.press("About");
-  const said = await until("an answer", async () => (await settings.text()).match(/You have the newest version|Version \d+\.\d+\.\d+ is available/)?.[0], 40_000);
+  const said = await until("an answer", async () => (await settings.text()).match(/You're on the latest version|Version \d+\.\d+\.\d+ is here/)?.[0], 40_000);
   must((await settings.text()).includes("Release notes"), "no release notes button");
   return said;
 });
