@@ -88,7 +88,7 @@ Stop the dev app if the port is busy: `Get-NetTCPConnection -LocalPort 1420`.
 1. **Checks by hand** from the smoke checklist in `PRODUCTION-PLAN.md`, on the installed v1.1.0.
 2. **UI redesign: built, check it on Windows.** The Settings tabs, the Character window, the pet's bubble and its right-click menu follow the Stitch designs (not in the public repo).
    - All colours, type and shared controls are in `app/src/theme.css`, with a light and a dark set of tokens. `useTheme.ts` sets `data-theme` on each window.
-   - Theme setting (General tab, Appearance): System default (follows Windows), Light or Dark. Saved in `settings.json` as `theme`; the Settings window previews it before Save, the other windows change on Save.
+   - Theme setting (General tab, Appearance): System default (follows Windows: Light or Midnight), Light, or one of six dark themes: Midnight, Navy, Charcoal, Plum, Cocoa, Pine. Midnight is saved as `dark`. Saved in `settings.json` as `theme`; the Settings window previews it before Save, the other windows change on Save.
    - Atkinson Hyperlegible is bundled (`@fontsource/atkinson-hyperlegible`), so no web fonts are loaded.
    - Not built: the window title bars stay native, and the first-start proposal (`11._first_start_proposal`) is only a proposal. The tray menu is native Windows, so it can't be styled.
    - Checked on Windows in the release build, light and dark: every window, the bubble and the menu. The smoke script covers the see-through pet window and the theme change (with a simulated system setting; the real Windows switch is still a check by hand).

@@ -318,7 +318,7 @@ await check("16. the theme reaches every window, follows Windows, and the pet st
   const theme = (p) => p.run("document.documentElement.dataset.theme");
   const clear = () => pet.run(`[document.documentElement, document.body, document.querySelector(".pet-window")].every((e) => getComputedStyle(e).backgroundColor === "rgba(0, 0, 0, 0)" && getComputedStyle(e).colorScheme === "normal")`);
   await settings.press("General");
-  for (const choice of ["dark", "light"]) {
+  for (const choice of ["navy", "charcoal", "plum", "cocoa", "pine", "dark", "light"]) {
     await settings.type("#theme", choice);
     await settings.press("Save");
     await until("saved", async () => (await settings.text()).includes("Saved."));
