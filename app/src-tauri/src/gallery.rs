@@ -4,13 +4,17 @@
 //! gallery or downloads an avatar. Everything is read from one fixed repo over HTTPS. A sheet
 //! must match the size and SHA-256 in the catalog, and is then checked like any imported one.
 
+use std::io::Read;
+use std::net::{SocketAddr, TcpStream};
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{mpsc, Mutex};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
+use ureq::unversioned::resolver::{DefaultResolver, ResolvedSocketAddrs, Resolver};
+use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 
 use crate::avatar::{self, AvatarInfo};
 
@@ -60,22 +64,63 @@ pub type Fetch<'a> = &'a dyn Fn(&str, u64) -> Result<Vec<u8>, String>;
 
 /// Reads an address over HTTPS, following no redirects.
 pub fn fetch(url: &str, limit: u64) -> Result<Vec<u8>, String> {
-    get(url, limit, true)
+    get(url, limit, true, &|_| ())
 }
 
-fn get(url: &str, limit: u64, https_only: bool) -> Result<Vec<u8>, String> {
+/// Like `fetch`, and reports how much of an avatar's sheet is here, 0 to 100. The sheet's limit is
+/// its exact size. The list is small and says nothing.
+pub fn fetch_reporting(on_percent: &dyn Fn(u8)) -> impl Fn(&str, u64) -> Result<Vec<u8>, String> + '_ {
+    move |url, limit| if url.ends_with("/catalog.json") { fetch(url, limit) } else { get(url, limit, true, on_percent) }
+}
+
+/// Looks up a host as usual, but puts the address that answers first at the front. GitHub has eight,
+/// ureq tries them one by one, and an address a network can't reach costs 5 seconds per request.
+#[derive(Debug, Default)]
+struct QuickestFirst(DefaultResolver);
+
+impl Resolver for QuickestFirst {
+    fn resolve(
+        &self,
+        uri: &ureq::http::Uri,
+        config: &ureq::config::Config,
+        timeout: NextTimeout,
+    ) -> Result<ResolvedSocketAddrs, ureq::Error> {
+        let mut found = self.0.resolve(uri, config, timeout)?;
+        if let Some(best) = quickest(&found) {
+            found[..=best].rotate_right(1);
+        }
+        Ok(found)
+    }
+}
+
+/// Which of these answers first. None if none does within 5 seconds.
+fn quickest(addresses: &[SocketAddr]) -> Option<usize> {
+    let (tell, answers) = mpsc::channel();
+    for (i, address) in addresses.iter().copied().enumerate() {
+        let tell = tell.clone();
+        std::thread::spawn(move || {
+            if TcpStream::connect_timeout(&address, Duration::from_secs(5)).is_ok() {
+                let _ = tell.send(i);
+            }
+        });
+    }
+    drop(tell); // so the wait ends when every address has failed
+    answers.recv().ok()
+}
+
+fn get(url: &str, limit: u64, https_only: bool, on_percent: &dyn Fn(u8)) -> Result<Vec<u8>, String> {
     use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
     // The TLS and certificates of the system (Schannel on Windows).
     let tls = TlsConfig::builder().provider(TlsProvider::NativeTls).root_certs(RootCerts::PlatformVerifier).build();
-    let agent: ureq::Agent = ureq::Agent::config_builder()
+    let config = ureq::Agent::config_builder()
         .tls_config(tls)
         .https_only(https_only)
         .max_redirects(0)
         .user_agent("agentpaw")
         .timeout_connect(Some(Duration::from_secs(10)))
         .timeout_global(Some(Duration::from_secs(120)))
-        .build()
-        .into();
+        .build();
+    let agent = ureq::Agent::with_parts(config, DefaultConnector::default(), QuickestFirst::default());
     let mut reply = agent.get(url).call().map_err(|e| match e {
         ureq::Error::StatusCode(code) => format!("the avatar gallery answered with an error ({code}); try again later"),
         _ => "could not reach the avatar gallery; check your internet connection".to_string(),
@@ -83,10 +128,26 @@ fn get(url: &str, limit: u64, https_only: bool) -> Result<Vec<u8>, String> {
     if reply.status().as_u16() != 200 {
         return Err(format!("the avatar gallery answered with an error ({}); try again later", reply.status().as_u16()));
     }
-    reply.body_mut().with_config().limit(limit).read_to_vec().map_err(|e| match e {
-        ureq::Error::BodyExceedsLimit(_) => "the file is larger than expected".to_string(),
-        _ => "the download was interrupted; try again".to_string(),
-    })
+    let mut body = reply.body_mut().with_config().limit(limit).reader();
+    let (mut bytes, mut chunk, mut told) = (Vec::new(), [0; 16 * 1024], None);
+    loop {
+        let percent = (bytes.len() as u64 * 100 / limit.max(1)) as u8;
+        if told != Some(percent) {
+            told = Some(percent);
+            on_percent(percent);
+        }
+        match body.read(&mut chunk) {
+            Ok(0) => return Ok(bytes),
+            Ok(n) => bytes.extend_from_slice(&chunk[..n]),
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => {}
+            Err(e) => {
+                return Err(match ureq::Error::from(e) {
+                    ureq::Error::BodyExceedsLimit(_) => "the file is larger than expected".into(),
+                    _ => "the download was interrupted; try again".into(),
+                })
+            }
+        }
+    }
 }
 
 fn safe_url(url: &str) -> bool {
@@ -290,6 +351,7 @@ mod tests {
             for request in server.incoming_requests() {
                 let reply = match request.url() {
                     "/ok" => tiny_http::Response::from_string("12345"),
+                    "/big" => tiny_http::Response::from_string("x".repeat(400_000)),
                     "/moved" => tiny_http::Response::from_string("").with_status_code(302).with_header(
                         "Location: /ok".parse::<tiny_http::Header>().unwrap(),
                     ),
@@ -298,12 +360,30 @@ mod tests {
                 let _ = request.respond(reply);
             }
         });
+        let get = |url: &str, limit, https_only| get(url, limit, https_only, &|_| ());
         assert_eq!(get(&format!("{base}/ok"), 5, false).unwrap(), b"12345");
         assert!(get(&format!("{base}/ok"), 4, false).unwrap_err().contains("larger"));
         assert!(get(&format!("{base}/missing"), 5, false).unwrap_err().contains("404"));
         assert!(get(&format!("{base}/moved"), 5, false).is_err());
         assert!(fetch(&format!("{base}/ok"), 5).is_err(), "plain http is refused");
         assert!(get("http://127.0.0.1:1/", 5, false).unwrap_err().contains("internet connection"));
+
+        let told = RefCell::new(Vec::new());
+        super::get(&format!("{base}/big"), 400_000, false, &|p| told.borrow_mut().push(p)).unwrap();
+        let told = told.into_inner();
+        assert_eq!((told[0], *told.last().unwrap()), (0, 100));
+        assert!(told.len() > 3 && told.windows(2).all(|w| w[0] < w[1]), "each step once, going up: {told:?}");
+    }
+
+    #[test]
+    fn an_address_that_does_not_answer_is_not_waited_for() {
+        let server = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        // 192.0.2.0/24 is set aside for examples: nothing is there.
+        let dead: SocketAddr = "192.0.2.1:443".parse().unwrap();
+        let start = std::time::Instant::now();
+        assert_eq!(quickest(&[dead, dead, server.local_addr().unwrap()]), Some(2));
+        assert!(start.elapsed() < Duration::from_secs(3));
+        assert_eq!(quickest(&[]), None);
     }
 
     #[test]
