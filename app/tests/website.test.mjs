@@ -94,3 +94,11 @@ test("the download links fetch the installer itself, under the name each release
   for (const link of links) assert.equal(link, "https://github.com/clowneon1/agentpaw/releases/latest/download/agentpaw-setup.exe");
   for (const page of PAGES) assert.match(read(page), /class="star" href="https:\/\/github\.com\/clowneon1\/agentpaw"/);
 });
+
+test("the questions say how to update, with the words the app uses", () => {
+  const faq = read("faq.html");
+  const settings = fs.readFileSync(path.join(root, "app/src/Settings.tsx"), "utf8");
+  const gallery = fs.readFileSync(path.join(root, "app/src/GalleryView.tsx"), "utf8");
+  assert.ok(faq.includes("<b>Update now</b>") && settings.includes("Update now"));
+  assert.ok(faq.includes("<b>Installed</b>") && gallery.includes('name: "Installed"'));
+});
