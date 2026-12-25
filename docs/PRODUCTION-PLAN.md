@@ -18,7 +18,7 @@ user controls is the look (which sheet and which rows show each state) and the b
 | --- | --- | --- |
 | Pet states | 7 fixed in Rust (`PetState`) | Same 7, fixed |
 | Hook → state | Fixed in `hook.rs` and `effect_for` | Same, fixed. Install/remove from the app |
-| Avatar | Maple by default, Slime and Clad built in, imported and self-made characters | Choose an avatar folder: `pet.json` + 8×9 sheet, checked on import |
+| Avatar | Mochi by default, Slime and Clad built in, imported and self-made characters | Choose an avatar folder: `pet.json` + 8×9 sheet, checked on import |
 | Rows per state | Hardcoded in `petStates.ts` (`ANIMS`) | Per-state row, start, frames, fps, edited in a settings window with a sheet preview |
 | Timings | Constants in `config.ts`, `config.rs`, `bridge.rs`; rebuild to change | `settings.json`, validated, editable in the app, with reset to defaults |
 | Windows | One window per hatched project (max 8); no close | One starter pet for every project without its own; one pet per project, hatched with `/hatch`, from Settings or `agentpaw hatch`; remember positions; keep on screen across monitors |
@@ -95,7 +95,7 @@ Status: not built.
 - Shown in the summary and in a small stats view. Counts only, no content.
 
 ### M7 — Release
-Status: partly built. Reduced motion follows the Windows setting (no hops or pulsing). Start with Windows is a toggle on the Pet tab (current user's Run key, no admin). Production defaults: sleep after 10 min, nudge after 15 min, at most every 30 min. Tray tooltip summarises what needs you. Release build checked: `npm run tauri build -- --bundles nsis` builds with no warnings and makes `agentpaw_0.1.0_x64-setup.exe`; the release binary relays hook events. Version 0.1.0 shows on the About tab. 2026-12-16: the installer was rebuilt with the new look and the three characters (11.3 MiB), and the scripted smoke checks pass on that build (not yet on an installed copy). Still to do: the checks by hand below, and code signing. The licence is MIT.
+Status: partly built. Reduced motion follows the Windows setting (no hops or pulsing). Start with Windows is a toggle on the General tab (current user's Run key, no admin). Production defaults: sleep after 10 min, nudge after 15 min, at most every 30 min. Tray tooltip summarises what needs you. Release build checked: `npm run tauri build -- --bundles nsis` builds with no warnings and makes `agentpaw_0.1.0_x64-setup.exe`; the release binary relays hook events. Version 0.1.0 shows on the About tab. 2026-12-16: the installer was rebuilt with the new look and the three characters (11.3 MiB), and the scripted smoke checks pass on that build (not yet on an installed copy). Still to do: the checks by hand below, and code signing. The licence is MIT.
 
 - Reduced-motion setting from ANIMATION.md.
 - Release build checked on Windows. Autostart option. Installer and version number.
@@ -105,7 +105,7 @@ Status: partly built. Reduced motion follows the Windows setting (no hops or pul
 
 **By script:** `node tools/smoke/smoke.mjs "$env:LOCALAPPDATA/agentpaw/agentpaw.exe"`.
 It drives the installed app's real windows and hook command, in a data folder of its own. Last run
-2026-12-23, on the release build before installing: 24 of 24 passed. The release workflow runs it too. The numbers are the ones it prints.
+2026-12-25, on the installed build in the release workflow: 27 of 27 passed. The release workflow runs it too. The numbers are the ones it prints.
 
 1. Starts with no pet window.
 2. A second copy exits without opening anything.
@@ -127,7 +127,7 @@ It drives the installed app's real windows and hook command, in a data folder of
 
 **By hand:**
 
-- [ ] Tray: the icon shows Maple, the tooltip names what is waiting or working, every menu item works, and Quit leaves no process and frees port 47821.
+- [ ] Tray: the icon shows the logo, the tooltip names what is waiting or working, every menu item works, and Quit leaves no process and frees port 47821.
 - [ ] Settings › Hatch a pet › Choose project folder… opens the folder picker and hatches that folder.
 - [ ] Hooks installed for your account, then a new Claude Code session moves its pet.
 - [ ] Drag a pet: she hangs, then lands where you let go. Leave her idle: she sometimes takes a walk.

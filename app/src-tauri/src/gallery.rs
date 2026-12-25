@@ -97,7 +97,7 @@ fn safe_url(url: &str) -> bool {
 
 fn usable(entry: &Entry) -> bool {
     avatar::valid_id(&entry.id)
-        && !avatar::is_shipped(&entry.id)
+        && !avatar::is_reserved(&entry.id)
         && !entry.name.trim().is_empty()
         && safe_url(&entry.preview)
         && safe_url(&entry.sheet.url)
@@ -255,6 +255,8 @@ mod tests {
         let list = catalog_text(vec![
             entry("fox", &sheet()),
             entry("slime", &sheet()),
+            entry("mochi", &sheet()),
+            entry("maple", &sheet()),
             entry("../evil", &sheet()),
             with("a", "/sheet/url", json!("https://example.com/sheet.png")),
             with("b", "/sheet/url", json!(format!("{BASE}../../other/sheet.png"))),
@@ -268,7 +270,7 @@ mod tests {
             Ok(list.clone())
         };
         let ids: Vec<String> = catalog(&web).unwrap().avatars.into_iter().map(|a| a.id).collect();
-        assert_eq!(ids, ["fox"]);
+        assert_eq!(ids, ["fox", "maple"]);
         assert!(download(&temp_root("unusable"), "a", &web).is_err());
         assert!(asked.borrow().iter().all(|u| u.ends_with("/catalog.json")), "{asked:?}");
     }

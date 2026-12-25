@@ -28,3 +28,6 @@ desktop.ini
 
 # This machine's Claude Code settings: hooks with absolute Windows paths
 .claude/settings*.json*
+
+# Local only: videos and other working files
+/dev-local/

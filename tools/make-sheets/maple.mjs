@@ -1,7 +1,7 @@
-// Draws Maple, the default character: a red panda with a leaf on her head. Every frame comes
+// Draws Maple, a red panda with a leaf on her head, for the avatar gallery (agentpaw-avatars). Every frame comes
 // from one jointed model, so she looks the same in all 36 actions (app/src/actions.ts).
 //
-//   node tools/make-sheets/maple.mjs [out.png]        the sheet
+//   node tools/make-sheets/maple.mjs out.png        the sheet
 //
 // Needs Microsoft Edge or Chrome to render.
 //
@@ -294,7 +294,8 @@ export function renderPng(svg, w, h, out) {
 async function main() {
   const here = path.dirname(fileURLToPath(import.meta.url));
   const { ACTIONS } = await import(pathToFileURL(path.join(here, "../../app/src/actions.ts")).href);
-  const out = path.resolve(process.argv[2] ?? path.join(here, "../../app/public/pets/maple/maple.png"));
+  if (!process.argv[2]) throw new Error("where to? node tools/make-sheets/maple.mjs out.png");
+  const out = path.resolve(process.argv[2]);
   renderPng(sheetSvg(ACTIONS), SHEET_W, SHEET_H, out);
   console.log(`wrote ${out}`);
 }

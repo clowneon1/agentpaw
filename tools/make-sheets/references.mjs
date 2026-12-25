@@ -9,12 +9,13 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ART } from "./critter-poses.mjs";
 import { CRITTERS } from "./critters.mjs";
-import { DEFS, FH, FW, STICKER, drawFrame, renderPng, tf } from "./maple.mjs";
+import { FH, FW, STICKER, renderPng, tf } from "./maple.mjs";
+import { ART as MOCHI, drawMochi } from "./mochi.mjs";
 
 /** One frame of a character's sheet, counted from 0. */
 const frame = (who, action, i = 0) => () => CRITTERS[who].draw(ART[action][i], i);
 const CHARACTERS = [
-  ["Maple", () => drawFrame({})],
+  ["Mochi", () => drawMochi(MOCHI.idle[0], 0)],
   ["Slime", frame("slime", "idle")],
   ["Clad", frame("clad", "idle")],
   ["Slime thinking", frame("slime", "think")],
@@ -27,7 +28,7 @@ const CHARACTERS = [
 
 // ---------- pictures ----------
 
-const ALL_DEFS = `<defs>${DEFS}${STICKER}${CRITTERS.slime.defs}${CRITTERS.clad.defs}</defs>`;
+const ALL_DEFS = `<defs>${STICKER}${CRITTERS.slime.defs}${CRITTERS.clad.defs}</defs>`;
 
 const pet = (draw, x, y, scale) => tf(`translate(${x},${y}) scale(${scale})`, `<svg width="${FW}" height="${FH}" viewBox="0 0 ${FW} ${FH}"><g filter="url(#sticker)"><g transform="translate(96,197) scale(.91) translate(-96,-198)">${draw()}</g></g></svg>`);
 

@@ -128,14 +128,15 @@ pub struct Settings {
     pub poses: BTreeMap<String, Pose>,
     /// Most project pet windows open at once.
     pub max_pet_windows: u32,
-    /// Window colours: `system` (follow Windows), `light` or `dark`.
+    /// Window colours: one of `THEMES`.
     pub theme: String,
     /// The pet's sounds. Off until the user turns them on.
     pub sound: Sound,
 }
 
-/// The theme choices. `system` follows the Windows light or dark setting.
-pub const THEMES: [&str; 3] = ["system", "light", "dark"];
+/// The theme choices, the same as in theme.ts. `system` follows the Windows light or dark setting;
+/// `dark` is Midnight, the default dark theme.
+pub const THEMES: [&str; 8] = ["system", "light", "dark", "navy", "charcoal", "plum", "cocoa", "pine"];
 
 impl Default for Settings {
     fn default() -> Self {
