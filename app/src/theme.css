@@ -1,8 +1,9 @@
 /* agentpaw theme: the colour tokens for light and dark, type, spacing, and the shared controls
    from the component sheet. Every window reads its
    colours from here. useTheme.ts sets data-theme on <html>. Orange is for the pet only: no
-   control uses it. Both themes are the website's (website/styles.css), each colour with the same
-   job in both: ink controls, lavender highlights, state colours for messages. No shadows, gradients or glows. */
+   control uses it. Light is the website's (website/styles.css): ink controls, lavender highlights.
+   Dark is neutral charcoal with lavender controls, calmer than the website's navy in a small window.
+   No shadows, gradients or glows. */
 
 :root,
 :root[data-theme="light"] {
@@ -32,28 +33,28 @@
 }
 
 :root[data-theme="dark"] {
-  --surface: #14172e;
-  --on-surface: #f3f3ff;
-  --surface-raised: #1d2140;
-  --on-surface-muted: #b4b8d8;
-  --outline: #343a63;
-  --primary: #f3f3ff;
-  --on-primary: #14172e;
+  --surface: #17181c;
+  --on-surface: #ececf1;
+  --surface-raised: #202127;
+  --on-surface-muted: #a9abb8;
+  --outline: #383a44;
+  --primary: #c3b8ff;
+  --on-primary: #17181c;
   --primary-hover: #d7d0ff;
-  --primary-soft: #37306e;
-  --on-primary-soft: #f3f3ff;
+  --primary-soft: #3a3654;
+  --on-primary-soft: #ececf1;
   --success: #a6dd9a;
-  --success-soft: #1c5236;
-  --on-success-soft: #f3f3ff;
+  --success-soft: #1f3a29;
+  --on-success-soft: #ececf1;
   --error: #ff9f8a;
-  --error-soft: #7a2733;
-  --on-error-soft: #f3f3ff;
+  --error-soft: #4a262b;
+  --on-error-soft: #ececf1;
   --waiting: #ffcd57;
-  --waiting-soft: #6e4c06;
-  --on-waiting-soft: #f3f3ff;
-  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23B4B8D8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2314172E' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
-  --checker: #23284a;
+  --waiting-soft: #443617;
+  --on-waiting-soft: #ececf1;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A9ABB8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2317181C' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  --checker: #292a32;
 }
 
 :root {
