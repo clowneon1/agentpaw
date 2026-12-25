@@ -82,13 +82,26 @@ import { WANDER_MIN_MS, WANDER_SPREAD_MS, WANDER_UNTOUCHED_MS, planWalk, walkAt,
 const MORNING_KEY = "agentpaw.morning";
 const hatchSeenKey = (project: string) => `agentpaw.hatchSeen.${project}`;
 
-/** Code-drawn effects over the pet: hearts, Zzz, sparkles, sweat, confetti. */
+/** The one heart a pat makes, outlined like the pets, with a small shine. */
+const HEART = (
+  <span>
+    <svg viewBox="0 0 48 44" width="44" height="40">
+      <path
+        className="fx-heart-shape"
+        d="M24 40C13 32 4 24 4 14.5C4 8 8.6 4 14 4C18.4 4 22 6.4 24 10.5C26 6.4 29.6 4 34 4C39.4 4 44 8 44 14.5C44 24 35 32 24 40Z"
+      />
+      <path className="fx-heart-shine" d="M10.5 15C10.5 12 12.5 10 15 9.8" />
+    </svg>
+  </span>
+);
+
+/** Code-drawn effects over the pet: a heart, Zzz, sparkles, sweat, confetti. */
 function Effects({ id }: { id: EffectId }) {
   const count = id === "confetti" ? 10 : id === "sweat" ? 1 : id === "zzz" ? 3 : 5;
-  const glyph = id === "hearts" ? "\u2665" : id === "zzz" ? "z" : id === "sparkles" ? "\u2726" : id === "sweat" ? "" : "";
+  const glyph = id === "zzz" ? "z" : id === "sparkles" ? "\u2726" : id === "sweat" ? "" : "";
   return (
     <div className={`pet-fx fx-${id}`} aria-hidden="true">
-      {Array.from({ length: count }, (_, i) => (
+      {id === "heart" ? HEART : Array.from({ length: count }, (_, i) => (
         <span key={i} style={{ ["--i" as string]: i }}>
           {glyph}
         </span>

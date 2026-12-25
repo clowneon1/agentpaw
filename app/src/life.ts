@@ -97,13 +97,13 @@ export function isFreshHatch(born: number | null | undefined, now: number, seen:
   return born != null && now - born >= 0 && now - born < HATCH_FRESH_MS && seen !== String(born);
 }
 
-export type EffectId = "hearts" | "zzz" | "sparkles" | "sweat" | "confetti";
+export type EffectId = "heart" | "zzz" | "sparkles" | "sweat" | "confetti";
 
 /** The code-drawn effect that goes with a moment, if any. */
 export const MOMENT_EFFECT: Partial<Record<MomentId, EffectId>> = {
-  petted: "hearts",
-  love: "hearts",
-  comfort: "hearts",
+  petted: "heart",
+  love: "heart",
+  comfort: "heart",
   tickled: "sparkles",
   celebrate: "confetti",
   hatched: "confetti",
