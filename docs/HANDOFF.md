@@ -85,7 +85,7 @@ Stop the dev app if the port is busy: `Get-NetTCPConnection -LocalPort 1420`.
 
 ## Open items
 
-1. **Checks by hand** from the smoke checklist in `PRODUCTION-PLAN.md`, on the installed v1.0.0.
+1. **Checks by hand** from the smoke checklist in `PRODUCTION-PLAN.md`, on the installed v1.1.0.
 2. **UI redesign: built, check it on Windows.** The Settings tabs, the Character window, the pet's bubble and its right-click menu follow the Stitch designs (not in the public repo).
    - All colours, type and shared controls are in `app/src/theme.css`, with a light and a dark set of tokens. `useTheme.ts` sets `data-theme` on each window.
    - Theme setting (Pet tab, Appearance): System default (follows Windows), Light or Dark. Saved in `settings.json` as `theme`; the Settings window previews it before Save, the other windows change on Save.
