@@ -1,58 +1,59 @@
 /* agentpaw theme: the colour tokens for light and dark, type, spacing, and the shared controls
    from the component sheet. Every window reads its
    colours from here. useTheme.ts sets data-theme on <html>. Orange is for the pet only: no
-   control uses it. No shadows, gradients or glows. */
+   control uses it. Both themes are the website's (website/styles.css), each colour with the same
+   job in both: ink controls, lavender highlights, state colours for messages. No shadows, gradients or glows. */
 
 :root,
 :root[data-theme="light"] {
-  --surface: #f3f6f0;
-  --on-surface: #22302a;
+  --surface: #f4f2ff;
+  --on-surface: #1b2036;
   --surface-raised: #ffffff;
-  --on-surface-muted: #5a6a60;
-  --outline: #d5ddd0;
-  --primary: #3f6b34;
+  --on-surface-muted: #555c78;
+  --outline: #d9dbe8;
+  --primary: #1b2036;
   --on-primary: #ffffff;
-  --primary-hover: #2f5326;
-  --primary-soft: #e1edd9;
-  --on-primary-soft: #22302a;
-  --success: #2e7d4f;
-  --success-soft: #e6f4ec;
-  --on-success-soft: #15472a;
+  --primary-hover: #333a60;
+  --primary-soft: #d7d0ff;
+  --on-primary-soft: #1b2036;
+  --success: #2a6a2e;
+  --success-soft: #a6dd9a;
+  --on-success-soft: #1b2036;
   --error: #b3261e;
-  --error-soft: #ffedea;
-  --on-error-soft: #690003;
-  --waiting: #9a6700;
-  --waiting-soft: #ffeedb;
-  --on-waiting-soft: #442b00;
+  --error-soft: #ff9f8a;
+  --on-error-soft: #1b2036;
+  --waiting: #8a5a00;
+  --waiting-soft: #ffcd57;
+  --on-waiting-soft: #1b2036;
   /* Icons drawn as data URIs can't read variables, so each theme has its own. */
-  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%235A6A60' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23555C78' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23FFFFFF' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
-  --checker: #e9eee5;
+  --checker: #eae7fb;
 }
 
 :root[data-theme="dark"] {
-  --surface: #0d0d0d;
-  --on-surface: #f2f2f2;
-  --surface-raised: #171717;
-  --on-surface-muted: #a3a3a3;
-  --outline: #2e2e2e;
-  --primary: #e5e5e5;
-  --on-primary: #0d0d0d;
-  --primary-hover: #d4d4d4;
-  --primary-soft: #262626;
-  --on-primary-soft: #f2f2f2;
-  --success: #4ade80;
-  --success-soft: #14291c;
-  --on-success-soft: #bbf7d0;
-  --error: #f87171;
-  --error-soft: #2d1212;
-  --on-error-soft: #fecaca;
-  --waiting: #facc15;
-  --waiting-soft: #2b230b;
-  --on-waiting-soft: #fef08a;
-  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23A3A3A3' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230D0D0D' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
-  --checker: #1f1f1f;
+  --surface: #14172e;
+  --on-surface: #f3f3ff;
+  --surface-raised: #1d2140;
+  --on-surface-muted: #b4b8d8;
+  --outline: #343a63;
+  --primary: #f3f3ff;
+  --on-primary: #14172e;
+  --primary-hover: #d7d0ff;
+  --primary-soft: #37306e;
+  --on-primary-soft: #f3f3ff;
+  --success: #a6dd9a;
+  --success-soft: #1c5236;
+  --on-success-soft: #f3f3ff;
+  --error: #ff9f8a;
+  --error-soft: #7a2733;
+  --on-error-soft: #f3f3ff;
+  --waiting: #ffcd57;
+  --waiting-soft: #6e4c06;
+  --on-waiting-soft: #f3f3ff;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23B4B8D8' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --tick: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2314172E' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+  --checker: #23284a;
 }
 
 :root {
@@ -86,6 +87,7 @@ body.settings-view {
   color: var(--on-surface);
   background: var(--surface);
   font: 400 14px/20px var(--font);
+  scrollbar-color: var(--on-surface-muted) var(--surface);
 }
 
 .ui h2,
@@ -286,7 +288,7 @@ body.settings-view {
   width: 16px;
   height: 16px;
   margin: 0;
-  border: 1px solid var(--outline);
+  border: 1px solid var(--on-surface-muted);
   background: var(--surface-raised);
   cursor: pointer;
   transition: background-color var(--state-change), border-color var(--state-change);
