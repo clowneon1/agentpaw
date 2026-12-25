@@ -78,6 +78,36 @@ node --test app/tests/*.test.mjs tools/*/*.test.mjs
 cd app/src-tauri; cargo test
 ```
 
+## Contribute
+
+Fixes and ideas are welcome. **To add a character, go to
+[agentpaw-avatars](https://github.com/clowneon1/agentpaw-avatars#send-it-in)**; this repo is the app itself.
+For anything big, [open an issue](https://github.com/clowneon1/agentpaw/issues) first so we can agree on it.
+
+1. Press **Fork** at the top of this page. Then get your copy and start a branch from `develop`, where
+   new work goes (`main` holds the released version):
+
+   ```powershell
+   git clone https://github.com/<your-user>/agentpaw
+   cd agentpaw
+   git remote add upstream https://github.com/clowneon1/agentpaw
+   git fetch upstream
+   git switch --no-track -c my-change upstream/develop
+   ```
+
+2. Make the change and add a test for it. Keep to one topic, and run the tests and `npm run build` as in
+   [Develop](#develop).
+3. Commit and push:
+
+   ```powershell
+   git add -A
+   git commit -m "Say what changed"
+   git push -u origin my-change
+   ```
+
+4. Open your fork on GitHub, press **Compare & pull request** and **set the base branch to `develop`**. Say
+   what changed, why, and what you tested. Add a picture if it can be seen.
+
 ## Code signing policy
 
 Releases are not signed yet. Once the project is accepted by SignPath: free code signing provided by
