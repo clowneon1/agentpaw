@@ -1,7 +1,7 @@
 // Run: node --test app/tests/gallery.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { newIds, searchGallery, seenAfter, sizeText, usedCategories } from "../src/gallery.ts";
+import { INSTALLED, newIds, searchGallery, seenAfter, sizeText, usedCategories } from "../src/gallery.ts";
 
 const avatar = (id, name, categories, tags = [], description = "") => ({
   id, name, categories, tags, description, author: "someone", license: "MIT", preview: "", sheet: { bytes: 1 },
@@ -38,6 +38,13 @@ test("search looks at names, tags, descriptions and category names, ignoring cas
 test("every word must match, in any order", () => {
   assert.deepEqual(found("dog robo"), ["robo-dog"]);
   assert.deepEqual(found("fox sleepy"), []);
+});
+
+test("Installed shows only the avatars on this computer, and search works inside it", () => {
+  const here = (query, installed) => searchGallery(catalog, query, INSTALLED, installed).map((a) => a.id);
+  assert.deepEqual(here("", ["fox", "robo-dog", "gone-from-gallery"]), ["fox", "robo-dog"]);
+  assert.deepEqual(here("robo", ["fox", "robo-dog"]), ["robo-dog"]);
+  assert.deepEqual(here("", []), []);
 });
 
 test("an avatar shows in each of its categories, and search works inside one", () => {

@@ -20,13 +20,16 @@ export interface Catalog {
 /** Lower case and without accents, so "Pokéball" is found by "poke". */
 const plain = (text: string) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
 
-/** The avatars in `category` ("" for all) whose name, description, author, tags or category
- * names contain every word of the search. */
-export function searchGallery(catalog: Catalog, query: string, category: string): GalleryAvatar[] {
+/** The filter for the avatars on this computer. Not an id a category can have. */
+export const INSTALLED = "*installed";
+
+/** The avatars in `category` ("" for all, or INSTALLED) whose name, description, author, tags or
+ * category names contain every word of the search. `installed`: the gallery ids on this computer. */
+export function searchGallery(catalog: Catalog, query: string, category: string, installed: string[] = []): GalleryAvatar[] {
   const words = plain(query).split(/\s+/).filter(Boolean);
   const nameOf = new Map(catalog.categories.map((c) => [c.id, c.name]));
   return catalog.avatars.filter((a) => {
-    if (category && !a.categories.includes(category)) return false;
+    if (category === INSTALLED ? !installed.includes(a.id) : category && !a.categories.includes(category)) return false;
     const categories = a.categories.map((id) => nameOf.get(id) ?? id);
     const text = plain([a.name, a.description, a.author, ...a.tags, ...categories].join("\n"));
     return words.every((word) => text.includes(word));
