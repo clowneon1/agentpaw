@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
 import { newIds, searchGallery, seenAfter, sizeText, usedCategories, type Catalog } from "./gallery";
 import { DownloadIcon, Note, TrashIcon } from "./icons";
 
@@ -25,6 +26,8 @@ export function GalleryView({
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [busy, setBusy] = useState<string | null>(null); // the avatar being downloaded or removed
+  const [progress, setProgress] = useState<{ id: string; percent: number } | null>(null); // of the download
+  const [arrived, setArrived] = useState<Set<string>>(new Set()); // avatars whose picture is here
   const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
@@ -43,6 +46,13 @@ export function GalleryView({
     };
   }, [attempt]);
 
+  useEffect(() => {
+    const unlisten = listen<{ id: string; percent: number }>("gallery-progress", (e) => setProgress(e.payload));
+    return () => void unlisten.then((stop) => stop());
+  }, []);
+
+  const pictureDone = (id: string) => setArrived((before) => new Set(before).add(id));
+
   const shown = useMemo(() => (catalog ? searchGallery(catalog, query, category) : []), [catalog, query, category]);
 
   const run = async (id: string, work: () => Promise<unknown>) => {
@@ -54,6 +64,7 @@ export function GalleryView({
       setError(String(e));
     }
     setBusy(null);
+    setProgress(null);
   };
 
   return (
@@ -70,7 +81,22 @@ export function GalleryView({
             {!catalog && <button onClick={() => setAttempt(attempt + 1)}>Retry</button>}
           </div>
         )}
-        {!catalog && !error && <p className="hint">Loading…</p>}
+        {!catalog && !error && (
+          <>
+            <p className="hint" role="status">
+              Loading avatars…
+            </p>
+            <ul className="gallery-grid" aria-hidden="true">
+              {Array.from({ length: 6 }, (_, i) => (
+                <li key={i} className="card">
+                  <span className="gallery-picture shimmer" />
+                  <span className="gallery-line shimmer" />
+                  <span className="gallery-line short shimmer" />
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
 
         {catalog && (
           <>
@@ -108,11 +134,30 @@ export function GalleryView({
               <ul className="gallery-grid">
                 {shown.map((a) => {
                   const have = installed.find((i) => i.gallery === a.id);
+                  const loading = busy === a.id && !have;
+                  const percent = progress?.id === a.id ? progress.percent : 0;
                   return (
                     <li key={a.id} className="card">
-                      <span className="gallery-picture">
-                        <img src={a.preview} alt="" loading="lazy" />
+                      <span className={arrived.has(a.id) ? "gallery-picture" : "gallery-picture shimmer"}>
+                        <img
+                          src={a.preview}
+                          alt=""
+                          loading="lazy"
+                          onLoad={() => pictureDone(a.id)}
+                          onError={() => pictureDone(a.id)}
+                        />
                         {fresh.has(a.id) && <span className="gallery-new">New</span>}
+                        {loading && (
+                          <span
+                            className="gallery-progress"
+                            role="progressbar"
+                            aria-label={`Downloading ${a.name}`}
+                            aria-valuenow={percent}
+                          >
+                            <span className="gallery-veil" style={{ height: `${100 - percent}%` }} />
+                            <span className="gallery-percent">{percent}%</span>
+                          </span>
+                        )}
                       </span>
                       <div className="gallery-text">
                         <strong>{a.name}</strong>
