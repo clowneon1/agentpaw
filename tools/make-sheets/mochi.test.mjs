@@ -23,3 +23,9 @@ test("in the loops the tail swings gently, also from the last frame back to the 
   for (const id of ["think", "error", "walk", "worried", "proud", "talk", "start-work"])
     ART[id].forEach((f, i) => assert.ok(Math.abs(ART[id][(i + 1) % 8].wag - f.wag) <= 15, `${id} frame ${i + 1}`));
 });
+
+// The app shows its own speech bubble above the pet; bubbles in the art would point another way.
+test("thinking draws no bubbles beside the head", () => {
+  const circles = (f) => draw(f, 0).match(/<(ellipse|circle)[^>]*>/g).length;
+  for (const f of ART.think) assert.equal(circles(f), circles({ ...ART.idle[0], eyes: f.eyes, mouth: f.mouth, brow: f.brow }));
+});
