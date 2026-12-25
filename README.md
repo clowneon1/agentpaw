@@ -18,7 +18,7 @@ Clad are built in. Get more characters in the app, or make your own.
 
 Needs Windows 10 or 11, and Claude Code.
 
-1. Download the installer from the [latest release](https://github.com/clowneon1/agentpaw/releases/latest)
+1. [Download the installer](https://github.com/clowneon1/agentpaw/releases/latest/download/agentpaw-setup.exe)
    and run it. It is not code signed yet, so Windows may warn you: choose **More info**, then
    **Run anyway**. Mochi hatches on your desktop and Settings opens with the first steps. After
    that, agentpaw lives in the tray: right-click its icon for Settings.
@@ -45,9 +45,13 @@ uninstall agentpaw in Windows Settings, Apps.
 ## Privacy
 
 Everything stays on your computer. The app listens on 127.0.0.1 only, behind a token. It goes online
-only when you open **Get more avatars…** in Settings: it then reads the list, previews and the avatars
-you download from [agentpaw-avatars](https://github.com/clowneon1/agentpaw-avatars) on GitHub, and
-sends nothing about you or your work. It receives event names, tool names, project folder names, and the name
+only when you open one of these in Settings, and sends nothing about you or your work:
+
+- **Get more avatars…** reads the list, previews and the avatars you download from
+  [agentpaw-avatars](https://github.com/clowneon1/agentpaw-avatars) on GitHub.
+- **About** asks GitHub for the newest version. It downloads and installs it only if you choose **Update now**.
+
+It receives event names, tool names, project folder names, and the name
 (not the path) of a file or the host of a web page being read. Never prompts, code or output.
 
 ## Layout

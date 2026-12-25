@@ -32,6 +32,8 @@ import type { SoundGroup, SoundId, SoundSettings } from "./sounds";
 import { useTheme } from "./useTheme";
 import { CheckIcon, AlertIcon, Note, PlayIcon } from "./icons";
 import { SpriteFrame, useSheet } from "./SpriteFrame";
+import { updateText, type Update } from "./update";
+import { sizeText } from "./gallery";
 import { GalleryView } from "./GalleryView";
 
 interface AvatarInfo {
@@ -224,7 +226,7 @@ export function SettingsWindow() {
         {tab === "sounds" && <SoundsTab draft={draft} setDraft={setDraft} />}
         {tab === "hooks" && <HooksTab />}
         {tab === "general" && <GeneralTab draft={draft} setDraft={setDraft} wrong={wrong} />}
-        {tab === "about" && <AboutTab avatar={draft.avatar} />}
+        {tab === "about" && <AboutTab avatar={draft.avatar} dirty={dirty} />}
       </section>
 
       <footer className="settings-footer">
@@ -1219,7 +1221,76 @@ function HooksTab() {
 
 const AUTHOR = { name: "clowneon1", url: "https://github.com/clowneon1" };
 
-function AboutTab({ avatar }: { avatar: string }) {
+/** Asks GitHub for the newest version when About opens, and offers it when there is one. */
+function Updates({ dirty }: { dirty: boolean }) {
+  const [update, setUpdate] = useState<Update | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [percent, setPercent] = useState<number | null>(null); // of the download
+  const [attempt, setAttempt] = useState(0);
+
+  useEffect(() => {
+    let live = true;
+    invoke<Update>("update_check")
+      .then((u) => live && setUpdate(u))
+      .catch((e) => live && setError(String(e)));
+    const unlisten = listen<number>("update-progress", (e) => setPercent(e.payload));
+    return () => {
+      live = false;
+      unlisten.then((stop) => stop());
+    };
+  }, [attempt]);
+
+  const install = async () => {
+    setError(null);
+    setPercent(0);
+    try {
+      await invoke("update_install"); // the app closes if it works
+    } catch (e) {
+      setError(String(e));
+      setPercent(null);
+    }
+  };
+
+  const text = updateText(update, percent);
+  return (
+    <section className={update?.newer ? "card update new" : "card update"} aria-label="Updates">
+      <div className="update-text" role="status">
+        {error ? <Note ok={false}>{error}</Note> : update && !update.newer ? <Note ok>{text}</Note> : <strong>{text}</strong>}
+        {update?.newer && update.bytes !== null && percent === null && (
+          <span className="hint">
+            {dirty
+              ? "Save or revert your changes first."
+              : `${sizeText(update.bytes)}. agentpaw closes for a moment and opens again. Your pets and settings stay.`}
+          </span>
+        )}
+        {update?.newer && update.bytes === null && (
+          <span className="hint">This copy can't update itself. Get the installer from the release page.</span>
+        )}
+        {percent !== null && <progress max={100} value={percent} aria-label="Download" />}
+      </div>
+      <div className="update-actions">
+        {error && !update && (
+          <button
+            onClick={() => {
+              setError(null);
+              setAttempt(attempt + 1);
+            }}
+          >
+            Retry
+          </button>
+        )}
+        {update && <button onClick={() => openUrl(update.notes).catch(() => {})}>Release notes</button>}
+        {update?.newer && update.bytes !== null && (
+          <button className="primary" disabled={dirty || percent !== null} onClick={install}>
+            Update now
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+function AboutTab({ avatar, dirty }: { avatar: string; dirty: boolean }) {
   const [version, setVersion] = useState("");
   const sheet = useSheet(avatar);
   useEffect(() => {
@@ -1235,6 +1306,7 @@ function AboutTab({ avatar }: { avatar: string }) {
           agentpaw{version ? <span className="num"> {version}</span> : null}
         </h1>
       </div>
+      <Updates dirty={dirty} />
       <p className="lead-body">
         The pet shows what Claude Code is doing in each project. Its seven states and the mapping from Claude Code
         hooks to those states are fixed in the app. You can change the avatar, the rows and speeds used for each state,

@@ -180,7 +180,7 @@ await check("10b1. a pet with its own avatar never shows another character first
   await page.send("Page.enable");
   await page.send("Page.addScriptToEvaluateOnNewDocument", { source: `window.__drawn = [];
     new MutationObserver(() => { for (const e of document.querySelectorAll(".pet-egg, [aria-label^='Pet: ']")) {
-      const what = e.matches(".pet-egg, [aria-label='Pet: egg']") ? "egg" : e.style.backgroundImage.startsWith('url("data:') ? "own" : e.style.backgroundImage;
+      const what = e.matches(".pet-egg, [aria-label='Pet: egg']") ? "egg" : e.style.backgroundImage.startsWith('url("blob:') ? "own" : e.style.backgroundImage;
       if (window.__drawn.at(-1) !== what) window.__drawn.push(what);
     } }).observe(document, { subtree: true, childList: true, attributes: true });` });
   const drawn = async () => {
@@ -411,6 +411,12 @@ await check("15. About shows the version and who made it", async () => {
   await settings.press("About");
   must((await settings.run(`document.querySelector(".about-credit a")?.href`)) === "https://github.com/clowneon1", "no link to the author");
   return until("version", async () => (await settings.text()).match(/agentpaw \d+\.\d+\.\d+/)?.[0]);
+});
+await check("22. About asks GitHub for the newest version, and links its notes", async () => {
+  await settings.press("About");
+  const said = await until("an answer", async () => (await settings.text()).match(/You have the newest version|Version \d+\.\d+\.\d+ is available/)?.[0], 40_000);
+  must((await settings.text()).includes("Release notes"), "no release notes button");
+  return said;
 });
 await check("11. a moved pet comes back to its spot after a restart", async () => {
   await pet.invoke("plugin:window|set_position", { value: { Physical: { x: 333, y: 222 } } });

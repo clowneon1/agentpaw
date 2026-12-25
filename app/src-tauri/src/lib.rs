@@ -9,6 +9,7 @@ mod hooks;
 mod imagesize;
 mod placement;
 mod settings;
+mod update;
 mod windows;
 
 use std::path::PathBuf;
@@ -172,6 +173,35 @@ async fn gallery_download(app: tauri::AppHandle, id: String) -> Result<avatar::A
     .await?;
     let _ = app.emit("avatars-changed", &saved.id);
     Ok(saved)
+}
+
+/// The newest release on GitHub. Runs only when the user opens the About tab.
+#[tauri::command]
+async fn update_check(app: tauri::AppHandle) -> Result<update::Update, String> {
+    let current = app.package_info().version.to_string();
+    blocking(move || update::check(&current, update::installed(), &gallery::fetch)).await
+}
+
+/// Downloads the newest release, starts its installer and quits, so that files can be replaced.
+/// Settings hears "update-progress" on the way.
+#[tauri::command]
+async fn update_install(app: tauri::AppHandle) -> Result<(), String> {
+    use tauri::Emitter;
+    if !update::installed() {
+        return Err("this copy was not installed, so it can't update itself; use the release page".into());
+    }
+    let teller = app.clone();
+    let current = app.package_info().version.to_string();
+    blocking(move || {
+        let tell = |percent: u8| {
+            let _ = teller.emit_to("settings", "update-progress", percent);
+        };
+        let folder = std::env::temp_dir().join("agentpaw-update");
+        update::run(&update::download(&current, &folder, &gallery::fetch_release(&tell))?)
+    })
+    .await?;
+    app.exit(0);
+    Ok(())
 }
 
 /// Deletes a downloaded avatar (`id` is its id on this computer). Whatever used it goes back
@@ -428,6 +458,8 @@ pub fn run() {
             gallery_list,
             gallery_download,
             gallery_remove,
+            update_check,
+            update_install,
             open_character,
             open_settings,
             hatch_pet,

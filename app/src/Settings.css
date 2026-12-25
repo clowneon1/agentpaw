@@ -617,6 +617,35 @@
   gap: var(--space-lg);
 }
 
+.update {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md);
+  padding: var(--space-md);
+}
+
+.ui .card.update.new {
+  border-color: var(--primary);
+}
+
+.update-text {
+  display: flex;
+  flex: 1 1 260px;
+  flex-direction: column;
+  gap: var(--space-xs);
+}
+
+.update-text progress {
+  width: 100%;
+  accent-color: var(--primary);
+}
+
+.update-actions {
+  display: flex;
+  gap: var(--space-sm);
+}
+
 .title-lg {
   margin: 0;
   font-size: 20px;
