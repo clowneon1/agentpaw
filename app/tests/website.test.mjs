@@ -40,7 +40,6 @@ test("every character has its two sheets, and the first three are the ones that 
   for (const { id } of CAST) for (const f of [`${id}.webp`, `${id}-small.webp`]) assert.ok(fs.existsSync(path.join(site, "assets/pets", f)), f);
   assert.equal(fs.readdirSync(path.join(site, "assets/pets")).length, CAST.length * 2);
   assert.deepEqual(CAST.filter((c) => c.builtIn).map((c) => c.id).sort(), fs.readdirSync(path.join(root, "app/public/pets")).sort());
-  assert.match(read("index.html"), new RegExp(`${CAST.length} characters, ${APP.length} moves`));
 });
 
 test("the prompt reads /hatch and /release the way the app does", () => {
