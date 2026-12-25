@@ -162,7 +162,6 @@ const LAPTOP = at(0, 12, `<path d="M108,318 Q108,308 118,308 H282 Q292,308 292,3
 const star = (x, y, k) => tf(`translate(${x},${y}) scale(${k})`, `<path d="M0,-18 Q3,-3 18,0 Q3,3 0,18 Q-3,3 -18,0 Q-3,-3 0,-18 Z" fill="${GOLD}" ${st(5, INK)}/>`);
 const sparkles = (k) => star(26, 56, 0.55 + 0.6 * k) + star(384, 34, 0.5 + 0.7 * k) + star(414, 96, 0.35 + 0.45 * k);
 const spray = [[160, 256, 6], [240, 262, 5], [146, 286, 4], [252, 288, 6]].map(([x, y, r]) => ell(x, y, r, r, "#bfe3f3", st(3.5, INK))).join("");
-const bubbles = (n) => [[356, 38, 7], [382, 14, 10], [414, -10, 14]].slice(0, n).map(([x, y, r]) => ell(x, y, r, r, "#fff", st(5.5, INK))).join("");
 const bang = (y) => tf(`translate(26,${y}) rotate(-10)`, `<path d="M-9,-34 H9 L5,7 H-5 Z" fill="${GOLD}" ${st(5.5, INK)}/>${ell(0, 22, 7, 7, GOLD, st(5.5, INK))}`);
 
 /** A magnifying glass over the right eye, held by the tail. */
@@ -183,7 +182,7 @@ export function drawMochi(change, i = 0) {
   const [grip, glass] = p.glass ? lens(p) : ["", ""];
   const t = p.glass ? "" : tail(kind, kind === "high" ? Math.max(wag, -9) + 4 : wag);
   const cat = tf(`scale(${S}) translate(${-MID},-410)`, `${inFront ? "" : t}${grip}${body(p)}${inFront ? t : ""}${p.laptop && !p.closed ? LAPTOP : ""}${head(p)}${overHead ? clip("M0,0 H460 V262 H0 Z", t) : ""}${glass}
-    ${p.wet ? spray : ""}${p.think ? bubbles(p.think) : ""}`);
+    ${p.wet ? spray : ""}`);
   const sy = 1 + (p.sq - 1) * 0.75, whole = tf(`skewX(${-p.lean * 0.35}) scale(${1 + (1 - sy) * 0.35},${sy})`, cat);
   const thing = p.hold === "heart" ? tf("scale(1.15)", HOLD.heart(X(200), -33 - 20 * p.lift, INK)) : p.hold ? at(X(200) - 2, 0, tf("scale(1.25)", HOLD[p.hold](0, -13, INK))) : "";
   const around = `${p.shells ? shells(INK) : ""}${p.ball ? HOLD.ball(p.ball[0], p.ball[1], INK) : ""}${p.teaDown ? HOLD.tea(-80, -12, INK) : ""}${p.closed ? at(X(200), 0, closedLaptop(INK)) : ""}`;
@@ -195,7 +194,7 @@ export function drawMochi(change, i = 0) {
 // ---------- what differs from the shared poses ----------
 
 const EXTRA = {
-  think: (i) => ({ tail: "ask", wag: 8 * wave(i), think: [1, 2, 3, 3, 3, 3, 2, 1][i], lean: 1 + wave(i), fr: -4 + 2 * wave(i) }),
+  think: (i) => ({ tail: "ask", wag: 8 * wave(i), lean: 1 + wave(i), fr: -4 + 2 * wave(i) }),
   "fall-asleep": (i) => (i === 1 ? { ear: 0.5 } : {}),
   sleep: (i) => ({ wag: 0, ear: [0.1, 0.1, -0.35, 0.1, 0.1, 0.1, 0.2, 0.15][i] }),
   wait: (i) => ({ tail: "high", wag: [-6, -24, 22, -24, 10, 26, -20, 0][i], bang: 36 - 7 * Math.abs(wave(i, 1)) }),
