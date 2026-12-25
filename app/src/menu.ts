@@ -7,7 +7,7 @@ export type MenuItem =
   | { kind: "header"; label: string }
   | { kind: "action"; label: string; action: string }
   | { kind: "toggle"; label: string; checked: boolean; action: string }
-  | { kind: "sizes"; label: string }
+  | { kind: "size" }
   | { kind: "separator" };
 
 export const DEV_STATES: readonly PetState[] = [
@@ -40,7 +40,7 @@ export function buildMenu(opts: MenuOptions): MenuItem[] {
   const items: MenuItem[] = [
     { kind: "header", label: "Pet" },
     { kind: "action", label: "Settings…", action: "open-settings" },
-    { kind: "sizes", label: "Size" },
+    { kind: "size" },
     { kind: "action", label: "Release this pet", action: "release-pet" },
   ];
 

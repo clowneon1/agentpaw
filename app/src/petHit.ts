@@ -12,6 +12,7 @@ export interface ShownFrame {
 }
 
 let src = "";
+let width = 0;
 let image: HTMLImageElement | null = null;
 let masks = new Map<string, Uint8ClampedArray>();
 let canvas: HTMLCanvasElement | null = null;
@@ -25,8 +26,12 @@ function maskOf(shown: ShownFrame, w: number, h: number): Uint8ClampedArray | nu
     image = new Image();
     image.src = src;
   }
+  if (w !== width) {
+    width = w; // the pet changed size
+    masks = new Map();
+  }
   if (!image?.complete || image.naturalWidth === 0) return null;
-  const key = `${row}:${column}:${w}`;
+  const key = `${row}:${column}`;
   const known = masks.get(key);
   if (known) return known;
   canvas ??= document.createElement("canvas");

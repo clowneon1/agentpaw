@@ -272,25 +272,37 @@ await check("18. a long menu scrolls inside the window", async () => {
   await pet.run(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
   must(r.scrolled && r.fits && r.reached, JSON.stringify(r));
 });
-await check("23. the menu's sizes make the pet larger, keep its feet in place, and are remembered", async () => {
-  const look = () => pet.run(`(() => { const r = document.querySelector(".pet-cat [role=button]").getBoundingClientRect(); return { w: innerWidth, h: innerHeight, pet: Math.round(r.width), feet: innerHeight - Math.round(r.bottom), x: screenX + innerWidth / 2, y: screenY + innerHeight, menu: !!document.querySelector(".pet-menu") }; })()`);
-  const pick = async (name) => {
+await check("23. the size slider: the menu stays under the mouse, the feet stay in place, and it is remembered", async () => {
+  const look = () => pet.run(`(() => { const box = (q) => document.querySelector(q)?.getBoundingClientRect(); const r = box(".pet-cat [role=button]"), m = box(".pet-menu");
+    return { w: innerWidth, h: innerHeight, pet: Math.round(r.width), feet: [screenX + r.x + r.width / 2, screenY + box(".pet-cat").bottom].map(Math.round), menu: m && [screenX + m.x, screenY + m.y].map(Math.round) }; })()`);
+  const near = (a, b) => a.every((v, i) => Math.abs(v - b[i]) <= 2);
+  const slide = async (to) => {
     await pet.run(`document.querySelector(".pet-cat").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
-    await until("the menu opens", () => pet.run(`!!document.querySelector(".pet-menu")`));
-    await sleep(300);
-    await pet.run(`document.querySelector('.pet-menu [aria-label="${name}"]').click()`);
+    await until("the menu opens", () => pet.run(`innerWidth > 300 && !!document.querySelector(".size-slider")`));
+    const start = await look();
+    const at = await pet.run(`(() => { const r = document.querySelector(".size-slider").getBoundingClientRect(); return { x: r.x + 8 + (r.width - 16) * document.querySelector(".size-slider").getAttribute("aria-valuenow") / 150 - (r.width - 16) / 3, y: r.y + r.height / 2, w: r.width - 16 }; })()`);
+    const mouse = (type, x, y) => pet.send("Input.dispatchMouseEvent", { type, x, y, button: "left", buttons: type === "mouseReleased" ? 0 : 1, clickCount: 1 });
+    await mouse("mousePressed", at.x, at.y);
+    await pet.run(`document.querySelector(".size-slider").focus(); document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "${to}", bubbles: true, cancelable: true }))`);
+    const during = await until("the slider's window", async () => { const l = await look(); return l.h >= 412 && near(l.menu, start.menu) && l; });
+    must(near(during.feet, start.feet), `moved while sliding: ${JSON.stringify({ start, during })}`);
+    await mouse("mouseReleased", at.x, at.y);
+    await pet.run(`window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }))`);
+    return until("the menu closes", async () => { const l = await look(); return !l.menu && l.w <= 400 && l; });
   };
   await pet.invoke("plugin:window|set_position", { value: { Logical: { x: 500, y: 420 } } });
   await sleep(300);
   const before = await look();
-  await pick("Extra large");
-  const big = await until("an extra large pet", async () => { const l = await look(); return l.w === 400 && l.pet > 270 && !l.menu && l; });
-  must(big.h === 412 && Math.abs(big.x - before.x) <= 2 && Math.abs(big.y - before.y) <= 2, JSON.stringify({ before, big }));
+  await slide("End");
+  const big = await until("the largest pet", async () => { const l = await look(); return l.w === 400 && l.h === 412 && l; });
+  must(big.pet > 270 && near(big.feet, before.feet), JSON.stringify({ before, big }));
   must(Object.values(JSON.parse(fs.readFileSync(path.join(data, "placements.json"), "utf8")).sizes).includes(200), "not saved");
-  await pick("Medium");
-  const back = await until("a medium pet again", async () => { const l = await look(); return l.w === 256 && l.pet < 150 && l; });
-  must(Math.abs(back.x - before.x) <= 2 && Math.abs(back.y - before.y) <= 2, JSON.stringify({ before, back }));
-  return `${before.pet} to ${big.pet} px`;
+  await slide("Home");
+  const small = await until("the smallest pet", async () => { const l = await look(); return l.w === 256 && l.h === 178 && l; });
+  must(small.pet < 80 && near(small.feet, before.feet), JSON.stringify({ before, small }));
+  await pet.invoke("set_pet_size", { project: await pet.run("window.__PET_PROJECT__"), percent: 100, feet: [128, 128] });
+  await until("the normal size again", async () => (await look()).h === 256);
+  return `${before.pet} to ${big.pet} and ${small.pet} px`;
 });
 await check("10c. Settings offers the active project, and hatches it", async () => {
   await pet.invoke("open_settings");

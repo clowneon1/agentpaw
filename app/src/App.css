@@ -42,7 +42,7 @@ body,
 .pet-cat {
   position: absolute;
   left: var(--pet-left);
-  top: 50px;
+  top: var(--pet-top);
 }
 
 /* Speech bubble over the pet: the pet's name, then one or two lines of what is happening. A
@@ -410,9 +410,9 @@ body,
   position: absolute;
   z-index: 11;
   left: var(--menu-left);
-  top: 16px;
+  top: var(--menu-top);
   width: 184px;
-  max-height: calc(100% - 32px); /* a long list scrolls inside the window */
+  max-height: calc(100% - var(--menu-top) - 16px); /* a long list scrolls inside the window */
   overflow-y: auto;
   scrollbar-width: thin;
   box-sizing: border-box;
@@ -444,37 +444,55 @@ body,
   transition: background-color 100ms ease-out;
 }
 
-.pet-menu-sizes {
+.pet-menu-size {
+  padding: 6px 12px 8px;
+}
+
+.size-words {
   display: flex;
-  align-items: center;
-  gap: 2px;
-  padding: 4px 6px 4px 12px;
+  justify-content: space-between;
 }
 
-.pet-menu-sizes span {
-  flex: 1;
+.size-words .num {
+  color: var(--on-surface-muted);
+  font-variant-numeric: tabular-nums;
 }
 
-.pet-menu-sizes button {
-  min-width: 28px;
-  height: 28px;
-  padding: 0 4px;
-  border: 0;
+/* A 4 px line with a 16 px handle at --at (0 to 1). The whole 24 px takes the mouse. */
+.size-slider {
+  position: relative;
+  height: 24px;
   border-radius: 8px;
-  background: none;
-  color: inherit;
-  font: 700 12px/16px var(--font);
   cursor: pointer;
+  touch-action: none;
 }
 
-.pet-menu-sizes button:hover {
-  background: var(--primary-soft);
-  color: var(--on-primary-soft);
+.size-slider::before,
+.size-slider::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  translate: 0 -50%;
 }
 
-.pet-menu-sizes button[aria-checked="true"] {
+.size-slider::before {
+  inset-inline: 0;
+  height: 4px;
+  border-radius: 2px;
+  background: linear-gradient(var(--primary) 0 0) 0 / calc(8px + (100% - 16px) * var(--at)) 100% no-repeat var(--outline);
+}
+
+.size-slider::after {
+  left: calc((100% - 16px) * var(--at));
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
   background: var(--primary);
-  color: var(--on-primary);
+}
+
+.size-slider:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 .pet-menu-toggle {

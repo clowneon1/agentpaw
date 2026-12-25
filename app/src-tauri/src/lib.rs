@@ -331,12 +331,12 @@ async fn set_pet_avatar(app: tauri::AppHandle, project: String, avatar: Option<S
     on_main(&app, move |app| windows::set_avatar(app, &project, avatar.as_deref()))
 }
 
-/// Makes a pet larger or smaller, in percent.
+/// Makes a pet larger or smaller, in percent. `feet` is where its feet are in the window now.
 #[tauri::command]
-async fn set_pet_size(app: tauri::AppHandle, project: String, percent: u32) -> Result<(), String> {
+async fn set_pet_size(app: tauri::AppHandle, project: String, percent: u32, feet: (f64, f64)) -> Result<(), String> {
     let (tx, rx) = std::sync::mpsc::channel();
     on_main(&app, move |app| {
-        let _ = tx.send(windows::set_size(app, &project, percent));
+        let _ = tx.send(windows::set_size(app, &project, percent, feet));
     })?;
     rx.recv().map_err(|e| e.to_string())?
 }

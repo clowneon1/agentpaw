@@ -76,7 +76,8 @@ import {
   successMoment,
   type EffectId,
 } from "./life";
-import { PET_SIZES, petLayout } from "./petSize";
+import { petLayout, roomLayout } from "./petSize";
+import { SizeSlider } from "./SizeSlider";
 import { EGG_FPS, EGG_FRAMES, eggMs, loadEggSheet, pickEggRow } from "./eggs";
 import { WANDER_MIN_MS, WANDER_SPREAD_MS, WANDER_UNTOUCHED_MS, planWalk, walkAt, type Walk } from "./wander";
 
@@ -253,8 +254,10 @@ function App() {
   const [hideAfterMs, setHideAfterMs] = useState(300_000);
   const [loadedSheet, setLoadedSheet] = useState<Sheet | null>(null);
   const ready = loadedSheet !== null; // nothing is drawn before, so no other character shows first
-  const [size, setSize] = useState(100); // how large the pet is, in percent
-  const layout = petLayout(size);
+  const [savedSize, setSavedSize] = useState(100); // how large the pet is, in percent
+  // The slider is in use: the size it shows, and the size it started from. See roomLayout.
+  const [sizing, setSizing] = useState<{ from: number; percent: number } | null>(null);
+  const size = sizing?.percent ?? savedSize;
   const sheet = useMemo(() => {
     const full = loadedSheet ?? BUNDLED_SHEET;
     return { ...full, scale: (full.scale * size) / 100 };
@@ -291,19 +294,37 @@ function App() {
   );
 
   // The pet stays put on screen: the window grows to the right for the menu.
+  const layout = sizing ? roomLayout(sizing.from, sizing.percent) : petLayout(size, menuOpen);
   const openMenuWindow = () => {
     setMenuOpen(true);
-    resizeWindow(layout.menuWindow);
+    resizeWindow(petLayout(size, true).window);
+  };
+  // After the slider the app sizes and places the window, and saves the size.
+  const saveSize = async () => {
+    if (!sizing) return;
+    setSavedSize(sizing.percent);
+    setSizing(null);
+    await invoke("set_pet_size", { project: PROJECT, percent: sizing.percent, feet: [layout.feet.x, layout.feet.y] });
   };
   const closeMenu = () => {
     setMenuOpen(false);
-    resizeWindow(layout.window);
+    if (sizing) saveSize().catch(() => {});
+    else resizeWindow(petLayout(size, false).window);
   };
-  const chooseSize = (percent: number) => {
-    if (percent === size) return closeMenu();
-    setMenuOpen(false);
-    // The app resizes the window, keeping the pet's feet in place, and answers with a new view.
-    invoke("set_pet_size", { project: PROJECT, percent }).catch(closeMenu);
+  const slide = (percent: number) => {
+    if (sizing) return setSizing({ ...sizing, percent });
+    setSizing({ from: size, percent });
+    // Room for every size, without moving anything on screen.
+    const room = roomLayout(size, percent);
+    const win = getCurrentWindow();
+    Promise.all([win.outerPosition(), win.scaleFactor()])
+      .then(([at, scale]) => {
+        resizeWindow(room.window);
+        const x = Math.round(at.x - (room.feet.x - layout.feet.x) * scale);
+        const y = Math.round(at.y - (room.feet.y - layout.feet.y) * scale);
+        return win.setPosition(new PhysicalPosition(x, y));
+      })
+      .catch(() => {});
   };
 
   // Only the pet itself takes the mouse. While the mouse is over this window the app sends where
@@ -334,7 +355,7 @@ function App() {
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [menuOpen, size]);
+  }, [menuOpen, size, sizing]);
 
   useEffect(() => {
     // Each window shows only its own project's pet. Outside the Tauri shell the calls fail and
@@ -347,7 +368,7 @@ function App() {
       setOwnAvatar(mine.avatar ?? null);
       setTool(mine.tool ?? null);
       setBorn(mine.born ?? null);
-      setSize(mine.size ?? 100);
+      setSavedSize(mine.size ?? 100);
       // Another pet appeared: wave at a friend.
       const projects = views.map((v) => v.project);
       const before = knownProjects;
@@ -792,7 +813,10 @@ function App() {
     }
     if (item.action === "release-pet") {
       // Closes this window; the project's sessions are no longer shown.
-      invoke("release_pet", { project: PROJECT }).catch(() => {});
+      saveSize()
+        .catch(() => {})
+        .then(() => invoke("release_pet", { project: PROJECT }))
+        .catch(() => {});
       return;
     }
     const stateName = devStateFor(item.action);
@@ -805,8 +829,10 @@ function App() {
 
   const places = {
     "--pet-left": `${layout.left}px`,
-    "--pet-middle": `${layout.middle}px`,
+    "--pet-top": `${layout.top}px`,
+    "--pet-middle": `${layout.feet.x}px`,
     "--menu-left": `${layout.menuLeft}px`,
+    "--menu-top": `${layout.menuTop}px`,
   } as CSSProperties;
 
   return (
@@ -916,22 +942,10 @@ function App() {
                   </li>
                 );
               }
-              if (item.kind === "sizes") {
+              if (item.kind === "size") {
                 return (
-                  <li key="sizes" className="pet-menu-sizes" role="group" aria-label={item.label}>
-                    <span>{item.label}</span>
-                    {PET_SIZES.map((s) => (
-                      <button
-                        key={s.percent}
-                        role="menuitemradio"
-                        aria-checked={s.percent === size}
-                        aria-label={s.name}
-                        title={s.name}
-                        onClick={() => chooseSize(s.percent)}
-                      >
-                        {s.short}
-                      </button>
-                    ))}
+                  <li key="size" className="pet-menu-size" role="none">
+                    <SizeSlider percent={size} onChange={slide} />
                   </li>
                 );
               }

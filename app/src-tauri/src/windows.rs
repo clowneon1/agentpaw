@@ -10,6 +10,7 @@
 //! `max_pet_windows` setting in total. Each pet remembers where it was left.
 
 use std::collections::HashSet;
+use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -21,8 +22,8 @@ use crate::placement::{self, Area, Spot, Store};
 
 pub const SETTINGS_LABEL: &str = "settings";
 pub const TRAY_ID: &str = "main";
-/// The sizes a pet can have, in percent. The page has the same list (petSize.ts).
-const SIZES: [u32; 4] = [75, 100, 150, 200];
+/// The sizes a pet can have, in percent. The page has the same range (petSize.ts).
+const SIZES: RangeInclusive<u32> = 50..=200;
 const CELL: f64 = 272.0; // a medium pet's window plus a gap
 const COLUMNS: usize = 4;
 /// Minimized windows report a position far off screen; that is not a place to remember.
@@ -451,29 +452,37 @@ fn window_for(percent: u32) -> (f64, f64) {
     ((144.0 * scale + 112.0).max(256.0), 156.0 * scale + 100.0)
 }
 
-/// Where a window goes when its pet changes size, so that the feet stay where they are. `top` is
-/// the top of the screen: a pet that was below it does not grow past it, which would hide its bubble.
-fn resized(at: Spot, from: (f64, f64), to: (f64, f64), scale: f64, top: Option<i32>) -> Spot {
-    let y = at.y + ((from.1 - to.1) * scale).round() as i32;
-    Spot {
-        x: at.x + ((from.0 - to.0) / 2.0 * scale).round() as i32,
-        y: top.filter(|top| at.y >= *top).map_or(y, |top| y.max(top)),
-    }
+/// Where a pet's feet are in its window, in logical pixels: above the margin, in the middle.
+fn feet_in(percent: u32) -> (f64, f64) {
+    let (width, height) = window_for(percent);
+    (width / 2.0, height - 50.0)
 }
 
-/// Makes a pet larger or smaller, and remembers it. Main thread only.
-pub fn set_size(app: &AppHandle, project: &str, percent: u32) -> Result<(), String> {
+/// Where the window goes when its pet gets another size, so that the feet stay where they are on
+/// screen. They are at `feet` in the window at `at` now. `top` is the top of the screen: a pet that
+/// was below it does not grow past it, which would hide its bubble.
+fn resized(at: Spot, feet: (f64, f64), before: u32, percent: u32, scale: f64, top: Option<i32>) -> Spot {
+    let window_at = |percent| {
+        let new = feet_in(percent);
+        Spot { x: at.x + ((feet.0 - new.0) * scale).round() as i32, y: at.y + ((feet.1 - new.1) * scale).round() as i32 }
+    };
+    let to = window_at(percent);
+    Spot { y: top.filter(|top| window_at(before).y >= *top).map_or(to.y, |top| to.y.max(top)), ..to }
+}
+
+/// Makes a pet larger or smaller, and remembers it. `feet`: see `resized`. Main thread only.
+pub fn set_size(app: &AppHandle, project: &str, percent: u32, feet: (f64, f64)) -> Result<(), String> {
     if !SIZES.contains(&percent) {
         return Err(format!("a pet can't be {percent}% large"));
     }
     let pets = app.state::<Pets>();
     let before = pets.store.lock().unwrap().sizes.insert(project.to_string(), percent).unwrap_or(100);
     if let Some(window) = app.get_webview_window(&label_for(project)) {
-        let to = window_for(percent);
+        let (width, height) = window_for(percent);
         if let (Ok(at), Ok(scale)) = (window.outer_position(), window.scale_factor()) {
             let top = window.current_monitor().ok().flatten().map(|m| m.work_area().position.y);
-            let spot = resized(Spot { x: at.x, y: at.y }, window_for(before), to, scale, top);
-            let _ = window.set_size(tauri::LogicalSize::new(to.0, to.1));
+            let spot = resized(Spot { x: at.x, y: at.y }, feet, before, percent, scale, top);
+            let _ = window.set_size(tauri::LogicalSize::new(width, height));
             let _ = window.set_position(PhysicalPosition::new(spot.x, spot.y));
         }
     }
@@ -735,16 +744,19 @@ mod tests {
 
     #[test]
     fn a_pet_that_changes_size_keeps_its_feet_in_place() {
-        let (medium, large) = (window_for(100), window_for(200));
-        assert_eq!((medium, large, window_for(75)), ((256.0, 256.0), (400.0, 412.0), (256.0, 217.0)));
+        assert_eq!((window_for(100), window_for(200), window_for(75)), ((256.0, 256.0), (400.0, 412.0), (256.0, 217.0)));
         let at = Spot { x: 500, y: 600 };
         // On a 150 % screen: 72 px left and 156 px up, times 1.5.
-        let big = resized(at, medium, large, 1.5, Some(0));
+        let big = resized(at, feet_in(100), 100, 200, 1.5, Some(0));
         assert_eq!(big, Spot { x: 392, y: 366 });
-        assert_eq!(resized(big, large, medium, 1.5, Some(0)), at, "and back");
+        assert_eq!(resized(big, feet_in(200), 200, 100, 1.5, Some(0)), at, "and back");
+        // From the larger window the slider uses, where the feet are elsewhere: the same place.
+        assert_eq!(resized(big, feet_in(200), 100, 100, 1.5, Some(0)), at);
+        assert_eq!(resized(big, feet_in(200), 100, 200, 1.5, Some(0)), big);
         // Near the top it stops there; a pet the user put past the top is left alone.
-        assert_eq!(resized(Spot { x: 500, y: 20 }, medium, large, 1.0, Some(0)).y, 0);
-        assert_eq!(resized(Spot { x: 500, y: -30 }, medium, large, 1.0, Some(0)).y, -186);
+        assert_eq!(resized(Spot { x: 500, y: 20 }, feet_in(100), 100, 200, 1.0, Some(0)).y, 0);
+        assert_eq!(resized(Spot { x: 428, y: -136 }, feet_in(200), 100, 200, 1.0, Some(0)).y, 0);
+        assert_eq!(resized(Spot { x: 500, y: -30 }, feet_in(100), 100, 200, 1.0, Some(0)).y, -186);
     }
 
     #[test]
