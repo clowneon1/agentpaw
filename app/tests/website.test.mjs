@@ -40,7 +40,6 @@ test("every character has its two sheets, and the first three are the ones that 
   for (const { id } of CAST) for (const f of [`${id}.webp`, `${id}-small.webp`]) assert.ok(fs.existsSync(path.join(site, "assets/pets", f)), f);
   assert.equal(fs.readdirSync(path.join(site, "assets/pets")).length, CAST.length * 2);
   assert.deepEqual(CAST.filter((c) => c.builtIn).map((c) => c.id).sort(), fs.readdirSync(path.join(root, "app/public/pets")).sort());
-  assert.match(read("index.html"), new RegExp(`${CAST.length} characters, ${APP.length} moves`));
 });
 
 test("the prompt reads /hatch and /release the way the app does", () => {
@@ -78,4 +77,10 @@ test("the page only deploys by hand, and only website/", () => {
   const flow = fs.readFileSync(path.join(root, ".github/workflows/static.yml"), "utf8").replace(/\r/g, "");
   assert.match(flow, /\non:\n  workflow_dispatch:\n\npermissions:/);
   assert.match(flow, /path: website\/\n/);
+});
+
+test("the character wall names no number, which would go stale, and says how to share one", () => {
+  const wall = read("index.html").split('id="cast"')[1].split("</section>")[0];
+  assert.doesNotMatch(wall, /\d+ characters/);
+  assert.match(wall, /agentpaw-avatars#send-it-in/);
 });

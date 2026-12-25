@@ -156,12 +156,20 @@ async fn gallery_list() -> Result<gallery::Catalog, String> {
     blocking(|| gallery::catalog(&gallery::fetch)).await
 }
 
-/// Downloads one avatar the user picked in the gallery. Every window hears "avatars-changed".
+/// Downloads one avatar the user picked in the gallery. Settings hears "gallery-progress" on the
+/// way, and every window "avatars-changed" at the end.
 #[tauri::command]
 async fn gallery_download(app: tauri::AppHandle, id: String) -> Result<avatar::AvatarInfo, String> {
     use tauri::Emitter;
     let root = avatars_dir()?;
-    let saved = blocking(move || gallery::download(&root, &id, &gallery::fetch)).await?;
+    let teller = app.clone();
+    let saved = blocking(move || {
+        let tell = |percent: u8| {
+            let _ = teller.emit_to("settings", "gallery-progress", serde_json::json!({ "id": id, "percent": percent }));
+        };
+        gallery::download(&root, &id, &gallery::fetch_reporting(&tell))
+    })
+    .await?;
     let _ = app.emit("avatars-changed", &saved.id);
     Ok(saved)
 }

@@ -333,6 +333,62 @@
   object-fit: contain;
 }
 
+/* While an avatar downloads, a see-through veil drains off its picture. */
+.gallery-progress {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.gallery-veil {
+  position: absolute;
+  inset: 0 0 auto;
+  background: color-mix(in srgb, var(--surface) 72%, transparent);
+  transition: height 0.2s linear;
+}
+
+.gallery-percent {
+  position: relative;
+  padding: 2px 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--surface-raised) 80%, transparent);
+  color: var(--on-surface);
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Something still on its way: a soft light passes over it. */
+.shimmer {
+  background: linear-gradient(100deg, var(--surface) 35%, var(--outline) 50%, var(--surface) 65%) 100% 0 / 300% 100%;
+  animation: shimmer 1.4s linear infinite;
+}
+
+@keyframes shimmer {
+  to {
+    background-position: 0 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shimmer {
+    animation: none;
+  }
+}
+
+.gallery-line {
+  height: 14px;
+  border-radius: var(--radius);
+}
+
+.gallery-line.short {
+  width: 60%;
+}
+
 .gallery-new {
   position: absolute;
   top: var(--space-sm);
