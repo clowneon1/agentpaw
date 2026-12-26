@@ -4,7 +4,8 @@
 //!
 //! A pet asleep for the hide time fades away: its window turns see-through and lets clicks
 //! pass (it is not hidden, so showing it again never takes the focus). It comes back when its
-//! project is active again, or from the tray's "Show sleeping pets".
+//! project is active again, or from the tray's "Show sleeping pets". The pets start that way too, so
+//! signing in to Windows puts none on the screen.
 //!
 //! Windows are opened on the main thread, at most one per project, and no more than the
 //! `max_pet_windows` setting in total. Each pet remembers where it was left.
@@ -65,6 +66,13 @@ impl Pets {
             store: Mutex::new(placement::load(&path)),
             path,
             layout: Mutex::new(None),
+        }
+    }
+
+    /// The pets from last time start faded away, unless they are never to fade (`hide_after` 0).
+    pub fn start_away(&self, hide_after: u64) {
+        if hide_after > 0 {
+            *self.away.lock().unwrap() = self.store.lock().unwrap().hatched.iter().cloned().collect();
         }
     }
 
@@ -228,10 +236,11 @@ pub fn label_for(project: &str) -> String {
     format!("pet-{hash:016x}")
 }
 
-/// Script that runs before the page loads and tells it which project it belongs to.
-pub fn init_script(project: &str) -> String {
+/// Script that runs before the page loads and tells it which project it belongs to, and whether
+/// the pet starts faded away.
+pub fn init_script(project: &str, away: bool) -> String {
     let value = serde_json::to_string(project).unwrap_or_else(|_| "\"\"".to_string());
-    format!("window.__PET_PROJECT__ = {value};")
+    format!("window.__PET_PROJECT__ = {value}; window.__PET_AWAY__ = {away};")
 }
 
 pub fn cap(app: &AppHandle) -> usize {
@@ -301,8 +310,10 @@ pub fn publish(app: &AppHandle) {
     let shown = pets.shown();
     let _ = app.emit("pet-projects", &shown);
     for view in &shown {
+        // Before opening, so an active project's pet doesn't start faded.
+        let back = view.state != PetState::Sleep && pets.away.lock().unwrap().remove(&view.project);
         ensure_open(app, &view.project);
-        if view.state != PetState::Sleep && pets.away.lock().unwrap().remove(&view.project) {
+        if back {
             pass_clicks(app, &view.project, false);
         }
     }
@@ -496,9 +507,10 @@ fn open(app: &AppHandle, project: &str, slot: usize) {
     let (width, height) = window_for(size);
     let x = 40.0 + (slot % COLUMNS) as f64 * CELL;
     let y = 40.0 + (slot / COLUMNS) as f64 * CELL;
+    let away = app.state::<Pets>().away.lock().unwrap().contains(project);
     let built = WebviewWindowBuilder::new(app, label_for(project), WebviewUrl::App("index.html".into()))
         .title("agentpaw")
-        .initialization_script(&init_script(project))
+        .initialization_script(&init_script(project, away))
         .inner_size(width, height)
         .position(x, y)
         .resizable(false)
@@ -516,6 +528,10 @@ fn open(app: &AppHandle, project: &str, slot: usize) {
             return;
         }
     };
+
+    if away {
+        pass_clicks(app, project, true);
+    }
 
     let handle = app.clone();
     let owner = project.to_string();
@@ -606,6 +622,7 @@ pub fn hatch(app: &AppHandle, project: &str, name: Option<&str>, avatar: Option<
 /// Saves the pets and shows them, after `command_hatch`. Main thread only.
 pub fn show_hatched(app: &AppHandle, project: &str) {
     app.state::<Pets>().save_now();
+    set_away(app, project, false);
     ensure_open(app, project);
     publish(app);
 }
@@ -970,7 +987,19 @@ mod tests {
 
     #[test]
     fn init_script_quotes_the_project_safely() {
-        assert_eq!(init_script("app"), "window.__PET_PROJECT__ = \"app\";");
-        assert_eq!(init_script("a\"b"), "window.__PET_PROJECT__ = \"a\\\"b\";");
+        assert_eq!(init_script("app", false), "window.__PET_PROJECT__ = \"app\"; window.__PET_AWAY__ = false;");
+        assert_eq!(init_script("a\"b", true), "window.__PET_PROJECT__ = \"a\\\"b\"; window.__PET_AWAY__ = true;");
+    }
+
+    #[test]
+    fn saved_pets_start_faded_unless_they_never_fade() {
+        let started = |hide_after| {
+            let pets = Pets::new(PathBuf::new());
+            *pets.store.lock().unwrap() = store_with(&["api", STARTER]);
+            pets.start_away(hide_after);
+            pets.away.into_inner().unwrap()
+        };
+        assert_eq!(started(300), HashSet::from(["api".to_string(), STARTER.to_string()]));
+        assert!(started(0).is_empty());
     }
 }
