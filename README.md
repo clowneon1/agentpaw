@@ -38,6 +38,10 @@ a pet.
 
 Click the pet to pet it, hold it to pick it up and drag it anywhere, right-click it for its menu,
 which also has a slider for its size.
+
+When agentpaw starts, your pets stay out of sight. Each one appears when Claude Code starts working in its
+project, or all of them when you choose **Show sleeping pets** in the tray.
+
 Sounds are off until you turn them on in **Settings › Sounds**.
 
 **Uninstall:** first remove the hooks (**Hooks** tab, **Remove the pet's hooks instead**), then
