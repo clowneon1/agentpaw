@@ -530,6 +530,7 @@ pub fn run() {
                     eprintln!("agentpaw: could not save settings: {e}");
                 }
             }
+            app.state::<windows::Pets>().start_away(loaded.timings.hide_after_secs);
             app.manage(SettingsFile { path, current: Mutex::new(loaded.clone()) });
 
             let handle = app.handle().clone();

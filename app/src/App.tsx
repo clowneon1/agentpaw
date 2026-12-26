@@ -242,6 +242,8 @@ function SpritePet({
 
 // The project this window shows ("" for the main window). Set by the app before the page loads.
 const PROJECT = projectOf((window as unknown as { __PET_PROJECT__?: unknown }).__PET_PROJECT__);
+// The app started with this pet asleep: it stays faded away until there is a reason to show it.
+const STARTS_AWAY = (window as unknown as { __PET_AWAY__?: unknown }).__PET_AWAY__ === true;
 
 /** The parts of the settings the pet window uses. */
 interface SettingsView {
@@ -255,13 +257,13 @@ interface SettingsView {
 function App() {
   // Bubble and menu colours follow the light, dark or system theme.
   useTheme();
-  const [state, setState] = useState<PetState>("idle");
+  const [state, setState] = useState<PetState>(STARTS_AWAY ? "sleep" : "idle");
   const [detail, setDetail] = useState<string | null>(null); // session text from the bridge
   const [name, setName] = useState<string | null>(null); // this pet's name
   const [ownAvatar, setOwnAvatar] = useState<string | null | undefined>(undefined); // a hatched pet's own avatar; undefined until known
   const [settingsAvatar, setSettingsAvatar] = useState<string | null>(null); // the avatar setting
   const [saying, setSaying] = useState<string | null>(null); // a message from `agentpaw say`
-  const [away, setAway] = useState(false); // faded away after sleeping; clicks pass through
+  const [away, setAway] = useState(STARTS_AWAY); // faded away while asleep; clicks pass through
   const [wakeKey, setWakeKey] = useState(0); // bumped by the tray's "Show sleeping pets"
   const [idleSleepMs, setIdleSleepMs] = useState(180_000);
   const [hideAfterMs, setHideAfterMs] = useState(300_000);
@@ -534,12 +536,12 @@ function App() {
   // Popping in when the pet first shows (unless it is waking up already) and when a faded pet
   // comes back.
   useLayoutEffect(() => {
-    if (ready && !moment) playRef.current("pop-in");
+    if (ready && !moment && !away) playRef.current("pop-in");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
   const wasAway = useRef(away);
   useEffect(() => {
-    if (wasAway.current && !away) playRef.current("pop-in");
+    if (ready && wasAway.current && !away) playRef.current("pop-in");
     wasAway.current = away;
   }, [away]);
 

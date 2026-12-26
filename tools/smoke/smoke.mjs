@@ -475,6 +475,34 @@ await check("11. a moved pet comes back to its spot after a restart", async () =
   const at = await pet.invoke("plugin:window|outer_position");
   must(at.x === 333 && at.y === 222, `came back at ${at.x}, ${at.y}`);
 });
+await check("24. after a restart pets stay out of sight until Claude works or they are asked for", async () => {
+  // How visible the pet is: 0 to 1.
+  const seen = (p) => p.run(`Math.max(0, ...[...document.querySelectorAll(".pet-window > *")].map((e) => +getComputedStyle(e).opacity))`);
+  const restart = async () => {
+    await stop();
+    await start();
+    pet = await petWindow("api");
+    await until("the pet is drawn", () => pet.run(`!!document.querySelector(".pet-cat [role=button]")`));
+  };
+  await restart();
+  for (let i = 0; i < 10; i++) {
+    must((await seen(pet)) === 0, "a sleeping pet showed at the start");
+    await sleep(150);
+  }
+  hook("UserPromptSubmit", "api");
+  await until("Claude's work shows its pet", async () => (await seen(pet)) === 1);
+  const other = await petWindow("save");
+  must((await seen(other)) === 0, "another project's pet showed too");
+  await other.invoke("plugin:event|emit", { event: "pets-wake", payload: null }); // what the tray's "Show sleeping pets" sends
+  await until("asked for, it shows", async () => (await seen(other)) === 1);
+  // Never fading means never hidden, at the start too.
+  const s = await pet.invoke("get_settings");
+  const save = (hideAfterSecs) => pet.invoke("save_settings", { settings: { ...s, timings: { ...s.timings, hideAfterSecs } } });
+  await save(0);
+  await restart();
+  await until("a pet that never fades shows at the start", async () => (await seen(pet)) === 1);
+  await save(s.timings.hideAfterSecs);
+});
 await check("10e. releasing a pet closes its window and the app keeps running", async () => {
   const open = (await pages()).length;
   must(cli(["release", "api"]).status === 0, "release failed");
