@@ -10,7 +10,6 @@ use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -631,7 +630,7 @@ fn load_or_create_token(path: &Path) -> Result<String, String> {
 /// Best effort on Windows: remove inherited ACEs and grant only the current user.
 fn restrict_to_user(path: &Path) {
     if let Ok(user) = std::env::var("USERNAME") {
-        let _ = Command::new("icacls")
+        let _ = crate::tool::quiet("icacls")
             .arg(path)
             .args(["/inheritance:r", "/grant:r"])
             .arg(format!("{user}:F"))
