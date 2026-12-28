@@ -165,3 +165,8 @@ test("Same as above gives the character shown above, saved or not", () => {
   assert.equal(avatarPicked("", "slime", "slime"), "", "follows the setting");
   assert.equal(avatarPicked("clad", "slime", "bundled"), "clad");
 });
+
+test("command descriptions are off by default", async () => {
+  const { DEFAULT_SETTINGS } = await import("../src/settingsModel.ts");
+  assert.equal(DEFAULT_SETTINGS.showCommandDescriptions, false);
+});
