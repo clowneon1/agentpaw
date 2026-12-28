@@ -30,8 +30,8 @@ test("theme, startup and the most project pets are on the General tab only", () 
 });
 
 test("defaults match the bridge defaults", () => {
-  assert.deepEqual(DEFAULT_SETTINGS.timings, { idleSleepSecs: 180, shortStateSecs: 4, silentWorkSecs: 600, hideAfterSecs: 300 });
-  assert.equal(DEFAULT_SETTINGS.ui.nudgeAfterSecs, 120);
+  assert.deepEqual(DEFAULT_SETTINGS.timings, { idleSleepSecs: 120, shortStateSecs: 4, silentWorkSecs: 600, hideAfterSecs: 180 });
+  assert.equal(DEFAULT_SETTINGS.ui.nudgeAfterSecs, 80);
   assert.equal(DEFAULT_SETTINGS.ui.nudgeCooldownSecs, 600);
   assert.equal(DEFAULT_SETTINGS.avatar, "bundled");
   assert.deepEqual(DEFAULT_SETTINGS.poses, {});

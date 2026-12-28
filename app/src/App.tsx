@@ -265,8 +265,8 @@ function App() {
   const [saying, setSaying] = useState<string | null>(null); // a message from `agentpaw say`
   const [away, setAway] = useState(STARTS_AWAY); // faded away while asleep; clicks pass through
   const [wakeKey, setWakeKey] = useState(0); // bumped by the tray's "Show sleeping pets"
-  const [idleSleepMs, setIdleSleepMs] = useState(180_000);
-  const [hideAfterMs, setHideAfterMs] = useState(300_000);
+  const [idleSleepMs, setIdleSleepMs] = useState(120_000);
+  const [hideAfterMs, setHideAfterMs] = useState(180_000);
   const [loadedSheet, setLoadedSheet] = useState<Sheet | null>(null);
   const ready = loadedSheet !== null; // nothing is drawn before, so no other character shows first
   const [savedSize, setSavedSize] = useState(100); // how large the pet is, in percent

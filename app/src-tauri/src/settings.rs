@@ -36,7 +36,7 @@ impl Default for Timings {
             idle_sleep_secs: config::IDLE_SLEEP_SECS,
             short_state_secs: 4,
             silent_work_secs: config::SILENT_WORK_SECS,
-            hide_after_secs: 300,
+            hide_after_secs: 180,
         }
     }
 }
@@ -81,7 +81,7 @@ pub struct UiTimings {
 impl Default for UiTimings {
     fn default() -> Self {
         UiTimings {
-            nudge_after_secs: 120,
+            nudge_after_secs: 80,
             nudge_cooldown_secs: 600,
             rapid_click_count: 4,
             rapid_click_window_secs: 3,
@@ -347,7 +347,7 @@ mod tests {
     #[test]
     fn pets_sleep_after_3_minutes_and_hide_after_5_more() {
         let t = Timings::default();
-        assert_eq!((t.idle_sleep_secs, t.hide_after_secs), (180, 300));
+        assert_eq!((t.idle_sleep_secs, t.hide_after_secs), (120, 180));
         assert!(UiTimings::default().nudge_after_secs < t.idle_sleep_secs, "the nudge comes before sleep");
         let mut s = Settings::default();
         s.timings.hide_after_secs = 0;
@@ -362,7 +362,7 @@ mod tests {
         fs::write(&path, r#"{"timings":{"idleSleepSecs":600,"shortStateSecs":4,"stuckStateSecs":30}}"#).unwrap();
         let (s, warning) = load(&path);
         assert_eq!(warning, None);
-        assert_eq!((s.timings.idle_sleep_secs, s.timings.hide_after_secs), (600, 300));
+        assert_eq!((s.timings.idle_sleep_secs, s.timings.hide_after_secs), (600, 180));
         // The old 30 s "stuck" timeout sent working pets to idle mid-task; it is dropped.
         assert_eq!(s.timings.silent_work_secs, 600);
     }
@@ -394,7 +394,7 @@ mod tests {
     #[test]
     fn ui_defaults_match_the_frontend_defaults() {
         let u = UiTimings::default();
-        assert_eq!((u.nudge_after_secs, u.nudge_cooldown_secs), (120, 600));
+        assert_eq!((u.nudge_after_secs, u.nudge_cooldown_secs), (80, 600));
         assert_eq!((u.rapid_click_count, u.rapid_click_window_secs), (4, 3));
         assert_eq!((u.slow_repeat_after_secs, u.slow_repeat_secs), (600, 300));
         assert_eq!((u.calm_error_count, u.calm_error_window_secs), (3, 300));
