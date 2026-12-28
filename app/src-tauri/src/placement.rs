@@ -36,6 +36,9 @@ pub struct Store {
     pub sizes: BTreeMap<String, u32>,
     /// When each pet was last hatched, in ms since 1970. The window plays the hatch once.
     pub born: BTreeMap<String, u64>,
+    /// Where the settings window was last left. Missing until it is moved.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub settings_window: Option<Spot>,
 }
 
 /// A monitor's work area, or a window's rectangle, in physical pixels.
@@ -97,6 +100,11 @@ pub fn fit(wanted: Spot, size: (i32, i32), monitors: &[Area]) -> Spot {
     }
 }
 
+/// True if a window of this size covers a whole work area: maximized, so not a place to remember.
+pub fn fills(size: (i32, i32), monitors: &[Area]) -> bool {
+    monitors.iter().any(|m| size.0 >= m.w && size.1 >= m.h)
+}
+
 /// Where a window that is at `here` should move to, or None if it can stay.
 pub fn correction(here: Spot, size: (i32, i32), monitors: &[Area]) -> Option<Spot> {
     let fitted = fit(here, size, monitors);
@@ -113,6 +121,24 @@ fn overlap(a_start: i32, a_len: i32, b_start: i32, b_len: i32) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_settings_window_position_is_kept_and_an_old_file_has_none() {
+        let old: Store = serde_json::from_str(r#"{"spots":{"api":{"x":1,"y":2}}}"#).unwrap();
+        assert_eq!(old.settings_window, None);
+        assert!(!serde_json::to_string(&old).unwrap().contains("settingsWindow"));
+        let store = Store { settings_window: Some(Spot { x: -900, y: 40 }), ..old };
+        let text = serde_json::to_string(&store).unwrap();
+        assert_eq!(serde_json::from_str::<Store>(&text).unwrap(), store);
+    }
+
+    #[test]
+    fn a_maximized_window_fills_a_monitor() {
+        let monitors = [Area { x: 0, y: 0, w: 1920, h: 1040 }];
+        assert!(fills((1936, 1056), &monitors));
+        assert!(!fills((620, 1040), &monitors), "tall, but not maximized");
+        assert!(!fills((620, 660), &monitors));
+    }
 
     const MAIN: Area = Area { x: 0, y: 0, w: 1920, h: 1040 };
     const SECOND: Area = Area { x: 1920, y: 0, w: 1920, h: 1040 };

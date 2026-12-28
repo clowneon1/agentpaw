@@ -22,6 +22,13 @@ pub struct SettingsFile {
     current: Mutex<settings::Settings>,
 }
 
+impl SettingsFile {
+    /// The saved theme choice.
+    pub fn theme(&self) -> String {
+        self.current.lock().unwrap().theme.clone()
+    }
+}
+
 /// The settings the app is using now.
 #[tauri::command]
 fn get_settings(file: tauri::State<'_, SettingsFile>) -> settings::Settings {
@@ -395,10 +402,30 @@ async fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
     windows::open_settings(&app, false)
 }
 
-/// Tray icon: Hatch a pet, Show sleeping pets, Settings and Quit. Right-click the tray icon to open the menu.
+/// The settings page is drawn, so its window can be shown.
+#[tauri::command]
+async fn settings_ready(app: tauri::AppHandle) -> Result<(), String> {
+    windows::show_settings(&app)
+}
+
+/// A left click on the tray icon opens Settings, once per click: when the button is let go.
+fn opens_settings(button: tauri::tray::MouseButton, state: tauri::tray::MouseButtonState) -> bool {
+    use tauri::tray::{MouseButton, MouseButtonState};
+    button == MouseButton::Left && state == MouseButtonState::Up
+}
+
+fn settings_from_tray(app: &tauri::AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let _ = windows::open_settings(&app, false);
+    });
+}
+
+/// Tray icon: left-click opens Settings; right-click opens a menu with Hatch a pet, Show sleeping
+/// pets, Settings and Quit.
 fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem};
-    use tauri::tray::TrayIconBuilder;
+    use tauri::tray::{TrayIconBuilder, TrayIconEvent};
     let hatch = MenuItem::with_id(app, "hatch", "Hatch a pet…", true, None::<&str>)?;
     let wake = MenuItem::with_id(app, "wake", "Show sleeping pets", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
@@ -407,14 +434,17 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     let tray = TrayIconBuilder::with_id(windows::TRAY_ID)
         .tooltip("agentpaw: all quiet")
         .menu(&menu)
+        .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| {
+            if let TrayIconEvent::Click { button, button_state, .. } = event {
+                if opens_settings(button, button_state) {
+                    settings_from_tray(tray.app_handle());
+                }
+            }
+        })
         .on_menu_event(|app, event| match event.id().as_ref() {
             // The hatch form is on the Pet tab, which Settings opens on.
-            "settings" | "hatch" => {
-                let app = app.clone();
-                tauri::async_runtime::spawn(async move {
-                    let _ = windows::open_settings(&app, false);
-                });
-            }
+            "settings" | "hatch" => settings_from_tray(app),
             "wake" => windows::wake_all(app),
             "quit" => app.exit(0),
             _ => {}
@@ -473,6 +503,7 @@ pub fn run() {
             update_install,
             open_character,
             open_settings,
+            settings_ready,
             hatch_pet,
             projects_without_pet,
             release_pet,
@@ -605,4 +636,18 @@ pub fn run() {
             tauri::RunEvent::Exit => tauri::Manager::state::<windows::Pets>(app).save_now(),
             _ => {}
         });
+}
+
+#[cfg(test)]
+mod tray_tests {
+    use super::opens_settings;
+    use tauri::tray::{MouseButton, MouseButtonState};
+
+    #[test]
+    fn only_a_left_click_let_go_opens_settings() {
+        assert!(opens_settings(MouseButton::Left, MouseButtonState::Up));
+        assert!(!opens_settings(MouseButton::Left, MouseButtonState::Down), "once per click");
+        assert!(!opens_settings(MouseButton::Right, MouseButtonState::Up), "right click is for the menu");
+        assert!(!opens_settings(MouseButton::Middle, MouseButtonState::Up));
+    }
 }
