@@ -17,11 +17,8 @@ pub fn reg_args(action: &str, program: &str) -> Vec<String> {
 
 #[cfg(windows)]
 fn reg(args: &[String]) -> Result<bool, String> {
-    use std::os::windows::process::CommandExt;
-    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-    let status = std::process::Command::new("reg")
+    let status = crate::tool::quiet("reg")
         .args(args)
-        .creation_flags(CREATE_NO_WINDOW)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .status()
