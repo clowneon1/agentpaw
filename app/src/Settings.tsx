@@ -270,7 +270,7 @@ function Welcome({ onHooks, onClose }: { onHooks: () => void; onClose: () => voi
         </li>
       </ol>
       <div className="welcome-foot">
-        <span className="hint">agentpaw lives in the tray, next to the clock. Right-click it for this window.</span>
+        <span className="hint">agentpaw lives in the tray, next to the clock. Click it for this window, or right-click it for the menu.</span>
         <button onClick={onClose}>Got it</button>
       </div>
     </section>

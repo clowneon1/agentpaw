@@ -21,7 +21,7 @@ Needs Windows 10 or 11, and Claude Code.
 1. [Download the installer](https://github.com/clowneon1/agentpaw/releases/latest/download/agentpaw-setup.exe)
    and run it. It is not code signed yet, so Windows may warn you: choose **More info**, then
    **Run anyway**. Mochi hatches on your desktop and Settings opens with the first steps. After
-   that, agentpaw lives in the tray: right-click its icon for Settings.
+   that, agentpaw lives in the tray: click its icon for Settings, or right-click it for the menu.
 2. On the **Hooks** tab, install the Claude Code hooks. You see what changes first, and a backup of
    the file is kept. Sessions that are already running may need a restart to pick them up.
 3. Mochi now shows what Claude is doing in any project. To give a project its own pet, type
