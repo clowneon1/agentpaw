@@ -148,6 +148,12 @@ export function SettingsWindow() {
     };
   }, []);
 
+  // The window stays hidden until there is something to see, so it never flashes white.
+  const drawn = loadError !== null || (draft !== null && saved !== null);
+  useEffect(() => {
+    if (drawn) invoke("settings_ready").catch(() => {});
+  }, [drawn]);
+
   if (loadError) return <div className="settings ui settings-message">Could not load settings: {loadError}</div>;
   if (!draft || !saved) return <div className="settings ui settings-message">Loading…</div>;
 

@@ -22,6 +22,13 @@ pub struct SettingsFile {
     current: Mutex<settings::Settings>,
 }
 
+impl SettingsFile {
+    /// The saved theme choice.
+    pub fn theme(&self) -> String {
+        self.current.lock().unwrap().theme.clone()
+    }
+}
+
 /// The settings the app is using now.
 #[tauri::command]
 fn get_settings(file: tauri::State<'_, SettingsFile>) -> settings::Settings {
@@ -395,6 +402,12 @@ async fn open_settings(app: tauri::AppHandle) -> Result<(), String> {
     windows::open_settings(&app, false)
 }
 
+/// The settings page is drawn, so its window can be shown.
+#[tauri::command]
+async fn settings_ready(app: tauri::AppHandle) -> Result<(), String> {
+    windows::show_settings(&app)
+}
+
 /// A left click on the tray icon opens Settings, once per click: when the button is let go.
 fn opens_settings(button: tauri::tray::MouseButton, state: tauri::tray::MouseButtonState) -> bool {
     use tauri::tray::{MouseButton, MouseButtonState};
@@ -490,6 +503,7 @@ pub fn run() {
             update_install,
             open_character,
             open_settings,
+            settings_ready,
             hatch_pet,
             projects_without_pet,
             release_pet,
