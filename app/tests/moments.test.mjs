@@ -6,6 +6,7 @@ import {
   MOMENTS,
   MAX_LEAN,
   clickMoment,
+  hidesBubble,
   leanFor,
   momentAnim,
   momentMs,
@@ -95,4 +96,12 @@ test("every code-drawn moment has its animation in App.css, and reduced motion t
   }
   const reduced = css.slice(css.indexOf("prefers-reduced-motion"));
   assert.ok(reduced.includes(".pet-life") && reduced.includes(".pet-lean"));
+});
+
+test("the bubble makes room while the pet is touched, but not for alerts or its own moments", () => {
+  for (const id of ["petted", "tickled", "love", "picked-up", "landing"]) {
+    assert.equal(hidesBubble(id, false), true, id);
+    assert.equal(hidesBubble(id, true), false, `${id}, with an alert`);
+  }
+  for (const id of [null, "wake-up", "start-work", "celebrate", "notice", "friend"]) assert.equal(hidesBubble(id, false), false, String(id));
 });

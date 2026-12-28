@@ -48,6 +48,7 @@ import { onPet, type ShownFrame } from "./petHit";
 import {
   actionAnim,
   clickMoment,
+  hidesBubble,
   leanFor,
   momentAnim,
   momentMs,
@@ -779,6 +780,7 @@ function App() {
   // After a click, the cat relaxes into the neutral pose and shows the summary.
   const shownState = saying !== null ? SAY_POSE : poseFor(live, acknowledged);
   const bubble = saying !== null ? sayBubble(saying, name) : bubbleFor(live, acknowledged, waitMessage(PROJECT, detail, message), detail, name);
+  const bubbleShown = bubble !== null && !hidesBubble(moment?.id ?? null, bubble.alert || saying !== null);
   // A moment's frames when the sheet has them; otherwise the state's pose, moved by code.
   const momentFrames = moment ? momentAnim(moment.id, sheet) : null;
   // A Page B loop that fits the moment (reading, searching, deep focus, worried, talking).
@@ -856,7 +858,7 @@ function App() {
 
   return (
     <main className={away && saying === null ? "pet-window pet-away" : "pet-window"} style={places} onContextMenu={openMenu}>
-      {ready && bubble && !menuOpen && (
+      {ready && bubble && bubbleShown && !menuOpen && (
         <div
           className={bubble.alert ? "pet-bubble pet-bubble-alert" : "pet-bubble"}
           data-state={live}
