@@ -44,7 +44,7 @@ A small, local protocol that lets any tool tell the desktop pet what is happenin
 | `ts` | no | ISO 8601 UTC. If missing, the app uses its own clock. |
 | `project` | no | Last folder name of the folder the session started in (Claude Code's `CLAUDE_PROJECT_DIR`, else the hook's `cwd`), for example `desktop-pet`, max 64 chars. Never the full path. A session keeps its first project. Used in the summary line, for example "desktop-pet: needs your input". |
 | `tool` | no | Tool name only (for example `Edit`, `Bash`). Never arguments. |
-| `target` | no | What the tool works on, for the bubble ("editing App.tsx"): a file's name for Read, Edit, MultiEdit, Write and NotebookEdit, or the host for WebFetch. Max 40 chars. Never a folder path, command, search pattern or file contents. |
+| `target` | no | What the tool works on, for the bubble ("editing App.tsx"): a file's name for Read, Edit, MultiEdit, Write and NotebookEdit, or the host for WebFetch. Max 40 chars. For Bash and PowerShell, Claude's description of the command, max 55 chars, only if the user turned on `showCommandDescriptions` (off by default). Never a folder path, command, search pattern or file contents. |
 | `status` | no | `ok` or `error`. Used with `tool.end` and `task.end`. |
 | `message` | no | Short label, max 80 chars. Shown only if the user enables bubbles. Never code, prompts, or file contents. |
 
@@ -101,7 +101,7 @@ Claude Code runs hook commands at lifecycle points and passes event data as JSON
 
 - The installer adds these hooks to `~/.claude/settings.json`, with a backup of the original file and an explicit consent step.
 - The hook command is `petbridge emit --source claude-code …`, with the session ID taken from the hook's input.
-- The adapter reads only the event name, tool name and, for file and web tools, the file's name or URL host from the hook input. It doesn't forward paths, commands, search patterns, tool output, or prompt text.
+- The adapter reads only the event name, tool name and, for file and web tools, the file's name or URL host from the hook input. With `showCommandDescriptions` on, it also reads a shell command's description. It doesn't forward paths, commands, search patterns, tool output, or prompt text.
 - It works for the CLI and, I expect, the VS Code extension, since both run Claude Code with the same settings. **To verify before M3:** that the VS Code extension reads `~/.claude/settings.json` hooks, and the exact hook input fields.
 
 ### 4.2a v1 surfaces

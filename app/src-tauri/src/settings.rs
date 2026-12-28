@@ -132,6 +132,9 @@ pub struct Settings {
     pub theme: String,
     /// The pet's sounds. Off until the user turns them on.
     pub sound: Sound,
+    /// The bubble shows Claude's description of a shell command. Off until the user turns it on;
+    /// the hook relay reads this and sends no description while it is off.
+    pub show_command_descriptions: bool,
 }
 
 /// The theme choices, the same as in theme.ts. `system` follows the Windows light or dark setting;
@@ -148,6 +151,7 @@ impl Default for Settings {
             max_pet_windows: config::DEFAULT_MAX_PET_WINDOWS,
             theme: THEMES[0].to_string(),
             sound: Sound::default(),
+            show_command_descriptions: false,
         }
     }
 }
@@ -297,6 +301,17 @@ mod tests {
         assert_eq!(load(&path).0, s);
         s.sound.volume = 101;
         assert!(validate(&s).unwrap_err().contains("volume must be between 0 and 100"));
+    }
+
+    #[test]
+    fn command_descriptions_are_off_by_default_also_for_an_old_file() {
+        let path = temp("descriptions");
+        fs::write(&path, r#"{"theme":"dark"}"#).unwrap();
+        let (mut s, warning) = load(&path);
+        assert_eq!((warning, s.show_command_descriptions), (None, false));
+        s.show_command_descriptions = true;
+        save(&path, &s).unwrap();
+        assert!(load(&path).0.show_command_descriptions);
     }
 
     #[test]
