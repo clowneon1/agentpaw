@@ -51,6 +51,11 @@ test("the characters shown big have a sharp sheet with the moves they are shown 
   for (const id of JSON.parse(read("app.js").match(/const sleepers = (\[[^\]]+\])/)[1])) assert.deepEqual(LARGE[id], ["sleep", "idle"], id);
 });
 
+test("the page opens with Claude waiting for the visitor", () => {
+  assert.match(read("index.html"), /<body id="top" data-state="wait">/);
+  assert.match(read("app.js"), /setState\("wait"\);\s+requestAnimationFrame/);
+});
+
 test("the page has everything its scripts look for", () => {
   const html = read("index.html");
   for (const script of ["app.js", "playground.js"]) for (const [, id] of read(script).matchAll(/\$\("([\w-]+)"\)/g)) assert.ok(html.includes(`id="${id}"`), `${script}: #${id}`);
@@ -92,9 +97,9 @@ test("both pages can switch theme, and set a saved one before they are drawn", (
     assert.ok(html.indexOf('<script src="theme.js">') > 0 && html.indexOf("theme.js") < html.indexOf("styles.css"), page);
   }
   const css = read("styles.css");
-  // Until the visitor chooses, their system does.
-  assert.match(css, /color-scheme: light dark;/);
-  assert.match(read("theme.js"), /prefers-color-scheme: dark/);
+  // Everyone starts with the light pastels, whatever their system is set to.
+  assert.match(css, /\n  color-scheme: light;/);
+  assert.doesNotMatch(css + read("theme.js"), /prefers-color-scheme/);
   for (const name of ["ground", "ink", "quiet", "line", ...STATES.map((s) => s.move).filter((m) => m !== "sleep")]) assert.match(css, new RegExp(`--${name}: light-dark\\(`), name);
   for (const theme of ["light", "dark"]) assert.ok(css.includes(`:root[data-theme="${theme}"] { color-scheme: ${theme}; }`));
 });

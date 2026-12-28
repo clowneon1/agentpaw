@@ -7,7 +7,7 @@
 
 /* Each colour is light-dark(light, dark). theme.js sets data-theme once the visitor chooses. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --ground: light-dark(#fbf8ff, #2a2647);
   --ink: light-dark(#352e63, #f6f2ff);
   --quiet: light-dark(#5d5688, #c9c1ec);

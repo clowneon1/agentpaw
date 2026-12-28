@@ -25,8 +25,8 @@ function setState(next) {
   for (const p of pets) if (!p.egg) p.once = null;
 }
 
-// The opening: Claude works for a moment, then waits until a pet is clicked.
-let story = [{ at: 5.5, move: "wait" }];
+// The page opens with Claude waiting, until a pet is clicked. `story` is what happens next.
+let story = [];
 on.answer = () => {
   setState("success");
   story = [{ at: now + 3.2, move: "idle" }];
@@ -180,5 +180,5 @@ function tick(ms) {
 await document.fonts.ready;
 open();
 setPlaying(playing);
-setState("work");
+setState("wait");
 requestAnimationFrame(tick);
