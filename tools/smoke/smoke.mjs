@@ -468,6 +468,26 @@ await check("22. About asks GitHub for the newest version, and links its notes",
   must(typeof was === "boolean" && (await list()) === !was, "What's new does not fold");
   return said;
 });
+await check("25. a newer version puts a dot on About as soon as Settings opens", async () => {
+  const dot = () => settings.run(`!!document.querySelector(".update-dot")`);
+  const reopen = async (version, newer) => {
+    const answer = JSON.stringify({ version, newer, notes: "https://github.com/clowneon1/agentpaw/releases", body: "- **New.** Thing.", bytes: 1 });
+    const { result } = await settings.send("Page.addScriptToEvaluateOnNewDocument", {
+      source: `{ const real = window.fetch; window.fetch = (url, ...rest) => String(url?.url ?? url).includes("update_check")
+        ? (window.__asked = true, Promise.resolve(new Response(${JSON.stringify(answer)}, { headers: { "Tauri-Response": "ok", "content-type": "application/json" } }))) : real(url, ...rest); }`,
+    });
+    await settings.send("Page.reload");
+    await until("Settings asked for the newest version", () => settings.run(`!!window.__asked && !!document.querySelector(".settings-tabs")`));
+    await settings.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: result.identifier });
+  };
+  await settings.send("Page.enable");
+  await reopen("0.0.1", false);
+  await sleep(300);
+  must(!(await dot()), "a dot without a newer version");
+  await reopen("99.0.0", true);
+  await until("the dot", dot);
+  must((await settings.run(`document.querySelector(".update-dot").parentElement.getAttribute("aria-label")`)) === "About, update available", "not said in words");
+});
 await check("11. a moved pet comes back to its spot after a restart", async () => {
   await pet.invoke("plugin:window|set_position", { value: { Physical: { x: 333, y: 222 } } });
   await until("position saved", () => JSON.parse(fs.readFileSync(path.join(data, "placements.json"), "utf8")).spots.api?.x === 333 || (cli(["hatch", "--project", "save", "mochi"]), false));
