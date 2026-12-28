@@ -50,11 +50,12 @@ uninstall agentpaw in Windows Settings, Apps.
 ## Privacy
 
 Everything stays on your computer. The app listens on 127.0.0.1 only, behind a token. It goes online
-only when you open one of these in Settings, and sends nothing about you or your work:
+only for these two things, and sends nothing about you or your work:
 
 - **Get more avatars…** reads the list, previews and the avatars you download from
   [agentpaw-avatars](https://github.com/clowneon1/agentpaw-avatars) on GitHub.
-- **About** asks GitHub for the newest version. It downloads and installs it only if you choose **Update now**.
+- **Settings** asks GitHub for the newest version when it opens. A dot on **About** means there is one.
+  It is downloaded and installed only if you choose **Update now**.
 
 It receives event names, tool names, project folder names, and the name
 (not the path) of a file or the host of a web page being read. If you turn on **Settings › General ›

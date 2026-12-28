@@ -34,6 +34,21 @@
   color: var(--on-primary);
 }
 
+/* A newer version is out: a still dot at the corner of the About tab. */
+.settings-tabs .tab {
+  position: relative;
+}
+.update-dot {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--success);
+  box-shadow: 0 0 0 2px var(--surface-raised);
+}
+
 .settings-body {
   flex: 1;
   overflow: auto;

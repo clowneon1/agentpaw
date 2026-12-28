@@ -121,6 +121,7 @@ export function SettingsWindow() {
   const [gallery, setGallery] = useState(false); // the gallery is open on the Pet tab
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [update, setUpdate] = useState<Update | null>(null); // for the dot on the About tab
   // The theme dropdown is previewed here at once; other windows change when it is saved.
   useTheme(draft ? themePref(draft.theme) : undefined);
 
@@ -140,6 +141,8 @@ export function SettingsWindow() {
       })
       .catch((e) => setLoadError(String(e)));
     refreshAvatars();
+    // Without an answer there is no dot; About shows the error and a retry.
+    invoke<Update>("update_check").then(setUpdate).catch(() => {});
     // The character window saved a character: show it in the list.
     const unlisten = listen("avatars-changed", refreshAvatars);
     return () => {
@@ -186,12 +189,15 @@ export function SettingsWindow() {
             role="tab"
             aria-selected={tab === id}
             className={tab === id ? "tab active" : "tab"}
+            aria-label={id === "about" && update?.newer ? `${label}, update available` : undefined}
+            title={id === "about" && update?.newer ? `Version ${update.version} is here` : undefined}
             onClick={() => {
               setTab(id);
               setGallery(false);
             }}
           >
             {label}
+            {id === "about" && update?.newer && <span className="update-dot" />}
           </button>
         ))}
       </nav>
@@ -232,7 +238,7 @@ export function SettingsWindow() {
         {tab === "sounds" && <SoundsTab draft={draft} setDraft={setDraft} />}
         {tab === "hooks" && <HooksTab />}
         {tab === "general" && <GeneralTab draft={draft} setDraft={setDraft} wrong={wrong} />}
-        {tab === "about" && <AboutTab avatar={draft.avatar} dirty={dirty} />}
+        {tab === "about" && <AboutTab avatar={draft.avatar} dirty={dirty} known={update} />}
       </section>
 
       <footer className="settings-footer">
@@ -1247,8 +1253,8 @@ function HooksTab() {
 const AUTHOR = { name: "clowneon1", url: "https://github.com/clowneon1" };
 
 /** Asks GitHub for the newest version when About opens, and offers it when there is one. */
-function Updates({ dirty }: { dirty: boolean }) {
-  const [update, setUpdate] = useState<Update | null>(null);
+function Updates({ dirty, known }: { dirty: boolean; known: Update | null }) {
+  const [update, setUpdate] = useState<Update | null>(known); // what Settings found, until the new answer
   const [error, setError] = useState<string | null>(null);
   const [percent, setPercent] = useState<number | null>(null); // of the download
   const [attempt, setAttempt] = useState(0);
@@ -1329,7 +1335,7 @@ function Updates({ dirty }: { dirty: boolean }) {
   );
 }
 
-function AboutTab({ avatar, dirty }: { avatar: string; dirty: boolean }) {
+function AboutTab({ avatar, dirty, known }: { avatar: string; dirty: boolean; known: Update | null }) {
   const [version, setVersion] = useState("");
   const sheet = useSheet(avatar);
   useEffect(() => {
@@ -1345,7 +1351,7 @@ function AboutTab({ avatar, dirty }: { avatar: string; dirty: boolean }) {
           agentpaw{version ? <span className="num"> {version}</span> : null}
         </h1>
       </div>
-      <Updates dirty={dirty} />
+      <Updates dirty={dirty} known={known} />
       <p className="lead-body">
         The pet shows what Claude Code is doing in each project. Its seven states and the mapping from Claude Code
         hooks to those states are fixed in the app. You can change the avatar, the rows and speeds used for each state,
