@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { ACTIONS as APP } from "../src/actions.ts";
-import { CAST, landing, MOVES, readCommand, SMALL, STATES } from "../../website/cast.js";
+import { CAST, landing, LARGE, MOVES, readCommand, SMALL, STATES } from "../../website/cast.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const site = path.join(root, "website");
@@ -24,7 +24,9 @@ test("every local link, picture and font on the site exists", () => {
       if (id) assert.ok(read(file || page).includes(`id="${id}"`), `${page}: no #${id}`);
     }
   }
-  for (const [, file] of read("app.js").matchAll(/from "\.\/([^"]+)"/g)) assert.ok(fs.existsSync(path.join(site, file)), file);
+  for (const script of fs.readdirSync(site).filter((f) => f.endsWith(".js"))) {
+    for (const [, file] of read(script).matchAll(/from "\.\/([^"]+)"/g)) assert.ok(fs.existsSync(path.join(site, file)), `${script}: ${file}`);
+  }
   assert.ok(fs.existsSync(path.join(site, read("index.html").match(/agentpaw\/(assets\/[^"]+)"/)[1])));
 });
 
@@ -40,6 +42,19 @@ test("every character has its two sheets, and the first three are the ones that 
   for (const { id } of CAST) for (const f of [`${id}.webp`, `${id}-small.webp`]) assert.ok(fs.existsSync(path.join(site, "assets/pets", f)), f);
   assert.equal(fs.readdirSync(path.join(site, "assets/pets")).length, CAST.length * 2);
   assert.deepEqual(CAST.filter((c) => c.builtIn).map((c) => c.id).sort(), fs.readdirSync(path.join(root, "app/public/pets")).sort());
+});
+
+test("the characters shown big have a sharp sheet with the moves they are shown in", () => {
+  assert.deepEqual(fs.readdirSync(path.join(site, "assets/large")).sort(), Object.keys(LARGE).map((id) => `${id}.webp`).sort());
+  for (const [id, moves] of Object.entries(LARGE)) assert.ok(CAST.some((c) => c.id === id) && moves.every((move) => MOVES.some(([m]) => m === move)), id);
+  for (const [, id, move] of read("index.html").matchAll(/data-who="(\w+)" data-move="(\w+)"/g)) assert.ok(LARGE[id].includes(move) && LARGE[id].includes("petted"), id);
+  for (const id of JSON.parse(read("app.js").match(/const sleepers = (\[[^\]]+\])/)[1])) assert.deepEqual(LARGE[id], ["sleep", "idle"], id);
+});
+
+test("the page has everything its scripts look for", () => {
+  const html = read("index.html");
+  for (const script of ["app.js", "playground.js"]) for (const [, id] of read(script).matchAll(/\$\("([\w-]+)"\)/g)) assert.ok(html.includes(`id="${id}"`), `${script}: #${id}`);
+  assert.match(html, /id="states" role="group" aria-label="What Claude is doing"/);
 });
 
 test("the prompt reads /hatch and /release the way the app does", () => {
