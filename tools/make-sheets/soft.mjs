@@ -24,14 +24,14 @@ export function framesOf(id) {
   return ACTIONS.flatMap((a, n) => moves[a.id].map((pose, i) => [(a.half * 8 + i) * 192, a.row * 208, pose, IDS.indexOf(id) * 97 + n * 13 + 5]));
 }
 
-/** The page that draws a sheet as soon as it opens. */
-export const softPage = (id) => `<canvas id="sheet" width="${SHEET_W}" height="${SHEET_H}" style="display:block"></canvas><script>
+/** The page that draws a sheet as soon as it opens; `scale` draws the same frames larger. */
+export const softPage = (id, { frames = framesOf(id), width = SHEET_W, height = SHEET_H, scale = 1 } = {}) => `<canvas id="sheet" width="${width}" height="${height}" style="display:block"></canvas><script>
 ${["brush", "cast"].map(read).join("\n")}
 ${PROPS}
 ${read("stage")}
-const out=document.getElementById("sheet").getContext("2d"),big=document.createElement("canvas");big.width=${192 * SHARP};big.height=${208 * SHARP};const g=big.getContext("2d",{willReadFrequently:true});
+const out=document.getElementById("sheet").getContext("2d"),big=document.createElement("canvas");big.width=${192 * SHARP * scale};big.height=${208 * SHARP * scale};const g=big.getContext("2d",{willReadFrequently:true});
 out.imageSmoothingQuality="high";
-for(const[x,y,pose,seed]of ${JSON.stringify(framesOf(id))}){g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,big.width,big.height);g.scale(${SHARP},${SHARP});stage(g,"${id}",pose,seed);out.drawImage(big,x,y,192,208)}
+for(const[x,y,pose,seed]of ${JSON.stringify(frames)}){g.setTransform(1,0,0,1,0,0);g.clearRect(0,0,big.width,big.height);g.scale(${SHARP * scale},${SHARP * scale});stage(g,"${id}",pose,seed);out.drawImage(big,x,y,${192 * scale},${208 * scale})}
 document.title="done";
 </script>`;
 

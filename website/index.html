@@ -16,7 +16,7 @@
   <script src="theme.js"></script>
   <link rel="stylesheet" href="styles.css">
 </head>
-<body id="top" data-state="work">
+<body id="top" data-state="wait">
   <a class="skip" href="#main">Skip to content</a>
   <div class="desktop" id="desktop">
     <header class="nav wrap">
@@ -32,11 +32,11 @@
     </header>
 
     <section class="hero wrap" id="main" tabindex="-1">
-      <h1><span class="line" data-ledge="text">Your code</span> <span class="line" data-ledge="text">has company</span></h1>
+      <h1><span class="line" data-ledge="one">Your code</span> <span class="line" data-ledge="two">has company</span></h1>
       <div class="hero-copy">
         <p class="lead">agentpaw puts a pet on your desktop that acts out what Claude Code is doing. One glance tells you whether it is busy, finished, or stuck waiting for you.</p>
         <p class="actions">
-          <a class="button" href="https://github.com/clowneon1/agentpaw/releases/latest/download/agentpaw-setup.exe">Download for Windows</a>
+          <a class="button" data-ledge="get" draggable="false" href="https://github.com/clowneon1/agentpaw/releases/latest/download/agentpaw-setup.exe">Download for Windows</a>
           <span class="small">Free and open source.<br>Windows 10 or 11.</span>
         </p>
       </div>
@@ -51,10 +51,20 @@
       </form>
     </section>
 
-    <div class="taskbar" id="taskbar" data-ledge="box">
+    <div class="toys" aria-hidden="true">
+      <div class="key" data-ledge="key1">Esc</div>
+      <div class="key wide" data-ledge="key2">Tab</div>
+      <div class="key" data-ledge="key3">Home</div>
+      <div class="pad" id="pad" data-ledge="pad"><svg viewBox="0 0 190 60" preserveAspectRatio="none"><path d="M10 22Q10 58 45 58H145Q180 58 180 22z" fill="#ff9cc4"/><path d="M10 40Q14 58 45 58H145Q176 58 180 40Q170 48 145 48H45Q20 48 10 40z" fill="#dc6f9d"/><ellipse cx="95" cy="21" rx="87" ry="17" fill="#ffc4dc"/><ellipse cx="95" cy="23" rx="68" ry="10" fill="#fff1f7"/></svg></div>
+      <svg class="sling" id="sling" viewBox="0 0 120 170"><g fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M60 162V104Q60 84 38 74Q22 66 22 42M60 104Q60 84 82 74Q98 66 98 42" stroke="#4937a3" stroke-width="15" transform="translate(0 5)"/><path d="M60 162V104Q60 84 38 74Q22 66 22 42M60 104Q60 84 82 74Q98 66 98 42" stroke="#8d79ea" stroke-width="13"/><path d="M56.5 150V108M18.5 60V44M94.5 60V44" stroke="#c3b6ff" stroke-width="3"/></g></svg>
+      <svg class="aim" id="aim"><path class="band"/><path class="path"/></svg>
+    </div>
+    <div class="blocks" id="blocks" aria-hidden="true"></div>
+    <button type="button" class="again" id="again" data-ledge="again" aria-label="Stack the old code again">3 bugs in the old code</button>
+    <div class="pouch" id="pouch"><span>Drop me here</span></div>
+    <div class="taskbar" id="taskbar" data-ledge="bar">
       <div class="wrap taskbar-in">
-        <span class="taskbar-label" id="states-label">Claude is</span>
-        <div class="states" id="states" role="group" aria-labelledby="states-label"></div>
+        <div class="states" id="states" role="group" aria-label="What Claude is doing"></div>
         <button type="button" class="pause" id="pause">Pause</button>
       </div>
     </div>
@@ -91,6 +101,7 @@
       </div>
     </section>
 
+    <div class="info">
     <section class="wrap privacy" id="privacy" aria-labelledby="privacy-title">
       <h2 id="privacy-title">It watches the work, not your words</h2>
       <div class="privacy-copy">
@@ -111,6 +122,7 @@
       </ol>
       <p>It works with the Claude Code command line and the extension in VS Code and Antigravity.</p>
     </section>
+    </div>
   </main>
 
   <section class="night" data-state="sleep" aria-labelledby="night-title">
