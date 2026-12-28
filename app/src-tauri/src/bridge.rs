@@ -316,6 +316,7 @@ impl Pet {
             Effect::Set(state) => {
                 let previous = sessions.get(session).cloned();
                 // A session keeps the first project it reported, so it never jumps between pets.
+                let started = previous.as_ref().and_then(|e| e.tool.clone().map(|t| (Some(t), e.target.clone())));
                 let project = previous
                     .and_then(|e| e.project)
                     .or_else(|| project.map(clean_label).filter(|p| !p.is_empty()));
@@ -326,6 +327,12 @@ impl Pet {
                     _ => keep(target),
                 };
                 let tool = keep(tool);
+                // Tools can run at the same time. One that finishes doesn't replace the text of the
+                // latest one to start.
+                let (tool, target) = match started {
+                    Some(latest) if event == "tool.end" => latest,
+                    _ => (tool, target),
+                };
                 sessions.insert(
                     session.to_string(),
                     SessionEntry { state, since: now, project, tool, target },
@@ -945,6 +952,23 @@ mod tests {
         let (pet, now) = (Pet::default(), Instant::now());
         pet.apply_target("s", "tool.start", None, Some("p"), Some("Bash"), Some(long), now);
         assert_eq!(view_of(&pet, now).text, Some(cut));
+    }
+
+    #[test]
+    fn a_finished_tool_does_not_replace_the_latest_one_to_start() {
+        let (pet, now) = (Pet::default(), Instant::now());
+        let send = |event: &str, tool: Option<&str>, target: Option<&str>| {
+            pet.apply_target("s", event, None, Some("p"), tool, target, now);
+            view_of(&pet, now).text.unwrap()
+        };
+        assert_eq!(send("tool.start", Some("Bash"), Some("First")), "First");
+        assert_eq!(send("tool.start", Some("Bash"), Some("Second")), "Second");
+        assert_eq!(send("tool.end", Some("Bash"), Some("First")), "Second");
+        assert_eq!(send("tool.end", Some("Bash"), Some("Second")), "Second");
+        assert_eq!(send("tool.start", Some("Bash"), None), "running commands", "no old description");
+        assert_eq!(send("tool.end", Some("Edit"), Some("App.tsx")), "running commands");
+        assert_eq!(send("prompt.submit", None, None), "thinking");
+        assert_eq!(send("tool.end", Some("Edit"), Some("App.tsx")), "editing App.tsx", "nothing started since");
     }
 
     #[test]
