@@ -2,7 +2,8 @@
 //!
 //! The file is optional. A missing, unreadable or invalid file never stops the pet: the
 //! defaults are used and a warning is returned so the settings window can show it.
-//! Saves are checked first and written through a temp file, so a crash can't leave half a file.
+//! The file holds only what the user chose. Everything else follows the defaults, also when a new
+//! version changes them. Saves are checked first and written through a temp file, so a crash can't leave half a file.
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -10,6 +11,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::avatar;
 use crate::config;
@@ -243,35 +245,124 @@ fn check(name: &str, value: u64, min: u64, max: u64) -> Result<(), String> {
     Ok(())
 }
 
-/// Reads settings from `path`. Returns the settings to use and a warning if the file was
-/// present but not used.
-pub fn load(path: &Path) -> (Settings, Option<String>) {
-    let text = match fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return (Settings::default(), None),
-        Err(e) => return (Settings::default(), Some(format!("could not read settings: {e}"))),
-    };
-    let parsed: Settings = match serde_json::from_str(&text) {
-        Ok(s) => s,
-        Err(e) => return (Settings::default(), Some(format!("settings file is not valid JSON: {e}"))),
-    };
-    match validate(&parsed) {
-        Ok(()) => (parsed, None),
-        Err(reason) => (Settings::default(), Some(format!("settings not applied: {reason}"))),
+/// Marks a file that holds only what the user chose. Older versions wrote every value.
+const CHOICES_ONLY: &str = "choicesOnly";
+
+/// Defaults that older versions wrote into the file, and that have changed since.
+const OLD_DEFAULTS: [(&str, &str, u64); 3] =
+    [("timings", "idleSleepSecs", 180), ("timings", "hideAfterSecs", 300), ("ui", "nudgeAfterSecs", 120)];
+
+type Choices = Map<String, Value>;
+
+/// Settings whose values are chosen one by one. The others are one choice each.
+fn is_group(key: &str) -> bool {
+    matches!(key, "timings" | "ui" | "sound")
+}
+
+fn as_map(settings: &Settings) -> Choices {
+    match serde_json::to_value(settings) {
+        Ok(Value::Object(map)) => map,
+        _ => Map::new(),
     }
 }
 
-/// Checks and then writes `settings` to `path`. The file is written to a temp name and renamed,
-/// so an interrupted save can't leave a half-written file.
+/// Takes the values nobody chose out of an older version's file: those equal to a default, now or then.
+fn drop_defaults(file: &mut Choices) {
+    let defaults = as_map(&Settings::default());
+    file.retain(|key, value| match value {
+        Value::Object(group) if is_group(key) => {
+            group.retain(|name, v| {
+                let was_default = OLD_DEFAULTS.iter().any(|(g, n, old)| g == key && n == name && v.as_u64() == Some(*old));
+                !was_default && defaults[key.as_str()].get(name) != Some(&*v)
+            });
+            !group.is_empty()
+        }
+        _ => defaults.get(key) != Some(&*value),
+    });
+}
+
+/// The settings to use, what the user chose, and a warning if the file was present but not used.
+fn read(path: &Path) -> (Settings, Choices, Option<String>) {
+    let unused = |warning| (Settings::default(), Map::new(), warning);
+    let text = match fs::read_to_string(path) {
+        Ok(text) => text,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return unused(None),
+        Err(e) => return unused(Some(format!("could not read settings: {e}"))),
+    };
+    let mut choices: Choices = match serde_json::from_str(&text) {
+        Ok(map) => map,
+        Err(e) => return unused(Some(format!("settings file is not valid JSON: {e}"))),
+    };
+    if choices.get(CHOICES_ONLY) != Some(&Value::Bool(true)) {
+        drop_defaults(&mut choices);
+    }
+    // A value that was not chosen is missing here, and serde fills in the default.
+    let settings: Settings = match serde_json::from_value(Value::Object(choices.clone())) {
+        Ok(s) => s,
+        Err(e) => return unused(Some(format!("settings file is not valid JSON: {e}"))),
+    };
+    match validate(&settings) {
+        Ok(()) => (settings, choices, None),
+        Err(reason) => unused(Some(format!("settings not applied: {reason}"))),
+    }
+}
+
+/// Reads settings from `path`: the user's choices, and the defaults for the rest. Returns the
+/// settings to use and a warning if the file was present but not used.
+pub fn load(path: &Path) -> (Settings, Option<String>) {
+    let (settings, _, warning) = read(path);
+    (settings, warning)
+}
+
+/// Checks `settings` and writes the user's choices to `path`: those already there, and every value
+/// that changed. The rest stays out, so it follows the defaults, also when those change.
 pub fn save(path: &Path, settings: &Settings) -> Result<(), String> {
+    save_after_reset(path, settings, &[])
+}
+
+/// Like `save`, but first forgets the choices under the `reset` keys ("timings", "theme").
+/// The file is written to a temp name and renamed, so an interrupted save can't leave half a file.
+pub fn save_after_reset(path: &Path, settings: &Settings, reset: &[String]) -> Result<(), String> {
     validate(settings)?;
+    let (_, mut choices, _) = read(path);
+    choices.retain(|key, _| !reset.contains(key));
+    let before: Settings = serde_json::from_value(Value::Object(choices.clone())).map_err(|e| e.to_string())?;
+    let before = as_map(&before);
+    for (key, value) in as_map(settings) {
+        match value {
+            Value::Object(group) if is_group(&key) => {
+                for (name, v) in group {
+                    if before[&key].get(&name) != Some(&v) {
+                        let chosen = choices.entry(key.clone()).or_insert_with(|| Value::Object(Map::new()));
+                        chosen[name.as_str()] = v;
+                    }
+                }
+            }
+            value if before.get(&key) != Some(&value) => {
+                choices.insert(key, value);
+            }
+            _ => {}
+        }
+    }
+    choices.insert(CHOICES_ONLY.to_string(), Value::Bool(true));
+
     if let Some(dir) = path.parent() {
         fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
-    let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())? + "\n";
+    let text = serde_json::to_string_pretty(&choices).map_err(|e| e.to_string())? + "\n";
     let tmp = path.with_extension("json.tmp");
     fs::write(&tmp, text).map_err(|e| e.to_string())?;
     fs::rename(&tmp, path).map_err(|e| e.to_string())
+}
+
+/// Rewrites an older version's file with the user's choices only. Leaves any other file alone.
+pub fn upgrade(path: &Path) -> Result<(), String> {
+    let (settings, _, warning) = read(path);
+    let old = fs::read_to_string(path)
+        .ok()
+        .and_then(|text| serde_json::from_str::<Choices>(&text).ok())
+        .is_some_and(|file| file.get(CHOICES_ONLY) != Some(&Value::Bool(true)));
+    if old && warning.is_none() { save(path, &settings) } else { Ok(()) }
 }
 
 #[cfg(test)]
@@ -314,6 +405,77 @@ mod tests {
         assert!(load(&path).0.show_command_descriptions);
     }
 
+    fn file(path: &Path) -> Value {
+        serde_json::from_str(&fs::read_to_string(path).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn only_what_the_user_changed_is_saved() {
+        let path = temp("choices");
+        let mut s = Settings { show_command_descriptions: true, ..Settings::default() };
+        s.timings.hide_after_secs = 600;
+        save(&path, &s).unwrap();
+        let want = serde_json::json!({"choicesOnly": true, "showCommandDescriptions": true, "timings": {"hideAfterSecs": 600}});
+        assert_eq!(file(&path), want);
+        assert_eq!(load(&path), (s.clone(), None));
+        // Back to what is also the default: still the user's choice.
+        s.timings.hide_after_secs = 180;
+        save(&path, &s).unwrap();
+        assert_eq!(file(&path)["timings"], serde_json::json!({"hideAfterSecs": 180}));
+        // A pose that is taken away again does not come back.
+        s.poses.insert("idle".into(), Pose::default());
+        save(&path, &s).unwrap();
+        s.poses.clear();
+        save(&path, &s).unwrap();
+        assert_eq!(load(&path).0, s);
+    }
+
+    #[test]
+    fn a_reset_forgets_the_choices_and_keeps_later_ones() {
+        let path = temp("reset");
+        let mut s = Settings { theme: "plum".into(), ..Settings::default() };
+        s.timings.hide_after_secs = 600;
+        save(&path, &s).unwrap();
+        s.timings = Timings { idle_sleep_secs: 90, ..Timings::default() };
+        save_after_reset(&path, &s, &["timings".into(), "ui".into()]).unwrap();
+        let want = serde_json::json!({"choicesOnly": true, "theme": "plum", "timings": {"idleSleepSecs": 90}});
+        assert_eq!(file(&path), want);
+        assert_eq!(load(&path).0, s);
+    }
+
+    #[test]
+    fn an_older_full_file_keeps_only_the_real_choices() {
+        let path = temp("full");
+        // As 1.1.5 wrote it: every value, with the defaults of that time.
+        let mut old = as_map(&Settings { show_command_descriptions: true, ..Settings::default() });
+        old["timings"]["idleSleepSecs"] = 180.into();
+        old["timings"]["hideAfterSecs"] = 300.into();
+        old["ui"]["nudgeAfterSecs"] = 120.into();
+        old["sound"]["volume"] = 80.into();
+        fs::write(&path, Value::Object(old).to_string()).unwrap();
+        let mut want = Settings { show_command_descriptions: true, ..Settings::default() };
+        want.sound.volume = 80;
+        assert_eq!(load(&path), (want.clone(), None));
+        upgrade(&path).unwrap();
+        let choices = serde_json::json!({"choicesOnly": true, "showCommandDescriptions": true, "sound": {"volume": 80}});
+        assert_eq!(file(&path), choices);
+        // Once upgraded, an old default is a choice like any other.
+        want.timings.idle_sleep_secs = 180;
+        save(&path, &want).unwrap();
+        upgrade(&path).unwrap();
+        assert_eq!(load(&path).0, want);
+    }
+
+    #[test]
+    fn an_upgrade_makes_no_file_and_leaves_a_broken_one() {
+        let path = temp("upgrade");
+        upgrade(&path).unwrap();
+        assert!(!path.exists());
+        fs::write(&path, "{ nope").unwrap();
+        upgrade(&path).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "{ nope");
+    }
+
     #[test]
     fn missing_file_gives_defaults_without_warning() {
         let path = temp("missing");
@@ -345,7 +507,7 @@ mod tests {
     }
 
     #[test]
-    fn pets_sleep_after_3_minutes_and_hide_after_5_more() {
+    fn pets_sleep_after_2_minutes_and_hide_after_3_more() {
         let t = Timings::default();
         assert_eq!((t.idle_sleep_secs, t.hide_after_secs), (120, 180));
         assert!(UiTimings::default().nudge_after_secs < t.idle_sleep_secs, "the nudge comes before sleep");
