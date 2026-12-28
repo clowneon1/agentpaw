@@ -19,6 +19,18 @@ export const MOVES = [
 ];
 /** The moves on the "-small" sheets. */
 export const SMALL = ["idle", "sleep", "success", "error"];
+/** Characters shown big have a sharper sheet of their own, with these moves only
+ * (tools/website/large.mjs). */
+export const LARGE = {
+  spike: ["wait", "success", "work", "petted"],
+  quackers: ["work", "petted"],
+  puddle: ["sleep", "petted"],
+  maple: ["sleep", "idle"],
+  yuzu: ["sleep", "idle"],
+  nimbus: ["sleep", "idle"],
+  quilt: ["sleep", "idle"],
+  bada: ["sleep", "idle"],
+};
 export const FRAMES = 8;
 
 /** Every character: [id, name, what it is like, egg colour]. The first three come with the app. */

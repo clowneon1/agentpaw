@@ -121,6 +121,8 @@ export function SettingsWindow() {
   const [gallery, setGallery] = useState(false); // the gallery is open on the Pet tab
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
+  // Put back to the defaults since the last save: the app forgets the choices made there.
+  const [reset, setReset] = useState<(keyof SettingsFull)[]>([]);
   const [update, setUpdate] = useState<Update | null>(null); // for the dot on the About tab
   // The theme dropdown is previewed here at once; other windows change when it is saved.
   useTheme(draft ? themePref(draft.theme) : undefined);
@@ -160,7 +162,7 @@ export function SettingsWindow() {
   if (loadError) return <div className="settings ui settings-message">Could not load settings: {loadError}</div>;
   if (!draft || !saved) return <div className="settings ui settings-message">Loading…</div>;
 
-  const dirty = JSON.stringify(draft) !== JSON.stringify(saved);
+  const dirty = reset.length > 0 || JSON.stringify(draft) !== JSON.stringify(saved);
   const wrong = outOfRange(draft);
   const problem = wrong.length
     ? `Fix: ${SHORT_LABELS[wrong[0]]} must be ${LIMITS[wrong[0]][0]} to ${LIMITS[wrong[0]][1]}.`
@@ -171,9 +173,10 @@ export function SettingsWindow() {
   const save = async () => {
     setMessage(null);
     try {
-      const result = await invoke<SettingsFull>("save_settings", { settings: draft });
+      const result = await invoke<SettingsFull>("save_settings", { settings: draft, reset });
       setSaved(result);
       setDraft(result);
+      setReset([]);
       setMessage({ ok: true, text: "Saved. Changes apply now." });
     } catch (e) {
       setMessage({ ok: false, text: String(e) });
@@ -234,7 +237,15 @@ export function SettingsWindow() {
           </div>
         )}
         {tab === "poses" && <PosesTab draft={draft} setDraft={setDraft} />}
-        {tab === "timings" && <TimingsTab draft={draft} setDraft={setDraft} wrong={wrong} />}
+        {tab === "timings" && <TimingsTab
+            draft={draft}
+            setDraft={setDraft}
+            wrong={wrong}
+            onReset={() => {
+              setDraft({ ...draft, timings: DEFAULT_SETTINGS.timings, ui: DEFAULT_SETTINGS.ui });
+              setReset([...new Set([...reset, "timings" as const, "ui" as const])]);
+            }}
+          />}
         {tab === "sounds" && <SoundsTab draft={draft} setDraft={setDraft} />}
         {tab === "hooks" && <HooksTab />}
         {tab === "general" && <GeneralTab draft={draft} setDraft={setDraft} wrong={wrong} />}
@@ -246,10 +257,22 @@ export function SettingsWindow() {
           {status.ok === null ? <span>{status.text}</span> : <Note ok={status.ok}>{status.text}</Note>}
         </div>
         <div className="settings-actions">
-          <button onClick={() => setDraft(DEFAULT_SETTINGS)} title="Back to the shipped defaults (not saved yet)">
+          <button
+            onClick={() => {
+              setDraft(DEFAULT_SETTINGS);
+              setReset(Object.keys(DEFAULT_SETTINGS) as (keyof SettingsFull)[]);
+            }}
+            title="Back to the shipped defaults (not saved yet)"
+          >
             Defaults
           </button>
-          <button onClick={() => setDraft(saved)} disabled={!dirty}>
+          <button
+            onClick={() => {
+              setDraft(saved);
+              setReset([]);
+            }}
+            disabled={!dirty}
+          >
             Revert
           </button>
           <button className="primary" onClick={save} disabled={!dirty || problem !== null}>
@@ -909,10 +932,12 @@ function TimingsTab({
   draft,
   setDraft,
   wrong,
+  onReset,
 }: {
   draft: SettingsFull;
   setDraft: (s: SettingsFull) => void;
   wrong: LimitKey[];
+  onReset: () => void;
 }) {
   const setNumber = (key: LimitKey, raw: string) => {
     const value = Number(raw);
@@ -982,7 +1007,7 @@ function TimingsTab({
       <div>
         <button
           className="quiet"
-          onClick={() => setDraft({ ...draft, timings: DEFAULT_SETTINGS.timings, ui: DEFAULT_SETTINGS.ui })}
+          onClick={onReset}
         >
           Reset timings to defaults
         </button>

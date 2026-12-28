@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { ACTIONS as APP } from "../src/actions.ts";
-import { CAST, landing, MOVES, readCommand, SMALL, STATES } from "../../website/cast.js";
+import { CAST, landing, LARGE, MOVES, readCommand, SMALL, STATES } from "../../website/cast.js";
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "../..");
 const site = path.join(root, "website");
@@ -24,7 +24,9 @@ test("every local link, picture and font on the site exists", () => {
       if (id) assert.ok(read(file || page).includes(`id="${id}"`), `${page}: no #${id}`);
     }
   }
-  for (const [, file] of read("app.js").matchAll(/from "\.\/([^"]+)"/g)) assert.ok(fs.existsSync(path.join(site, file)), file);
+  for (const script of fs.readdirSync(site).filter((f) => f.endsWith(".js"))) {
+    for (const [, file] of read(script).matchAll(/from "\.\/([^"]+)"/g)) assert.ok(fs.existsSync(path.join(site, file)), `${script}: ${file}`);
+  }
   assert.ok(fs.existsSync(path.join(site, read("index.html").match(/agentpaw\/(assets\/[^"]+)"/)[1])));
 });
 
@@ -40,6 +42,31 @@ test("every character has its two sheets, and the first three are the ones that 
   for (const { id } of CAST) for (const f of [`${id}.webp`, `${id}-small.webp`]) assert.ok(fs.existsSync(path.join(site, "assets/pets", f)), f);
   assert.equal(fs.readdirSync(path.join(site, "assets/pets")).length, CAST.length * 2);
   assert.deepEqual(CAST.filter((c) => c.builtIn).map((c) => c.id).sort(), fs.readdirSync(path.join(root, "app/public/pets")).sort());
+});
+
+test("the characters shown big have a sharp sheet with the moves they are shown in", () => {
+  assert.deepEqual(fs.readdirSync(path.join(site, "assets/large")).sort(), Object.keys(LARGE).map((id) => `${id}.webp`).sort());
+  for (const [id, moves] of Object.entries(LARGE)) assert.ok(CAST.some((c) => c.id === id) && moves.every((move) => MOVES.some(([m]) => m === move)), id);
+  for (const [, id, move] of read("index.html").matchAll(/data-who="(\w+)" data-move="(\w+)"/g)) assert.ok(LARGE[id].includes(move) && LARGE[id].includes("petted"), id);
+  for (const id of JSON.parse(read("app.js").match(/const sleepers = (\[[^\]]+\])/)[1])) assert.deepEqual(LARGE[id], ["sleep", "idle"], id);
+});
+
+test("the page opens with Claude waiting for the visitor", () => {
+  assert.match(read("index.html"), /<body id="top" data-state="wait">/);
+  assert.match(read("app.js"), /setState\("wait"\);\s+requestAnimationFrame/);
+});
+
+test("the page has everything its scripts look for", () => {
+  const html = read("index.html");
+  for (const script of ["app.js", "playground.js"]) for (const [, id] of read(script).matchAll(/\$\("([\w-]+)"\)/g)) assert.ok(html.includes(`id="${id}"`), `${script}: #${id}`);
+  assert.match(html, /id="states" role="group" aria-label="What Claude is doing"/);
+});
+
+test("each group of questions has a pet, with moves it knows", () => {
+  const faq = read("faq.html"), pets = [...faq.matchAll(/class="pet" data-who="(\w+)" data-move="([\w-]+)"/g)];
+  assert.equal(pets.length, faq.split('class="ask').length - 1 - faq.split('class="ask-head').length + 1);
+  for (const [, id, move] of pets) assert.ok(CAST.some((c) => c.id === id) && MOVES.some(([m]) => m === move), id);
+  for (const [, act] of faq.matchAll(/data-act="([\w-]+)"/g)) assert.ok(MOVES.some(([m]) => m === act), act);
 });
 
 test("the prompt reads /hatch and /release the way the app does", () => {
@@ -70,6 +97,9 @@ test("both pages can switch theme, and set a saved one before they are drawn", (
     assert.ok(html.indexOf('<script src="theme.js">') > 0 && html.indexOf("theme.js") < html.indexOf("styles.css"), page);
   }
   const css = read("styles.css");
+  // Everyone starts with the light pastels, whatever their system is set to.
+  assert.match(css, /\n  color-scheme: light;/);
+  assert.doesNotMatch(css + read("theme.js"), /prefers-color-scheme/);
   for (const name of ["ground", "ink", "quiet", "line", ...STATES.map((s) => s.move).filter((m) => m !== "sleep")]) assert.match(css, new RegExp(`--${name}: light-dark\\(`), name);
   for (const theme of ["light", "dark"]) assert.ok(css.includes(`:root[data-theme="${theme}"] { color-scheme: ${theme}; }`));
 });

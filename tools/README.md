@@ -10,6 +10,7 @@
 | `make-sheets/soft.mjs` | Draws the ten avatars of the gallery's third batch (`soft.mjs bada out.png`): Bada, Puddle, Quilt, Pippin, Berry, Blub, Nimbus, Biscuit (id `socks`), Genda and Pocket. `soft/` has the line, the characters and their actions |
 | `make-sheets/scenes.mjs`, `props.mjs` | What each of those twenty adds to an action (desk, thoughts, small parts of its own), and the props they share. No hands, seen from the front, no hearts on a pat: the app draws that one |
 | `website/sprites.py` | Cuts the website's small character sheets from the full ones (needs Python with Pillow and the agentpaw-avatars folder) |
+| `website/large.mjs` | Redraws the characters the website shows big, sharper (needs Python with Pillow) |
 | `release/repack.mjs` | Packs a signed app into the installer again (used by the release workflow) |
 | `make-sheets/references.mjs` | Draws the bundled characters side by side, into `dev-assets/character-refs` |
 | `fit-sheet/fit-sheet.mjs` | Fits generated pictures of poses into an exact character sheet |

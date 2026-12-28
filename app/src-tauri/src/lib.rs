@@ -35,20 +35,21 @@ fn get_settings(file: tauri::State<'_, SettingsFile>) -> settings::Settings {
     file.current.lock().unwrap().clone()
 }
 
-/// Checks, saves and applies new settings. Returns what was saved, or the reason it was refused.
+/// Checks, saves and applies new settings. `reset`: the settings put back to the defaults. Returns what was saved, or the reason it was refused.
 #[tauri::command]
 fn save_settings(
     app: tauri::AppHandle,
     file: tauri::State<'_, SettingsFile>,
     pet: tauri::State<'_, Arc<bridge::Pet>>,
     settings: settings::Settings,
+    reset: Option<Vec<String>>,
 ) -> Result<settings::Settings, String> {
     use tauri::Emitter;
     // A chosen avatar must exist. Checked here because only this command knows the folder.
     if settings.avatar != avatar::BUNDLED && !avatar::BUILTIN.contains(&settings.avatar.as_str()) {
         avatar::info(&avatars_dir()?, &settings.avatar)?;
     }
-    settings::save(&file.path, &settings)?;
+    settings::save_after_reset(&file.path, &settings, &reset.unwrap_or_default())?;
     pet.set_timings(settings.timings.clone());
     *file.current.lock().unwrap() = settings.clone();
     // Every window applies the new values, not only the one that saved them.
@@ -552,6 +553,9 @@ pub fn run() {
 
             // Fail open: a missing or broken settings file means the defaults, with a warning.
             let path = bridge::app_dir().map(|dir| dir.join("settings.json")).unwrap_or_default();
+            if let Err(e) = settings::upgrade(&path) {
+                eprintln!("agentpaw: could not update the settings file: {e}");
+            }
             let (mut loaded, warning) = settings::load(&path);
             if let Some(warning) = warning {
                 eprintln!("agentpaw: {warning}");
