@@ -16,12 +16,15 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use tauri::{AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::window::Color;
+use tauri::{AppHandle, Manager, PhysicalPosition, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 
 use crate::bridge::{PetState, PetView};
 use crate::placement::{self, Area, Spot, Store};
 
 pub const SETTINGS_LABEL: &str = "settings";
+/// A settings window whose page is not ready after this long is shown as it is.
+const SETTINGS_WAIT: std::time::Duration = std::time::Duration::from_secs(4);
 pub const TRAY_ID: &str = "main";
 /// The sizes a pet can have, in percent. The page has the same range (petSize.ts).
 const SIZES: RangeInclusive<u32> = 50..=200;
@@ -736,28 +739,110 @@ pub fn character_label(id: Option<&str>) -> String {
     }
 }
 
-/// Opens the settings window, or brings it to the front if it is already open. `welcome` shows
-/// the first steps on top.
+/// A theme's `--surface` colour (theme.css), so a window has it before its page is drawn.
+fn surface(theme: &str, system_dark: bool) -> Color {
+    let (r, g, b) = match theme {
+        "dark" => (0x11, 0x13, 0x1f),
+        "navy" => (0x14, 0x17, 0x2e),
+        "charcoal" => (0x17, 0x18, 0x1c),
+        "plum" => (0x1b, 0x15, 0x27),
+        "cocoa" => (0x1c, 0x17, 0x14),
+        "pine" => (0x10, 0x1a, 0x19),
+        "system" if system_dark => return surface("dark", true),
+        _ => (0xf4, 0xf2, 0xff),
+    };
+    Color(r, g, b, 255)
+}
+
+/// Puts a window above the others and gives it the focus. Main thread only: from another thread
+/// the focus request can run before the window is shown, and is then ignored.
+fn bring_to_front(window: &WebviewWindow) {
+    let _ = window.unminimize();
+    let _ = window.show();
+    // Windows may refuse the focus to an app in the background. On top and back again puts the
+    // window above the others also then, and it does not stay on top.
+    let _ = window.set_always_on_top(true);
+    let _ = window.set_always_on_top(false);
+    let _ = window.set_focus();
+}
+
+/// Shows a new settings window, once its page is drawn. Does nothing if it is already shown.
+pub fn show_settings(app: &AppHandle) -> Result<(), String> {
+    let main = app.clone();
+    app.run_on_main_thread(move || {
+        if let Some(window) = main.get_webview_window(SETTINGS_LABEL) {
+            if !window.is_visible().unwrap_or(false) {
+                bring_to_front(&window);
+            }
+        }
+    })
+    .map_err(|e| e.to_string())
+}
+
+/// Opens the settings window, or brings it to the front. `welcome` shows the first steps. A new one stays hidden until its page
+/// calls `settings_ready`, so it never shows an empty white window.
 pub fn open_settings(app: &AppHandle, welcome: bool) -> Result<(), String> {
     if let Some(window) = app.get_webview_window(SETTINGS_LABEL) {
-        let _ = window.unminimize();
-        window.show().map_err(|e| e.to_string())?;
-        return window.set_focus().map_err(|e| e.to_string());
+        if !window.is_visible().unwrap_or(true) {
+            return Ok(()); // still loading: it shows itself in a moment
+        }
+        return app.run_on_main_thread(move || bring_to_front(&window)).map_err(|e| e.to_string());
     }
-    WebviewWindowBuilder::new(app, SETTINGS_LABEL, WebviewUrl::App("index.html".into()))
+    let system_dark =
+        app.webview_windows().values().next().and_then(|w| w.theme().ok()) == Some(tauri::Theme::Dark);
+    let theme = app.state::<crate::SettingsFile>().theme();
+    let window = WebviewWindowBuilder::new(app, SETTINGS_LABEL, WebviewUrl::App("index.html".into()))
         .title("agentpaw settings")
         .initialization_script(format!("window.__PET_VIEW__ = \"settings\"; window.__WELCOME__ = {welcome};"))
         .inner_size(620.0, 660.0)
         .min_inner_size(520.0, 520.0)
         .resizable(true)
+        .visible(false)
+        .background_color(surface(&theme, system_dark))
         .build()
-        .map(|_| ())
-        .map_err(|e| e.to_string())
+        .map_err(|e| e.to_string())?;
+    // Back where it was left, if that spot is still on a monitor. It is still hidden, so it doesn't jump.
+    let saved = app.state::<Pets>().store.lock().unwrap().settings_window;
+    if let Some(wanted) = saved {
+        let spot = placement::fit(wanted, window_size(&window), &monitor_areas(app));
+        let _ = window.set_position(PhysicalPosition::new(spot.x, spot.y));
+    }
+    let (handle, moved) = (app.clone(), window.clone());
+    window.on_window_event(move |event| match event {
+        WindowEvent::Moved(pos) if pos.x > OFF_SCREEN && pos.y > OFF_SCREEN => {
+            if !placement::fills(window_size(&moved), &monitor_areas(&handle)) {
+                let spot = Spot { x: pos.x, y: pos.y };
+                handle.state::<Pets>().store.lock().unwrap().settings_window = Some(spot);
+            }
+        }
+        WindowEvent::Destroyed => handle.state::<Pets>().save_now(),
+        _ => {}
+    });
+    // If the page never gets ready, show the window anyway rather than nothing.
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(SETTINGS_WAIT);
+        let _ = show_settings(&app);
+    });
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_settings_window_starts_in_the_colour_of_its_theme() {
+        let css = include_str!("../../src/theme.css");
+        for theme in crate::settings::THEMES.into_iter().filter(|t| *t != "system") {
+            let block = css.split(&format!(":root[data-theme=\"{theme}\"] {{")).nth(1).unwrap();
+            let want = block.split("--surface: ").nth(1).unwrap().split(';').next().unwrap();
+            let Color(r, g, b, a) = surface(theme, false);
+            assert_eq!((format!("#{r:02x}{g:02x}{b:02x}").as_str(), a), (want, 255), "{theme}");
+        }
+        assert_eq!(surface("system", true), surface("dark", false));
+        assert_eq!(surface("system", false), surface("light", false));
+    }
 
     #[test]
     fn a_pet_that_changes_size_keeps_its_feet_in_place() {

@@ -13,7 +13,7 @@ shares the feelings of the work, and leaves politely when nobody is around.
 - No AI in the app. Sheets are cut and checked by pixel geometry. The user judges actions.
 
 ## Disappear and return (done)
-- Idle 3 min -> sleep. Asleep 5 min -> fades away (window see-through, clicks pass).
+- Idle 2 min -> sleep. Asleep 3 min -> fades away (window see-through, clicks pass).
   0 never fades. Both on the Timings tab.
 - Activity from that project's Claude Code hooks brings it back, with a hop.
 - Wait and error never sleep, so they never fade.
