@@ -791,7 +791,7 @@ pub fn open_settings(app: &AppHandle, welcome: bool) -> Result<(), String> {
     let system_dark =
         app.webview_windows().values().next().and_then(|w| w.theme().ok()) == Some(tauri::Theme::Dark);
     let theme = app.state::<crate::SettingsFile>().theme();
-    WebviewWindowBuilder::new(app, SETTINGS_LABEL, WebviewUrl::App("index.html".into()))
+    let window = WebviewWindowBuilder::new(app, SETTINGS_LABEL, WebviewUrl::App("index.html".into()))
         .title("agentpaw settings")
         .initialization_script(format!("window.__PET_VIEW__ = \"settings\"; window.__WELCOME__ = {welcome};"))
         .inner_size(620.0, 660.0)
@@ -801,6 +801,23 @@ pub fn open_settings(app: &AppHandle, welcome: bool) -> Result<(), String> {
         .background_color(surface(&theme, system_dark))
         .build()
         .map_err(|e| e.to_string())?;
+    // Back where it was left, if that spot is still on a monitor. It is still hidden, so it doesn't jump.
+    let saved = app.state::<Pets>().store.lock().unwrap().settings_window;
+    if let Some(wanted) = saved {
+        let spot = placement::fit(wanted, window_size(&window), &monitor_areas(app));
+        let _ = window.set_position(PhysicalPosition::new(spot.x, spot.y));
+    }
+    let (handle, moved) = (app.clone(), window.clone());
+    window.on_window_event(move |event| match event {
+        WindowEvent::Moved(pos) if pos.x > OFF_SCREEN && pos.y > OFF_SCREEN => {
+            if !placement::fills(window_size(&moved), &monitor_areas(&handle)) {
+                let spot = Spot { x: pos.x, y: pos.y };
+                handle.state::<Pets>().store.lock().unwrap().settings_window = Some(spot);
+            }
+        }
+        WindowEvent::Destroyed => handle.state::<Pets>().save_now(),
+        _ => {}
+    });
     // If the page never gets ready, show the window anyway rather than nothing.
     let app = app.clone();
     std::thread::spawn(move || {
