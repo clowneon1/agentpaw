@@ -237,7 +237,7 @@ await check("3. think, work, finished, then idle", async () => {
   await until("idle again", async () => (await state("s-api")) === "idle");
   return text.replace(/\s+/g, " ").trim();
 });
-await check("4. a click while working shows the summary and she reacts", async () => {
+await check("4. a click while working: she reacts, and the bubble comes back after it", async () => {
   hook("PreToolUse", "api", { tool_name: "Bash", tool_input: { command: "x" } });
   await until("working", async () => /command/i.test(await pet.text()));
   const at = await pet.run(`(() => { const r = document.querySelector(".pet-cat").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height * 0.6]; })()`);
@@ -245,7 +245,8 @@ await check("4. a click while working shows the summary and she reacts", async (
   await mouse("mousePressed", { buttons: 1 });
   await mouse("mouseReleased");
   await until("petted animation", () => pet.run(`!!document.querySelector('[aria-label*="petted"]')`), 3000);
-  must(/command/i.test(await pet.text()), "the summary is gone");
+  must(!(await pet.run(`!!document.querySelector(".pet-bubble")`)), "the bubble is in the way");
+  await until("the bubble is back", async () => /command/i.test(await pet.text()), 4000);
 });
 await check("4b. held, the pet is picked up until it is let go, whatever Claude does meanwhile", async () => {
   const label = () => pet.run(`document.querySelector('[aria-label^="Pet:"]')?.getAttribute("aria-label")`);
@@ -259,9 +260,16 @@ await check("4b. held, the pet is picked up until it is let go, whatever Claude 
   hook("PreToolUse", "api", { tool_name: "Bash", tool_input: { command: "x" } });
   await sleep(1200);
   must((await label()) === "Pet: picked-up", `put down early: ${await label()}`);
+  const bubble = () => pet.run(`!!document.querySelector(".pet-bubble")`);
+  must(!(await bubble()), "a bubble while she is carried");
+  hook("Notification", "api");
+  await until("an alert shows while she is carried", bubble, 3000);
+  hook("PreToolUse", "api", { tool_name: "Bash", tool_input: { command: "x" } });
+  await until("the alert is over", async () => !(await bubble()), 3000);
   await mouse("mouseReleased");
   await until("landing", async () => (await label()) === "Pet: landing", 1000);
   await until("back to work", async () => !/landing|picked-up|petted/.test(await label()), 3000);
+  await until("the bubble is back", bubble, 2000);
   must((await state("s-api")) === "work", `state is ${await state("s-api")}`);
 });
 await check("18. a long menu scrolls inside the window", async () => {

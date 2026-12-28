@@ -103,6 +103,16 @@ export function clickMoment(live: PetState, rapid: boolean, reactWhenIdle: boole
   return { wake: false, moment: rapid ? "tickled" : "petted" };
 }
 
+const TOUCH: readonly MomentId[] = ["petted", "tickled", "love", "picked-up", "landing"];
+
+/**
+ * True while the bubble makes room for the user's touch: petting, tickling, carrying and landing.
+ * It comes back when the reaction ends. An alert or a message from the pet (`mustShow`) stays.
+ */
+export function hidesBubble(moment: MomentId | null, mustShow: boolean): boolean {
+  return moment !== null && TOUCH.includes(moment) && !mustShow;
+}
+
 /** The moment between two live states, if any. */
 export function transitionMoment(from: PetState, to: PetState): MomentId | null {
   if (from === to) return null;
