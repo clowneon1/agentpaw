@@ -99,6 +99,28 @@ pub fn clean_label(raw: &str) -> String {
     visible.trim().chars().take(MAX_LABEL).collect()
 }
 
+/// Longest command description: what fits on the bubble's two lines.
+const MAX_DESCRIPTION: usize = 55;
+
+pub fn is_shell(tool: &str) -> bool {
+    matches!(tool, "Bash" | "PowerShell")
+}
+
+/// A command's description on one line, cut at a whole word with "…" when it is too long.
+pub fn clean_description(raw: &str) -> String {
+    let spaced: String = raw.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let line = spaced.split_whitespace().collect::<Vec<_>>().join(" ");
+    if line.chars().count() <= MAX_DESCRIPTION {
+        return line;
+    }
+    let cut: String = line.chars().take(MAX_DESCRIPTION).collect();
+    let whole = match cut.rfind(' ') {
+        Some(end) => cut[..end].to_string(),
+        None => cut.chars().take(MAX_DESCRIPTION - 1).collect(),
+    };
+    format!("{whole}…")
+}
+
 /// What a tool call is doing, in plain words: "editing App.tsx", "searching the code".
 /// `target` is a file name or web host from the relay; tools that don't name one ignore it.
 pub fn stage(tool: Option<&str>, target: Option<&str>) -> String {
@@ -116,7 +138,8 @@ pub fn stage(tool: Option<&str>, target: Option<&str>) -> String {
         "Write" => with("writing", "writing files"),
         "Grep" => "searching the code".to_string(),
         "Glob" | "LS" => "looking through files".to_string(),
-        "Bash" | "PowerShell" | "BashOutput" | "KillShell" => "running commands".to_string(),
+        "Bash" | "PowerShell" => target.unwrap_or("running commands").to_string(),
+        "BashOutput" | "KillShell" => "running commands".to_string(),
         "WebFetch" => with("reading", "reading the web"),
         "WebSearch" => "searching the web".to_string(),
         "Task" | "Agent" => "handing work to a helper".to_string(),
@@ -298,7 +321,11 @@ impl Pet {
                     .or_else(|| project.map(clean_label).filter(|p| !p.is_empty()));
                 let is_tool = matches!(event, "tool.start" | "tool.end");
                 let keep = |v: Option<&str>| v.map(clean_label).filter(|t| is_tool && !t.is_empty());
-                let (tool, target) = (keep(tool), keep(target));
+                let target = match tool {
+                    Some(t) if is_tool && is_shell(t) => target.map(clean_description).filter(|t| !t.is_empty()),
+                    _ => keep(target),
+                };
+                let tool = keep(tool);
                 sessions.insert(
                     session.to_string(),
                     SessionEntry { state, since: now, project, tool, target },
@@ -897,6 +924,27 @@ mod tests {
         assert_eq!(stage(Some("mcp__github__create_issue"), None), "using github");
         assert_eq!(stage(Some("SomethingNew"), None), "working");
         assert_eq!(stage(None, Some("x")), "working");
+    }
+
+    #[test]
+    fn a_command_description_is_shown_and_cut_at_a_whole_word() {
+        let example = "Fix Maple and recheck colours one tab at a time";
+        for tool in ["Bash", "PowerShell"] {
+            assert_eq!(stage(Some(tool), Some(example)), example);
+            assert_eq!(stage(Some(tool), None), "running commands");
+        }
+        assert_eq!(clean_description(example), example);
+        assert_eq!(clean_description(&"x".repeat(55)), "x".repeat(55));
+        assert_eq!(clean_description(&"x".repeat(56)), format!("{}…", "x".repeat(54)));
+        assert_eq!(clean_description(" a\n\tb\u{7} "), "a b");
+        let long = "Run the frontend tests and rebuild the settings window to check the new checkbox";
+        let cut = clean_description(long);
+        assert_eq!(cut, "Run the frontend tests and rebuild the settings window…");
+        assert_eq!(clean_description(&cut), cut, "cutting twice changes nothing");
+
+        let (pet, now) = (Pet::default(), Instant::now());
+        pet.apply_target("s", "tool.start", None, Some("p"), Some("Bash"), Some(long), now);
+        assert_eq!(view_of(&pet, now).text, Some(cut));
     }
 
     #[test]

@@ -57,7 +57,9 @@ only when you open one of these in Settings, and sends nothing about you or your
 - **About** asks GitHub for the newest version. It downloads and installs it only if you choose **Update now**.
 
 It receives event names, tool names, project folder names, and the name
-(not the path) of a file or the host of a web page being read. Never prompts, code or output.
+(not the path) of a file or the host of a web page being read. If you turn on **Settings › General ›
+Show what commands are for** (off by default), also Claude's short description of each shell command.
+Never the command itself, prompts, code or output.
 
 ## Layout
 

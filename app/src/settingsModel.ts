@@ -35,6 +35,7 @@ export interface SettingsFull {
   maxPetWindows: number; // most project pet windows open at once
   theme: ThemePref; // window colours: follow the system, or always light or dark
   sound: SoundSettings;
+  showCommandDescriptions: boolean; // the bubble says what a shell command is for
 }
 
 export const DEFAULT_SETTINGS: SettingsFull = {
@@ -57,6 +58,7 @@ export const DEFAULT_SETTINGS: SettingsFull = {
   maxPetWindows: 8,
   theme: "system",
   sound: { enabled: false, volume: 50, alerts: true, finished: true, touch: true },
+  showCommandDescriptions: false,
 };
 
 /** Allowed range for each number the user can type. Same as the bridge's checks. */

@@ -3,6 +3,7 @@
 //! Claude Code runs this for each hook event. It reads the hook JSON from stdin, keeps only
 //! the event type, session id, project folder name, tool name and, for file and web tools, the
 //! file's name or the web host, and sends one Pet Bridge Protocol event to the running pet.
+//! With "Show what commands are for" on (off by default), it also sends Claude's description of a shell command.
 //! It never forwards paths, commands, file contents, tool output, prompts or messages. It fails open: any problem, including no pet running, exits 0 without output.
 //!
 //! It replaces the Node script the first version used, so users don't need Node installed.
@@ -13,6 +14,8 @@ use std::path::Path;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
+
+use crate::{bridge, settings};
 
 /// Each network step (connect, write, read) gives up after this long.
 const STEP_TIMEOUT: Duration = Duration::from_millis(80);
@@ -164,17 +167,32 @@ fn post(port: u16, token: &str, path: &str, body: &str, step: Duration) -> bool 
     reply[..n].starts_with(b"HTTP/1.1 202") || reply[..n].starts_with(b"HTTP/1.0 202")
 }
 
+/// Adds Claude's description of a shell command, only when the user turned that on. Never the command.
+fn add_description(pbp: &mut Value, hook: &Value, dir: &Path) {
+    if !pbp["tool"].as_str().is_some_and(bridge::is_shell) {
+        return;
+    }
+    let Some(text) = hook.pointer("/tool_input/description").and_then(Value::as_str) else {
+        return;
+    };
+    let text = bridge::clean_description(text);
+    if !text.is_empty() && settings::load(&dir.join("settings.json")).0.show_command_descriptions {
+        pbp["target"] = json!(text);
+    }
+}
+
 /// Full relay: hook JSON in, event out. Returns true if the pet took it.
 pub fn relay(hook_text: &str, source: &str, dir: &Path, now_secs: u64, project_dir: Option<&str>) -> bool {
     let Ok(hook) = serde_json::from_str::<Value>(hook_text) else {
         return false;
     };
-    let Some(pbp) = map_event_in(&hook, source, &iso_utc(now_secs), project_dir) else {
+    let Some(mut pbp) = map_event_in(&hook, source, &iso_utc(now_secs), project_dir) else {
         return false;
     };
     let Some((port, token)) = read_discovery(dir) else {
         return false;
     };
+    add_description(&mut pbp, &hook, dir);
     send(port, &token, &pbp.to_string())
 }
 
@@ -458,6 +476,27 @@ mod tests {
         assert_eq!(out["v"], "0.1");
         assert_eq!(out["ts"], TS);
         assert!(out.get("target").is_none(), "shell commands get no target");
+    }
+
+    #[test]
+    fn a_command_description_is_sent_only_when_turned_on() {
+        let dir = temp_dir("description");
+        let sent = |tool: &str, input: Value| {
+            let hook = hook("PreToolUse", json!({"tool_name": tool, "tool_input": input}));
+            let mut out = map_event(&hook, "claude-code", TS).unwrap();
+            add_description(&mut out, &hook, &dir);
+            assert!(!out.to_string().contains("secret"), "{out}");
+            out.get("target").and_then(Value::as_str).map(str::to_string)
+        };
+        let input = json!({"command": "rm secret", "description": "Clean up"});
+        assert_eq!(sent("Bash", input.clone()), None, "no settings file");
+        std::fs::write(dir.join("settings.json"), "{ nope").unwrap();
+        assert_eq!(sent("Bash", input.clone()), None, "broken settings file");
+        std::fs::write(dir.join("settings.json"), r#"{"showCommandDescriptions":true}"#).unwrap();
+        assert_eq!(sent("Bash", input.clone()).as_deref(), Some("Clean up"));
+        assert_eq!(sent("PowerShell", input.clone()).as_deref(), Some("Clean up"));
+        assert_eq!(sent("Bash", json!({"command": "rm secret"})), None);
+        assert_eq!(sent("Task", input), None, "shell tools only");
     }
 
     #[test]

@@ -420,6 +420,25 @@ function GeneralTab({
         </div>
       </section>
 
+      <section className="group">
+        <h2>Speech bubble</h2>
+        <div className="setting-row">
+          <label htmlFor="command-descriptions">
+            <span>Show what commands are for</span>
+            <span className="hint">
+              Shows Claude's short description of each command. It may mention file or project names, and anyone who can
+              see your screen can read it.
+            </span>
+          </label>
+          <input
+            id="command-descriptions"
+            type="checkbox"
+            checked={draft.showCommandDescriptions}
+            onChange={(e) => setDraft({ ...draft, showCommandDescriptions: e.target.checked })}
+          />
+        </div>
+      </section>
+
       <StartWithWindows />
 
       <section className="group">
