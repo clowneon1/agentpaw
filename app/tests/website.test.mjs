@@ -57,6 +57,13 @@ test("the page has everything its scripts look for", () => {
   assert.match(html, /id="states" role="group" aria-label="What Claude is doing"/);
 });
 
+test("each group of questions has a pet, with moves it knows", () => {
+  const faq = read("faq.html"), pets = [...faq.matchAll(/class="pet" data-who="(\w+)" data-move="([\w-]+)"/g)];
+  assert.equal(pets.length, faq.split('class="ask').length - 1 - faq.split('class="ask-head').length + 1);
+  for (const [, id, move] of pets) assert.ok(CAST.some((c) => c.id === id) && MOVES.some(([m]) => m === move), id);
+  for (const [, act] of faq.matchAll(/data-act="([\w-]+)"/g)) assert.ok(MOVES.some(([m]) => m === act), act);
+});
+
 test("the prompt reads /hatch and /release the way the app does", () => {
   assert.deepEqual(readCommand("/hatch ember Rusty"), { cmd: "hatch", who: "ember", name: "Rusty" });
   assert.deepEqual(readCommand("  /HATCH Yuzu  Little Biscuit "), { cmd: "hatch", who: "yuzu", name: "Little Biscuit" });
@@ -85,6 +92,9 @@ test("both pages can switch theme, and set a saved one before they are drawn", (
     assert.ok(html.indexOf('<script src="theme.js">') > 0 && html.indexOf("theme.js") < html.indexOf("styles.css"), page);
   }
   const css = read("styles.css");
+  // Until the visitor chooses, their system does.
+  assert.match(css, /color-scheme: light dark;/);
+  assert.match(read("theme.js"), /prefers-color-scheme: dark/);
   for (const name of ["ground", "ink", "quiet", "line", ...STATES.map((s) => s.move).filter((m) => m !== "sleep")]) assert.match(css, new RegExp(`--${name}: light-dark\\(`), name);
   for (const theme of ["light", "dark"]) assert.ok(css.includes(`:root[data-theme="${theme}"] { color-scheme: ${theme}; }`));
 });

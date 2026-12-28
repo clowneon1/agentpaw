@@ -50,6 +50,13 @@
 :is(.desktop, .projects, .cast, .info, .night)::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; background: var(--mark-soft); mask: url("assets/mix.svg") 50% 0; }
 .desktop::before { background: var(--mark); mask: url("assets/rise.svg") 50% calc(100% - 77px) repeat-x; }
 .cast::before { mask-image: url("assets/paws.svg"); }
+/* Text keeps a clear space of its own: the pattern fades out around it. */
+:is(.projects-copy, .privacy, .setup) > *, .faq, .cast-copy > .small { position: relative; }
+:is(.projects-copy, .privacy, .setup) > *::after, .faq::after, .cast-copy > .small::after { content: ""; position: absolute; inset: -16px -22px; z-index: -1; border-radius: 30px; background: var(--ground); filter: blur(9px); pointer-events: none; }
+.setup > ol::after { inset-block: -26px -34px; }
+.faq::after { inset: 12px -34px 56px; }
+.cast-copy > .small::after { background: var(--paper); transition: background-color .35s; }
+:is(.projects-copy, .setup) > h2 { width: fit-content; }
 
 * { box-sizing: border-box; }
 html { scroll-behavior: smooth; }
@@ -228,8 +235,14 @@ h1 { grid-column: 1 / -1; }
 
 .faq { max-width: 780px; padding-block: 32px 96px; }
 .faq h1 { font-size: clamp(3rem, 7vw, 5rem); text-shadow: 0 1px 0 var(--title-side), 0 2px 0 var(--title-side), 0 3px 0 var(--title-side), 0 4px 0 var(--title-side); }
-.faq h2 { font-size: 1.875rem; margin: 52px 0 8px; }
-.faq > p { margin-top: 36px; }
+.faq h2 { font-size: 1.875rem; }
+/* A pet stands on the line over each group of questions. */
+.ask { margin-top: 28px; }
+.ask-head { display: flex; align-items: end; justify-content: space-between; gap: 16px; min-height: 124px; border-bottom: 1px solid var(--line); }
+.ask-head h2 { padding-bottom: 14px; }
+.faq .pet { flex: none; width: 118px; margin-bottom: -5px; }
+.faq .pet[hidden] { display: none; }
+.stuck { display: flex; align-items: center; gap: 18px; }
 details { border-bottom: 1px solid var(--line); }
 summary { padding: 16px 0; font-weight: 700; font-size: 1.125rem; cursor: pointer; }
 details p { padding-bottom: 20px; max-width: 62ch; }
@@ -250,13 +263,25 @@ footer :focus-visible { outline-color: #ffffff; }
   .wrap { width: calc(100% - 36px); }
   .nav nav { order: 1; width: 100%; gap: 0 20px; }
   .theme { margin-left: auto; }
+  .nav { position: relative; }
+  .star { position: absolute; right: 60px; top: 22px; height: 44px; }
   h1 { font-size: 15.5vw; }
-  .hero { padding-top: 136px; }
-  .taskbar-in { gap: 2px 8px; }
-  .taskbar button { padding-inline: 10px; }
+  .hero { padding-top: 148px; }
+  .prompt { padding-inline: 20px; }
+  .prompt-line { font-size: 1rem; }
+  .prompt-line > span { display: none; }
+  .prompt button { padding-inline: 18px; }
+  .states { width: 100%; }
+  .taskbar-in { gap: 8px; }
+  .states { display: grid; grid-template-columns: repeat(3, 1fr); }
+  .taskbar button { padding: 8px 4px; font-size: .9375rem; line-height: 1.25; background: var(--hover); }
+  .pause { width: 100%; }
   .rooms { grid-template-columns: 1fr; width: calc(100% - 36px); }
   .rooms .pet { width: 190px; }
   .wall { grid-template-columns: repeat(3, 1fr); }
+  /* Three sleepers at a good size, not five tiny ones. */
+  .sleepers .pet { width: 32%; }
+  .sleepers .pet:nth-child(3), .sleepers .pet:nth-child(4) { display: none; }
   .columns { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
