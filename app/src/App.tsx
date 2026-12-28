@@ -421,8 +421,9 @@ function App() {
       setCueKey((k) => k + 1);
       sayTimer = window.setTimeout(() => setSaying(null), SAY_MS);
     });
-    // Tray "Show sleeping pets": come back, and start the hide time again.
-    const unlistenWake = listen("pets-wake", () => {
+    // Tray "Show sleeping pets", or `/hatch` for this pet: come back, and start the hide time again.
+    // Listens as this window: a plain `listen` also hears what is sent to another pet.
+    const unlistenWake = getCurrentWebviewWindow().listen("pets-wake", () => {
       setAway(false);
       setWakeKey((k) => k + 1);
     });

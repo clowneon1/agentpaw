@@ -9,6 +9,7 @@ mod hooks;
 mod imagesize;
 mod placement;
 mod settings;
+mod tool;
 mod update;
 mod windows;
 

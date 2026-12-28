@@ -434,14 +434,16 @@ await check("9. hooks: seven in the preview, installed with a backup, and the in
   must(!fs.readFileSync(file, "utf8").includes("agentpaw"), "hooks left behind");
 });
 await check("13. Start with Windows adds and removes its entry", async () => {
-  const before = await settings.invoke("get_autostart");
+  // Put back as it was, not turned on again: that would point it at the copy under test.
+  const before = runKey()?.split("REG_SZ")[1].trim();
+  const KEY = "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run";
   try {
     await settings.invoke("set_autostart", { enabled: true });
     must(runKey()?.includes(path.basename(exe)), "no Run entry");
     await settings.invoke("set_autostart", { enabled: false });
     must(!runKey(), "the Run entry stayed");
   } finally {
-    await settings.invoke("set_autostart", { enabled: before });
+    if (before) execFileSync("reg", ["add", KEY, "/v", "agentpaw", "/t", "REG_SZ", "/d", before, "/f"], { stdio: "ignore" });
   }
 });
 await check("14. Windows animation effects off: no movement drawn by the app", async () => {
@@ -489,6 +491,12 @@ await check("24. after a restart pets stay out of sight until Claude works or th
     must((await seen(pet)) === 0, "a sleeping pet showed at the start");
     await sleep(150);
   }
+  // `/hatch` for a project with a pet brings back that pet only.
+  must(cli(["hatch", "--project", "save"]).status === 0, "hatch failed");
+  const called = await petWindow("save");
+  await until("the pet that was called shows", async () => (await seen(called)) === 1);
+  must((await seen(pet)) === 0, "calling one pet brought back another");
+  await restart();
   hook("UserPromptSubmit", "api");
   await until("Claude's work shows its pet", async () => (await seen(pet)) === 1);
   const other = await petWindow("save");
