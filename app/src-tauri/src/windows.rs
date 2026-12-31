@@ -412,6 +412,43 @@ fn mouse_held() -> bool {
     false
 }
 
+/// Has Windows move the window with the mouse until the button comes up. False if it is up already.
+/// Main thread only.
+///
+/// Not Tauri's `start_dragging`: that ignores every call after one that came too late, when the
+/// button was up and Windows started no move, so the pet could not be carried until a restart.
+#[cfg(windows)]
+pub fn drag(window: &WebviewWindow) -> bool {
+    use std::ffi::c_void;
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn ReleaseCapture() -> i32;
+        fn PostMessageW(window: *mut c_void, message: u32, wparam: usize, lparam: isize) -> i32;
+    }
+    const WM_NCLBUTTONDOWN: u32 = 0x00A1;
+    const HTCAPTION: usize = 2;
+    if !mouse_held() {
+        return false;
+    }
+    let (Ok(hwnd), Ok(at)) = (window.hwnd(), window.cursor_position()) else { return false };
+    // As if the button went down on a title bar.
+    unsafe {
+        ReleaseCapture();
+        PostMessageW(hwnd.0, WM_NCLBUTTONDOWN, HTCAPTION, point_param(at.x as i32, at.y as i32)) != 0
+    }
+}
+
+#[cfg(not(windows))]
+pub fn drag(window: &WebviewWindow) -> bool {
+    window.start_dragging().is_ok()
+}
+
+/// A screen point as a mouse message carries it: x in the low 16 bits, y in the next 16.
+#[cfg(windows)]
+fn point_param(x: i32, y: i32) -> isize {
+    (((y as u16 as u32) << 16) | x as u16 as u32) as i32 as isize
+}
+
 /// A pet window faded away (`away`) or came back. Main thread only.
 pub fn set_away(app: &AppHandle, project: &str, away: bool) {
     let pets = app.state::<Pets>();
@@ -830,6 +867,15 @@ pub fn open_settings(app: &AppHandle, welcome: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(windows)]
+    #[test]
+    fn a_mouse_message_carries_points_left_of_and_above_the_main_screen() {
+        for (x, y) in [(0, 0), (1919, 1079), (-1200, 40), (300, -900), (-1, -1)] {
+            let param = point_param(x, y);
+            assert_eq!((i32::from(param as i16), i32::from((param >> 16) as i16)), (x, y));
+        }
+    }
 
     #[test]
     fn the_settings_window_starts_in_the_colour_of_its_theme() {

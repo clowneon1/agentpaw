@@ -45,6 +45,7 @@ import { DEFAULT_SETTINGS } from "./settingsModel";
 import { useTheme } from "./useTheme";
 import { CheckIcon } from "./icons";
 import { onPet, type ShownFrame } from "./petHit";
+import { PressTracker } from "./press";
 import {
   actionAnim,
   clickMoment,
@@ -115,10 +116,6 @@ function Effects({ id }: { id: EffectId }) {
 
 const DEV_SHOWN_KEY = "agentpaw.devActionsShown";
 
-// Movement past this many pixels turns a press into a drag, not a click.
-const DRAG_THRESHOLD_PX = 4;
-// A press this long without moving picks the pet up; a shorter one is a click.
-const HOLD_MS = 180;
 // A held pet hangs straight again this long after the window stops moving.
 const SWING_MS = 150;
 
@@ -128,15 +125,8 @@ function resizeWindow(size: { w: number; h: number }) {
     .catch(() => {});
 }
 
-/** A press on the pet that hasn't been released yet. Kept outside the sprite: when an animation
- * starts or ends, React makes a new sprite, and the press must outlive that. */
-interface Press {
-  x: number;
-  y: number;
-  dragging: boolean; // Windows is moving the window, and keeps the release to itself
-  held: boolean; // picked up, whether or not it moved
-  timer: number;
-}
+/** Has Windows move this window with the mouse. False if the button is up already. */
+const dragWindow = () => invoke<boolean>("drag_pet");
 
 function SpritePet({
   label,
@@ -157,7 +147,7 @@ function SpritePet({
   onHold: () => void;
   onLetGo: () => void;
   onHover?: () => void;
-  press: { current: Press | null };
+  press: PressTracker;
   shown: { current: ShownFrame | null }; // told which frame is on screen
   sheet: Sheet;
 }) {
@@ -192,43 +182,11 @@ function SpritePet({
       aria-label={`Pet: ${label}`}
       onPointerEnter={() => onHover?.()}
       onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        window.clearTimeout(press.current?.timer);
-        const p: Press = { x: e.clientX, y: e.clientY, dragging: false, held: false, timer: 0 };
-        p.timer = window.setTimeout(() => {
-          p.held = true;
-          onHold();
-        }, HOLD_MS);
-        press.current = p;
+        if (e.button === 0) press.down(e.clientX, e.clientY, { click: onClick, hold: onHold, letGo: onLetGo, drag: dragWindow });
       }}
-      onPointerMove={(e) => {
-        const p = press.current;
-        if (p?.held && e.buttons === 0) {
-          press.current = null; // let go without us hearing it
-          onLetGo();
-          return;
-        }
-        if (!p || p.dragging) return;
-        if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_THRESHOLD_PX) {
-          window.clearTimeout(p.timer);
-          p.dragging = true;
-          if (!p.held) onHold();
-          p.held = true;
-          getCurrentWindow().startDragging().catch(() => {});
-        }
-      }}
-      onPointerUp={() => {
-        const p = press.current;
-        press.current = null;
-        window.clearTimeout(p?.timer);
-        if (p?.held) onLetGo();
-        else if (p) onClick();
-      }}
-      onPointerCancel={() => {
-        window.clearTimeout(press.current?.timer);
-        if (press.current?.held) onLetGo();
-        press.current = null;
-      }}
+      onPointerMove={(e) => press.move(e.clientX, e.clientY, e.buttons !== 0)}
+      onPointerUp={() => press.up()}
+      onPointerCancel={() => press.cancel()}
       style={{
         width: w,
         height: h,
@@ -299,7 +257,7 @@ function App() {
   const petTimes = useRef<number[]>([]); // recent pets, for love
   const lastNotice = useRef(0);
   const playRef = useRef<(id: MomentId) => void>(() => {});
-  const press = useRef<Press | null>(null);
+  const [press] = useState(() => new PressTracker());
   const sound = useRef<SoundSettings>(DEFAULT_SETTINGS.sound);
   const [walking, setWalking] = useState<{ walk: Walk; y: number; scale: number } | null>(null);
   // The state this window shows: Claude's state, or awake for a while after a touch.
@@ -353,9 +311,8 @@ function App() {
   menuOpenNow.current = menuOpen;
   useEffect(() => {
     const unlisten = getCurrentWebviewWindow().listen<{ x: number; y: number }>("pet-cursor", (e) => {
-      const held = press.current !== null && !press.current.dragging;
       const frame = shownFrame.current;
-      const solid = menuOpenNow.current || held || frame === null || onPet(frame, e.payload);
+      const solid = menuOpenNow.current || press.pressing || frame === null || onPet(frame, e.payload);
       invoke("set_pet_solid", { project: PROJECT, solid }).catch(() => {});
     });
     return () => {
@@ -470,7 +427,7 @@ function App() {
   // Starts a moment, with its effect. A held pet stays held until it is put down.
   const play = (id: MomentId) => {
     if (!playable(id, sheet)) return;
-    if (!press.current?.held || id === "picked-up") playSound(momentSound(id), sound.current);
+    if (!press.held || id === "picked-up") playSound(momentSound(id), sound.current);
     setMoment((m) => (m?.id === "picked-up" && id !== "landing" ? m : { id, key: (m?.key ?? 0) + 1 }));
     const effect = MOMENT_EFFECT[id];
     if (effect) showFx(effect);
@@ -576,11 +533,7 @@ function App() {
   };
   // Windows takes the mouse while it moves the window, so the app tells when it is let go.
   useEffect(() => {
-    const unlisten = listen("mouse-released", () => {
-      if (!press.current?.held) return; // a plain press ends in the page itself
-      press.current = null;
-      putDown();
-    });
+    const unlisten = listen("mouse-released", () => press.released());
     return () => {
       unlisten.then((stop) => stop());
     };
@@ -857,7 +810,7 @@ function App() {
   } as CSSProperties;
 
   return (
-    <main className={away && saying === null ? "pet-window pet-away" : "pet-window"} style={places} onContextMenu={openMenu}>
+    <main className={away && saying === null ? "pet-window pet-away" : "pet-window"} style={places} onContextMenu={openMenu} onPointerUp={() => press.released()}>
       {ready && bubble && bubbleShown && !menuOpen && (
         <div
           className={bubble.alert ? "pet-bubble pet-bubble-alert" : "pet-bubble"}
