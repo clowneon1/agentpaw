@@ -60,7 +60,7 @@ export const MOMENTS: Record<MomentId, MomentSpec> = {
   "start-work": { fps: 10, plays: 1, fallback: null, fallbackMs: 0 },
   phew: { fps: 6, plays: 1, fallback: null, fallbackMs: 0 },
   celebrate: { fps: 10, plays: 2, fallback: "moment-celebrate", fallbackMs: 1000 },
-  comfort: { fps: 5, plays: 1, fallback: null, fallbackMs: 0 },
+  comfort: { fps: 3, plays: 1, fallback: null, fallbackMs: 0 },
   oops: { fps: 4, plays: 1, fallback: null, fallbackMs: 0, frames: "error" },
   morning: { fps: 6, plays: 1, fallback: "moment-wake", fallbackMs: 600 },
   love: { fps: 6, plays: 1, fallback: "moment-petted", fallbackMs: 900 },
