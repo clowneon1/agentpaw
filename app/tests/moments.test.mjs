@@ -7,13 +7,16 @@ import {
   MAX_LEAN,
   clickMoment,
   hidesBubble,
+  isTouch,
   leanFor,
   momentAnim,
   momentMs,
   playable,
+  returnMoment,
   transitionMoment,
   wokenState,
 } from "../src/moments.ts";
+import { INTERACTION } from "../src/config.ts";
 import { ACTIONS } from "../src/actions.ts";
 
 const CLASSIC = { cols: 8, rows: 9 };
@@ -21,9 +24,9 @@ const PAGE_A = { cols: 16, rows: 9 };
 
 test("every moment is a sheet action: life and touch on Page A's right half, the rest on Page B", () => {
   for (const id of Object.keys(MOMENTS)) {
-    const action = ACTIONS.find((a) => a.id === id);
+    const action = ACTIONS.find((a) => a.id === (MOMENTS[id].frames ?? id));
     assert.ok(action, id);
-    if (action.page === 0 && id !== "hatched") assert.equal(action.half, 1, id);
+    if (action.page === 0 && id !== "hatched" && !MOMENTS[id].frames) assert.equal(action.half, 1, id);
   }
 });
 
@@ -51,6 +54,20 @@ test("moments last their frames, or the fallback time; held moments wait to be e
   }
 });
 
+test("a worn-out pet plays the phew frames slowly, or droops in code without them", () => {
+  const full = { cols: 16, rows: 18 };
+  assert.deepEqual(momentAnim("exhausted", full), { ...momentAnim("phew", full), fps: MOMENTS.exhausted.fps });
+  assert.ok(momentMs("exhausted", full) > momentMs("phew", full));
+  assert.ok(playable("exhausted", CLASSIC) && playable("exhausted", PAGE_A));
+  assert.ok(INTERACTION.tiredClickCount > INTERACTION.rapidClickCount, "tickles come first");
+});
+
+test("a wince plays on every sheet, and is no reaction to touch", () => {
+  assert.deepEqual(momentAnim("oops", CLASSIC), { row: 6, start: 0, frames: 8, fps: MOMENTS.oops.fps });
+  assert.equal(hidesBubble("oops", false), false);
+  assert.ok(isTouch("petted") && !isTouch("oops") && !isTouch(null));
+});
+
 test("a click pets the pet in every awake state, tickles when nagged, and wakes a sleeper", () => {
   for (const state of ["idle", "think", "work", "wait", "success", "error"]) {
     assert.deepEqual(clickMoment(state, false, true), { wake: false, moment: "petted" }, state);
@@ -70,6 +87,14 @@ test("moments between states: falling asleep from idle, waking up from sleep", (
   assert.equal(transitionMoment("idle", "work"), null);
   assert.equal(transitionMoment("think", "work"), "start-work", "the first tool after a prompt");
   assert.equal(transitionMoment("idle", "idle"), null);
+});
+
+test("a faded pet pops in, unless it comes back because it wakes up", () => {
+  assert.equal(returnMoment("sleep"), "pop-in");
+  for (const live of ["idle", "think", "work", "wait"]) {
+    assert.equal(returnMoment(live), null, live);
+    assert.equal(transitionMoment("sleep", live), "wake-up", live);
+  }
 });
 
 test("a woken pet stays awake for the idle time, and Claude's own state always wins", () => {
@@ -99,7 +124,7 @@ test("every code-drawn moment has its animation in App.css, and reduced motion t
 });
 
 test("the bubble makes room while the pet is touched, but not for alerts or its own moments", () => {
-  for (const id of ["petted", "tickled", "love", "picked-up", "landing"]) {
+  for (const id of ["petted", "tickled", "love", "exhausted", "picked-up", "landing"]) {
     assert.equal(hidesBubble(id, false), true, id);
     assert.equal(hidesBubble(id, true), false, `${id}, with an alert`);
   }

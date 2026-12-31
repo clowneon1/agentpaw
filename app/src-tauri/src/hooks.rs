@@ -14,12 +14,13 @@ use serde_json::{json, Value};
 
 use crate::commands;
 
-/// The seven Claude Code hooks the pet listens to.
-pub const HOOK_EVENTS: [&str; 7] = [
+/// The eight Claude Code hooks the pet listens to.
+pub const HOOK_EVENTS: [&str; 8] = [
     "SessionStart",
     "UserPromptSubmit",
     "PreToolUse",
     "PostToolUse",
+    "PostToolUseFailure",
     "Notification",
     "Stop",
     "SessionEnd",
@@ -40,6 +41,8 @@ pub struct PlanView {
     /// Commands left alone because the user has their own.
     pub taken: Vec<&'static str>,
     pub changed: bool,
+    /// The hooks are installed, but by a version that knew fewer of them.
+    pub outdated: bool,
     pub backup: Option<String>,
 }
 
@@ -94,6 +97,14 @@ fn is_ours(group: &Value) -> bool {
 pub struct Plan {
     pub settings: Value,
     pub events: Vec<String>,
+}
+
+/// Some of our hooks are there and some are missing. False when there are none: they were never
+/// installed here, or were removed.
+fn is_outdated(current: &Value) -> bool {
+    let has = |event: &str| current["hooks"][event].as_array().is_some_and(|groups| groups.iter().any(is_ours));
+    let installed = HOOK_EVENTS.into_iter().filter(|event| has(event)).count();
+    (1..HOOK_EVENTS.len()).contains(&installed)
 }
 
 /// Adds (or removes) our hook for each event. Pure: the input is not changed.
@@ -164,6 +175,7 @@ pub fn preview(path: &Path, remove: bool) -> Result<PlanView, String> {
     Ok(PlanView {
         path: path.display().to_string(),
         changed: !plan.events.is_empty() || !commands.change.is_empty(),
+        outdated: is_outdated(&current),
         events: plan.events,
         commands: commands.change,
         taken: commands.taken,
@@ -181,6 +193,7 @@ pub fn apply(path: &Path, remove: bool) -> Result<PlanView, String> {
     let mut view = PlanView {
         path: path.display().to_string(),
         changed: !plan.events.is_empty() || !commands.change.is_empty(),
+        outdated: false,
         events: plan.events.clone(),
         commands: commands.change,
         taken: commands.taken,
@@ -232,10 +245,10 @@ mod tests {
     }
 
     #[test]
-    fn install_adds_all_seven_and_keeps_the_users_hooks() {
+    fn install_adds_all_eight_and_keeps_the_users_hooks() {
         let current = json!({"model": "x", "hooks": {"Stop": [user_hook()]}});
         let plan = plan(&current, SCRIPT, false).unwrap();
-        assert_eq!(plan.events.len(), 7);
+        assert_eq!(plan.events.len(), 8);
         assert_eq!(plan.settings["model"], "x");
         let stop = plan.settings["hooks"]["Stop"].as_array().unwrap();
         assert_eq!(stop[0], user_hook(), "the user's hook comes first");
@@ -249,6 +262,34 @@ mod tests {
         let twice = plan(&once, SCRIPT, false).unwrap();
         assert!(twice.events.is_empty());
         assert_eq!(twice.settings, once);
+    }
+
+    #[test]
+    fn an_older_install_gets_only_the_hook_it_misses() {
+        let mut older = plan(&json!({}), SCRIPT, false).unwrap().settings;
+        older["hooks"].as_object_mut().unwrap().remove("PostToolUseFailure");
+        assert_eq!(plan(&older, SCRIPT, false).unwrap().events, ["PostToolUseFailure"]);
+    }
+
+    #[test]
+    fn only_an_install_that_misses_a_hook_is_outdated() {
+        let dir = temp("outdated");
+        let path = dir.join("settings.json");
+        let look = |settings: &Value| {
+            fs::write(&path, settings.to_string()).unwrap();
+            preview(&path, false).unwrap().outdated
+        };
+        assert!(!look(&json!({})), "never installed");
+        assert!(!look(&json!({"hooks": {"Stop": [user_hook()]}})), "only the user's own hooks");
+        let full = plan(&json!({"hooks": {"Stop": [user_hook()]}}), SCRIPT, false).unwrap().settings;
+        assert!(!look(&full));
+        let mut older = full.clone();
+        older["hooks"].as_object_mut().unwrap().remove("PostToolUseFailure");
+        assert!(look(&older));
+        older["hooks"]["PostToolUseFailure"] = json!([user_hook()]);
+        assert!(look(&older), "the user's own hook is not ours");
+        apply(&path, false).unwrap();
+        assert!(!preview(&path, false).unwrap().outdated, "installing brings it up to date");
     }
 
     #[test]
@@ -294,7 +335,7 @@ mod tests {
         let dir = temp("preview");
         let path = dir.join("settings.json");
         let view = preview(&path, false).unwrap();
-        assert_eq!(view.events.len(), 7);
+        assert_eq!(view.events.len(), 8);
         assert!(view.changed && view.backup.is_none());
         assert!(!path.exists(), "preview does not create the file");
     }
@@ -307,7 +348,7 @@ mod tests {
         fs::write(&path, original).unwrap();
 
         let first = apply(&path, false).unwrap();
-        assert_eq!(first.events.len(), 7);
+        assert_eq!(first.events.len(), 8);
         let backup = first.backup.expect("the existing file is backed up");
         assert_eq!(fs::read_to_string(&backup).unwrap(), original);
         assert!(read_settings(&path).unwrap()["hooks"]["SessionStart"].is_array());

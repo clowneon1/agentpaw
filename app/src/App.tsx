@@ -45,14 +45,17 @@ import { DEFAULT_SETTINGS } from "./settingsModel";
 import { useTheme } from "./useTheme";
 import { CheckIcon } from "./icons";
 import { onPet, type ShownFrame } from "./petHit";
+import { PressTracker } from "./press";
 import {
   actionAnim,
   clickMoment,
   hidesBubble,
+  isTouch,
   leanFor,
   momentAnim,
   momentMs,
   playable,
+  returnMoment,
   transitionMoment,
   wokenState,
   MOMENTS,
@@ -61,13 +64,13 @@ import {
 import {
   EFFECT_MS,
   FIDGETS,
-  FIDGET_MIN_MS,
-  FIDGET_SPREAD_MS,
   LOOP_FPS,
   MOMENT_EFFECT,
   NOTICE_COOLDOWN_MS,
   NOTICE_UNTOUCHED_MS,
+  busyStart,
   dayOf,
+  fidgetDelay,
   isFreshHatch,
   isLove,
   isMorningWake,
@@ -75,6 +78,7 @@ import {
   pickFidget,
   stateEffect,
   successMoment,
+  toolFailed,
   type EffectId,
 } from "./life";
 import { petLayout, roomLayout } from "./petSize";
@@ -115,10 +119,6 @@ function Effects({ id }: { id: EffectId }) {
 
 const DEV_SHOWN_KEY = "agentpaw.devActionsShown";
 
-// Movement past this many pixels turns a press into a drag, not a click.
-const DRAG_THRESHOLD_PX = 4;
-// A press this long without moving picks the pet up; a shorter one is a click.
-const HOLD_MS = 180;
 // A held pet hangs straight again this long after the window stops moving.
 const SWING_MS = 150;
 
@@ -128,15 +128,8 @@ function resizeWindow(size: { w: number; h: number }) {
     .catch(() => {});
 }
 
-/** A press on the pet that hasn't been released yet. Kept outside the sprite: when an animation
- * starts or ends, React makes a new sprite, and the press must outlive that. */
-interface Press {
-  x: number;
-  y: number;
-  dragging: boolean; // Windows is moving the window, and keeps the release to itself
-  held: boolean; // picked up, whether or not it moved
-  timer: number;
-}
+/** Has Windows move this window with the mouse. False if the button is up already. */
+const dragWindow = () => invoke<boolean>("drag_pet");
 
 function SpritePet({
   label,
@@ -157,7 +150,7 @@ function SpritePet({
   onHold: () => void;
   onLetGo: () => void;
   onHover?: () => void;
-  press: { current: Press | null };
+  press: PressTracker;
   shown: { current: ShownFrame | null }; // told which frame is on screen
   sheet: Sheet;
 }) {
@@ -192,43 +185,11 @@ function SpritePet({
       aria-label={`Pet: ${label}`}
       onPointerEnter={() => onHover?.()}
       onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        window.clearTimeout(press.current?.timer);
-        const p: Press = { x: e.clientX, y: e.clientY, dragging: false, held: false, timer: 0 };
-        p.timer = window.setTimeout(() => {
-          p.held = true;
-          onHold();
-        }, HOLD_MS);
-        press.current = p;
+        if (e.button === 0) press.down(e.clientX, e.clientY, { click: onClick, hold: onHold, letGo: onLetGo, drag: dragWindow });
       }}
-      onPointerMove={(e) => {
-        const p = press.current;
-        if (p?.held && e.buttons === 0) {
-          press.current = null; // let go without us hearing it
-          onLetGo();
-          return;
-        }
-        if (!p || p.dragging) return;
-        if (Math.hypot(e.clientX - p.x, e.clientY - p.y) > DRAG_THRESHOLD_PX) {
-          window.clearTimeout(p.timer);
-          p.dragging = true;
-          if (!p.held) onHold();
-          p.held = true;
-          getCurrentWindow().startDragging().catch(() => {});
-        }
-      }}
-      onPointerUp={() => {
-        const p = press.current;
-        press.current = null;
-        window.clearTimeout(p?.timer);
-        if (p?.held) onLetGo();
-        else if (p) onClick();
-      }}
-      onPointerCancel={() => {
-        window.clearTimeout(press.current?.timer);
-        if (press.current?.held) onLetGo();
-        press.current = null;
-      }}
+      onPointerMove={(e) => press.move(e.clientX, e.clientY, e.buttons !== 0)}
+      onPointerUp={() => press.up()}
+      onPointerCancel={() => press.cancel()}
       style={{
         width: w,
         height: h,
@@ -299,7 +260,9 @@ function App() {
   const petTimes = useRef<number[]>([]); // recent pets, for love
   const lastNotice = useRef(0);
   const playRef = useRef<(id: MomentId) => void>(() => {});
-  const press = useRef<Press | null>(null);
+  const failRef = useRef(() => {}); // a tool failed while Claude works
+  const failTimes = useRef<number[]>([]); // recent failed tools
+  const [press] = useState(() => new PressTracker());
   const sound = useRef<SoundSettings>(DEFAULT_SETTINGS.sound);
   const [walking, setWalking] = useState<{ walk: Walk; y: number; scale: number } | null>(null);
   // The state this window shows: Claude's state, or awake for a while after a touch.
@@ -353,9 +316,8 @@ function App() {
   menuOpenNow.current = menuOpen;
   useEffect(() => {
     const unlisten = getCurrentWebviewWindow().listen<{ x: number; y: number }>("pet-cursor", (e) => {
-      const held = press.current !== null && !press.current.dragging;
       const frame = shownFrame.current;
-      const solid = menuOpenNow.current || held || frame === null || onPet(frame, e.payload);
+      const solid = menuOpenNow.current || press.pressing || frame === null || onPet(frame, e.payload);
       invoke("set_pet_solid", { project: PROJECT, solid }).catch(() => {});
     });
     return () => {
@@ -388,6 +350,9 @@ function App() {
       setTool(mine.tool ?? null);
       setBorn(mine.born ?? null);
       setSavedSize(mine.size ?? 100);
+      const failure = mine.failure ?? 0;
+      if (lastFailure !== null && failure > lastFailure && mine.state === "work") failRef.current();
+      lastFailure = Math.max(lastFailure ?? 0, failure);
       // Another pet appeared: wave at a friend.
       const projects = views.map((v) => v.project);
       const before = knownProjects;
@@ -395,6 +360,7 @@ function App() {
       if (before && projects.some((p) => p !== PROJECT && !before.includes(p))) playRef.current("friend");
     };
     let knownProjects: string[] | null = null;
+    let lastFailure: number | null = null; // null until the first look: old failures are over
     const unlisten = listen<PetView[]>("pet-projects", (event) => show(event.payload));
     // A window that opens after an event may have missed it, so ask for the latest views.
     invoke<PetView[]>("current_views")
@@ -470,12 +436,18 @@ function App() {
   // Starts a moment, with its effect. A held pet stays held until it is put down.
   const play = (id: MomentId) => {
     if (!playable(id, sheet)) return;
-    if (!press.current?.held || id === "picked-up") playSound(momentSound(id), sound.current);
+    if (!press.held || id === "picked-up") playSound(momentSound(id), sound.current);
     setMoment((m) => (m?.id === "picked-up" && id !== "landing" ? m : { id, key: (m?.key ?? 0) + 1 }));
     const effect = MOMENT_EFFECT[id];
     if (effect) showFx(effect);
   };
   playRef.current = play;
+  // No alert and no sound: Claude often fails at something small and works on.
+  failRef.current = () => {
+    const { times, moment: pick } = toolFailed(failTimes.current, Date.now(), CALM_ERRORS.count, CALM_ERRORS.windowMs);
+    failTimes.current = times;
+    if (!isTouch(moment?.id ?? null)) play(playable(pick, sheet) ? pick : "oops");
+  };
 
   // One-off effects fade on their own.
   useEffect(() => {
@@ -492,8 +464,7 @@ function App() {
     lastLive.current = live;
     const now = Date.now();
     const busyMs = busySince.current === null ? 0 : now - busySince.current;
-    if (live === "think" || live === "work") busySince.current ??= now;
-    else if (live !== "wait") busySince.current = null;
+    busySince.current = busyStart(busySince.current, from, live, now);
     let between = transitionMoment(from, live);
     if (between === "wake-up") {
       const today = dayOf(new Date(now));
@@ -543,7 +514,8 @@ function App() {
   }, [ready]);
   const wasAway = useRef(away);
   useEffect(() => {
-    if (ready && wasAway.current && !away) playRef.current("pop-in");
+    const back = returnMoment(live);
+    if (ready && wasAway.current && !away && back) playRef.current(back);
     wasAway.current = away;
   }, [away]);
 
@@ -576,11 +548,7 @@ function App() {
   };
   // Windows takes the mouse while it moves the window, so the app tells when it is let go.
   useEffect(() => {
-    const unlisten = listen("mouse-released", () => {
-      if (!press.current?.held) return; // a plain press ends in the page itself
-      press.current = null;
-      putDown();
-    });
+    const unlisten = listen("mouse-released", () => press.released());
     return () => {
       unlisten.then((stop) => stop());
     };
@@ -636,13 +604,17 @@ function App() {
     const available = FIDGETS.filter((f) => momentAnim(f, sheet));
     if (available.length === 0) return;
     let timer = 0;
+    let first = true;
     const schedule = () => {
       timer = window.setTimeout(() => {
         const untouched = Date.now() - lastTouch.current > 30_000;
         const pick = pickFidget(available, Math.random());
-        if (untouched && pick) playRef.current(pick);
+        if (untouched && pick) {
+          first = false;
+          playRef.current(pick);
+        }
         schedule();
-      }, FIDGET_MIN_MS + Math.random() * FIDGET_SPREAD_MS);
+      }, fidgetDelay(first, Math.random()));
     };
     schedule();
     return () => window.clearTimeout(timer);
@@ -782,7 +754,9 @@ function App() {
   const bubble = saying !== null ? sayBubble(saying, name) : bubbleFor(live, acknowledged, waitMessage(PROJECT, detail, message), detail, name);
   const bubbleShown = bubble !== null && !hidesBubble(moment?.id ?? null, bubble.alert || saying !== null);
   // A moment's frames when the sheet has them; otherwise the state's pose, moved by code.
-  const momentFrames = moment ? momentAnim(moment.id, sheet) : null;
+  // A wince is the error pose, as chosen in Settings.
+  const momentFrames =
+    moment?.id === "oops" ? poseOnSheet(anims.error, ANIMS.error, sheet) : moment ? momentAnim(moment.id, sheet) : null;
   // A Page B loop that fits the moment (reading, searching, deep focus, worried, talking).
   const now = Date.now();
   const loop =
@@ -857,7 +831,7 @@ function App() {
   } as CSSProperties;
 
   return (
-    <main className={away && saying === null ? "pet-window pet-away" : "pet-window"} style={places} onContextMenu={openMenu}>
+    <main className={away && saying === null ? "pet-window pet-away" : "pet-window"} style={places} onContextMenu={openMenu} onPointerUp={() => press.released()}>
       {ready && bubble && bubbleShown && !menuOpen && (
         <div
           className={bubble.alert ? "pet-bubble pet-bubble-alert" : "pet-bubble"}
@@ -915,12 +889,11 @@ function App() {
           onClick={() => {
             const now = Date.now();
             lastTouch.current = now;
-            clickTimes.current = [
-              ...clickTimes.current.filter((t) => now - t <= INTERACTION.rapidClickWindowMs),
-              now,
-            ];
             // Any busy state: a click also calms the alert and shows the summary.
             if (isBusy(live)) setAcknowledged(true);
+            if (moment?.id === "exhausted") return; // it needs a moment; it can still be carried
+            const keep = Math.max(INTERACTION.rapidClickWindowMs, INTERACTION.tiredClickWindowMs);
+            clickTimes.current = [...clickTimes.current.filter((t) => now - t <= keep), now];
             const rapid = isRapidClicks(
               clickTimes.current,
               now,
@@ -937,6 +910,11 @@ function App() {
                 petTimes.current = [];
                 pick = "love";
               }
+            }
+            // Clicked far too much: it is worn out, and gets its breath back.
+            if (pick && isRapidClicks(clickTimes.current, now, INTERACTION.tiredClickCount, INTERACTION.tiredClickWindowMs)) {
+              clickTimes.current = [];
+              pick = "exhausted";
             }
             // Petting again mid-pet doesn't restart it; nagging turns it into tickles.
             if (pick && !(moment && moment.id === pick)) play(pick);

@@ -10,6 +10,7 @@ use std::fs;
 use std::io::{Cursor, Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -89,6 +90,9 @@ pub struct PetView {
     pub born: Option<u64>,
     /// How large the pet is, in percent. None is 100.
     pub size: Option<u32>,
+    /// The project's latest failed tool, as a number that grows with each one. The work goes on,
+    /// so this is not a state: the pet only winces.
+    pub failure: Option<u64>,
 }
 
 const MAX_LABEL: usize = 40;
@@ -181,7 +185,7 @@ pub fn effect_for(event: &str, status: Option<&str>) -> Effect {
         "session.start" => Effect::Set(PetState::Idle),
         "prompt.submit" => Effect::Set(PetState::Think),
         "tool.start" => Effect::Set(PetState::Work),
-        "tool.end" => Effect::Set(if is_error { PetState::Error } else { PetState::Work }),
+        "tool.end" => Effect::Set(PetState::Work), // also after a failure: Claude works on
         "wait.input" => Effect::Set(PetState::Wait),
         "task.end" => Effect::Set(if is_error { PetState::Error } else { PetState::Success }),
         "error" => Effect::Set(PetState::Error),
@@ -231,6 +235,7 @@ struct SessionEntry {
     project: Option<String>,
     tool: Option<String>,
     target: Option<String>,
+    failure: Option<u64>,
 }
 
 /// A request from `agentpaw hatch` / `release`, checked and cleaned.
@@ -264,6 +269,8 @@ type HatchHandler = Box<dyn Fn(Hatch) -> Result<String, String> + Send>;
 pub struct Pet {
     sessions: Mutex<HashMap<String, SessionEntry>>,
     timings: Mutex<Timings>,
+    /// How many tools have failed since the app started.
+    failures: AtomicU64,
     on_hatch: Mutex<Option<HatchHandler>>,
     on_say: Mutex<Option<SayHandler>>,
 }
@@ -317,6 +324,11 @@ impl Pet {
                 let previous = sessions.get(session).cloned();
                 // A session keeps the first project it reported, so it never jumps between pets.
                 let started = previous.as_ref().and_then(|e| e.tool.clone().map(|t| (Some(t), e.target.clone())));
+                let failure = if event == "tool.end" && status == Some("error") {
+                    Some(self.failures.fetch_add(1, Ordering::Relaxed) + 1)
+                } else {
+                    previous.as_ref().and_then(|e| e.failure)
+                };
                 let project = previous
                     .and_then(|e| e.project)
                     .or_else(|| project.map(clean_label).filter(|p| !p.is_empty()));
@@ -335,7 +347,7 @@ impl Pet {
                 };
                 sessions.insert(
                     session.to_string(),
-                    SessionEntry { state, since: now, project, tool, target },
+                    SessionEntry { state, since: now, project, tool, target, failure },
                 );
             }
             Effect::Remove => {
@@ -372,9 +384,12 @@ impl Pet {
         let sessions = self.sessions.lock().unwrap();
         let timings = self.timings();
         let mut top: BTreeMap<String, (PetState, Instant, &SessionEntry)> = BTreeMap::new();
+        let mut failures: BTreeMap<String, Option<u64>> = BTreeMap::new();
         for (id, e) in sessions.iter() {
             let key = (session_state(id, e, now, &timings), e.since);
             let project = e.project.clone().unwrap_or_default();
+            let latest = failures.entry(project.clone()).or_default();
+            *latest = (*latest).max(e.failure);
             let beats = top.get(&project).is_none_or(|(s, t, _)| key > (*s, *t));
             if beats {
                 top.insert(project, (key.0, key.1, e));
@@ -384,7 +399,8 @@ impl Pet {
             .map(|(project, (state, _, e))| {
                 let text = summary_text(state, e.tool.as_deref(), e.target.as_deref());
                 let tool = if state == PetState::Work { e.tool.clone() } else { None };
-                PetView { project, state, text, name: None, avatar: None, tool, born: None, size: None }
+                let failure = failures.get(&project).copied().flatten();
+                PetView { project, state, text, name: None, avatar: None, tool, born: None, size: None, failure }
             })
             .collect()
     }
@@ -824,7 +840,7 @@ mod tests {
         pet.views(now)
             .into_iter()
             .next()
-            .unwrap_or(PetView { project: String::new(), state: PetState::Sleep, text: None, name: None, avatar: None, tool: None, born: None, size: None })
+            .unwrap_or(PetView { project: String::new(), state: PetState::Sleep, text: None, name: None, avatar: None, tool: None, born: None, size: None, failure: None })
     }
 
     #[test]
@@ -1009,9 +1025,9 @@ mod tests {
         assert_eq!(view_of(&pet, now).text.as_deref(), Some("needs your input"));
         dev_apply(&pet, "clear", None).unwrap();
         pet.apply_detail("s", "session.start", None, Some("p"), None, now);
-        assert_eq!(view_of(&pet, now), PetView { project: "p".into(), state: PetState::Idle, text: None, name: None, avatar: None, tool: None, born: None, size: None });
+        assert_eq!(view_of(&pet, now), PetView { project: "p".into(), state: PetState::Idle, text: None, name: None, avatar: None, tool: None, born: None, size: None, failure: None });
         pet.apply_detail("s", "session.end", None, Some("p"), None, now);
-        assert_eq!(view_of(&pet, now), PetView { project: String::new(), state: PetState::Sleep, text: None, name: None, avatar: None, tool: None, born: None, size: None });
+        assert_eq!(view_of(&pet, now), PetView { project: String::new(), state: PetState::Sleep, text: None, name: None, avatar: None, tool: None, born: None, size: None, failure: None });
     }
 
     #[test]
@@ -1069,11 +1085,31 @@ mod tests {
     #[test]
     fn event_mapping() {
         assert_eq!(effect_for("session.start", None), Effect::Set(PetState::Idle));
-        assert_eq!(effect_for("tool.end", Some("error")), Effect::Set(PetState::Error));
+        assert_eq!(effect_for("tool.end", Some("error")), Effect::Set(PetState::Work));
         assert_eq!(effect_for("tool.end", Some("ok")), Effect::Set(PetState::Work));
         assert_eq!(effect_for("task.end", Some("ok")), Effect::Set(PetState::Success));
         assert_eq!(effect_for("session.end", None), Effect::Remove);
         assert_eq!(effect_for("something.new", None), Effect::Ignore);
+    }
+
+    #[test]
+    fn a_failed_tool_is_counted_and_the_work_goes_on() {
+        let (pet, now) = (Pet::default(), Instant::now());
+        let send = |session: &str, event: &str, status: Option<&str>| {
+            pet.apply_detail(session, event, status, Some("p"), Some("Bash"), now);
+            let view = view_of(&pet, now);
+            (view.state, view.failure)
+        };
+        assert_eq!(send("a", "tool.start", None), (PetState::Work, None));
+        assert_eq!(send("a", "tool.end", Some("ok")), (PetState::Work, None));
+        assert_eq!(send("a", "tool.end", Some("error")), (PetState::Work, Some(1)));
+        assert_eq!(send("a", "tool.start", None), (PetState::Work, Some(1)), "no new failure");
+        assert_eq!(send("b", "tool.end", Some("error")), (PetState::Work, Some(2)), "another session of the project");
+        assert_eq!(send("a", "wait.input", None), (PetState::Wait, Some(2)));
+        assert_eq!(send("b", "tool.end", Some("error")), (PetState::Wait, Some(3)), "a failure never hides a wait");
+        let long_after = now + pet.timings().short_state() * 3;
+        pet.apply_detail("c", "tool.end", Some("error"), Some("q"), None, now);
+        assert_eq!(pet.views(long_after)[1].state, PetState::Work, "it does not turn idle while Claude thinks on");
     }
 
     #[test]

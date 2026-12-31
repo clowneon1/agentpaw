@@ -13,6 +13,8 @@ export const INTERACTION = {
   clickHopWhenIdle: true, // an idle pet reacts to clicks (petted, tickled); other states always do
   rapidClickCount: 4, // this many clicks inside the window count as rapid
   rapidClickWindowMs: 3_000, // rapid clicks tickle instead of petting
+  tiredClickCount: 10, // this many clicks inside the window wear the pet out
+  tiredClickWindowMs: 6_000,
   wanderEnabled: true, // an idle pet now and then walks a little way along the screen
 };
 

@@ -121,7 +121,7 @@ async function windowWhere(what, test) {
       const p = await attach(t);
       if (await p.run(test).catch(() => false)) return p;
     }
-  }, 20_000);
+  }, 60_000); // the first window can take long on a slow machine
 }
 const petWindow = (project) => windowWhere(`pet window for ${project}`, `window.__PET_PROJECT__ === ${JSON.stringify(project)} && !!document.querySelector(".pet-window")`);
 const settingsWindow = () => windowWhere("settings window", `!!document.querySelector(".settings-tabs")`);
@@ -272,6 +272,28 @@ await check("4b. held, the pet is picked up until it is let go, whatever Claude 
   await until("the bubble is back", bubble, 2000);
   must((await state("s-api")) === "work", `state is ${await state("s-api")}`);
 });
+await check("4c. clicked far too much, she is worn out for a moment, then goes on", async () => {
+  const label = () => pet.run(`document.querySelector('[aria-label^="Pet:"]')?.getAttribute("aria-label")`);
+  const at = await pet.run(`(() => { const r = document.querySelector(".pet-cat").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height * 0.6]; })()`);
+  const mouse = (type, more) => pet.send("Input.dispatchMouseEvent", { type, x: at[0], y: at[1], button: "left", clickCount: 1, ...more });
+  for (let i = 0; i < 20 && (await label()) !== "Pet: exhausted"; i++) {
+    await mouse("mousePressed", { buttons: 1 });
+    await mouse("mouseReleased");
+    await sleep(80);
+  }
+  must((await label()) === "Pet: exhausted", `not worn out: ${await label()}`);
+  await until("she goes on", async () => !/exhausted|picked-up/.test(await label()), 5000);
+});
+await check("4d. failed commands: she winces without an alert, and comforts you after the third", async () => {
+  const label = () => pet.run(`document.querySelector('[aria-label^="Pet:"]')?.getAttribute("aria-label")`);
+  for (const want of ["oops", "oops", "comfort"]) {
+    hook("PostToolUseFailure", "api", { tool_name: "Bash", tool_input: { command: "x" }, error: "no" });
+    await until(want, async () => (await label()) === `Pet: ${want}`, 3000);
+    must(!(await pet.run(`!!document.querySelector(".pet-bubble-alert")`)), "an alert");
+    await until(`${want} ends`, async () => (await label()) !== `Pet: ${want}`, 5000);
+  }
+  must((await state("s-api")) === "work", `state is ${await state("s-api")}`);
+});
 await check("18. a long menu scrolls inside the window", async () => {
   await pet.run(`document.querySelector(".pet-cat").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
   await until("the menu opens", () => pet.run(`innerWidth > 300 && !!document.querySelector(".pet-menu")`));
@@ -417,12 +439,12 @@ await check("6. a bad sheet is refused with a reason; a good one is saved and us
   must((await settings.invoke("list_pets")).find((p) => p.project === "web").avatar === saved.id, "not applied");
   return why;
 });
-await check("9. hooks: seven in the preview, installed with a backup, and the installed command works", async () => {
+await check("9. hooks: eight in the preview, installed with a backup, and the installed command works", async () => {
   const folder = path.join(home, "hooked"), file = path.join(folder, ".claude", "settings.json");
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify({ model: "keep-me" }));
   const plan = await settings.invoke("hooks_preview", { scope: "project", folder, remove: false });
-  must(plan.events.length === 7, `${plan.events.length} events`);
+  must(plan.events.length === 8, `${plan.events.length} events`);
   must(!JSON.parse(fs.readFileSync(file, "utf8")).hooks, "the preview wrote to the file");
   const done = await settings.invoke("hooks_apply", { scope: "project", folder, remove: false });
   must(done.backup && fs.existsSync(done.backup), "no backup");
@@ -476,25 +498,30 @@ await check("22. About asks GitHub for the newest version, and links its notes",
   must(typeof was === "boolean" && (await list()) === !was, "What's new does not fold");
   return said;
 });
-await check("25. a newer version puts a dot on About as soon as Settings opens", async () => {
-  const dot = () => settings.run(`!!document.querySelector(".update-dot")`);
-  const reopen = async (version, newer) => {
-    const answer = JSON.stringify({ version, newer, notes: "https://github.com/clowneon1/agentpaw/releases", body: "- **New.** Thing.", bytes: 1 });
+await check("25. a dot on About for a newer version, and on Hooks for a new hook, as soon as Settings opens", async () => {
+  const dots = () => settings.run(`[...document.querySelectorAll(".update-dot")].map((d) => d.parentElement.getAttribute("aria-label")).join()`);
+  const reopen = async (newer, outdated) => {
+    const answers = {
+      update_check: { version: newer ? "99.0.0" : "0.0.1", newer, notes: "https://github.com/clowneon1/agentpaw/releases", body: "- **New.** Thing.", bytes: 1 },
+      hooks_preview: { path: "x", events: [], commands: [], taken: [], changed: false, backup: null, outdated },
+    };
     const { result } = await settings.send("Page.addScriptToEvaluateOnNewDocument", {
-      source: `{ const real = window.fetch; window.fetch = (url, ...rest) => String(url?.url ?? url).includes("update_check")
-        ? (window.__asked = true, Promise.resolve(new Response(${JSON.stringify(answer)}, { headers: { "Tauri-Response": "ok", "content-type": "application/json" } }))) : real(url, ...rest); }`,
+      source: `{ const real = window.fetch, answers = ${JSON.stringify(answers)}; window.__asked = new Set(); window.fetch = (url, ...rest) => {
+        const what = Object.keys(answers).find((k) => String(url?.url ?? url).includes(k)); if (!what) return real(url, ...rest);
+        window.__asked.add(what); return Promise.resolve(new Response(JSON.stringify(answers[what]), { headers: { "Tauri-Response": "ok", "content-type": "application/json" } })); }; }`,
     });
     await settings.send("Page.reload");
-    await until("Settings asked for the newest version", () => settings.run(`!!window.__asked && !!document.querySelector(".settings-tabs")`));
+    await until("Settings asked for both", () => settings.run(`window.__asked?.size === 2 && !!document.querySelector(".settings-tabs")`));
     await settings.send("Page.removeScriptToEvaluateOnNewDocument", { identifier: result.identifier });
   };
   await settings.send("Page.enable");
-  await reopen("0.0.1", false);
+  await reopen(false, false);
   await sleep(300);
-  must(!(await dot()), "a dot without a newer version");
-  await reopen("99.0.0", true);
-  await until("the dot", dot);
-  must((await settings.run(`document.querySelector(".update-dot").parentElement.getAttribute("aria-label")`)) === "About, update available", "not said in words");
+  must((await dots()) === "", `a dot without a reason: ${await dots()}`);
+  await reopen(true, false);
+  await until("the dot on About", async () => (await dots()) === "About, update available");
+  await reopen(false, true);
+  await until("the dot on Hooks", async () => (await dots()) === "Hooks, update available");
 });
 await check("11. a moved pet comes back to its spot after a restart", async () => {
   await pet.invoke("plugin:window|set_position", { value: { Physical: { x: 333, y: 222 } } });
