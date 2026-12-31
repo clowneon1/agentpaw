@@ -48,6 +48,16 @@ export function loopFor(state: PetState, ctx: LoopContext): LoopId | null {
   return null;
 }
 
+/**
+ * When the task Claude is on began, or null between tasks. A failed command does not end it, nor
+ * the idle look that follows while Claude thinks on; a new prompt starts a new one.
+ */
+export function busyStart(since: number | null, from: PetState, live: PetState, now: number): number | null {
+  if (live === "success" || live === "sleep") return null;
+  if (live === "think" && from !== "work" && from !== "wait") return now;
+  return live === "think" || live === "work" ? (since ?? now) : since;
+}
+
 /** The moment before "task finished": a phew after a long task, a celebration after a very long one. */
 export function successMoment(busyMs: number): MomentId | null {
   if (busyMs >= CELEBRATE_AFTER_MS) return "celebrate";
@@ -76,9 +86,15 @@ export function isLove(petTimes: number[], now: number): boolean {
 
 /** Idle fidgets, played now and then so an idle pet feels alive. */
 export const FIDGETS: MomentId[] = ["scratch", "daydream", "ball", "sneeze"];
-/** Gap between fidgets: at least the minimum, plus up to the spread, at random. */
-export const FIDGET_MIN_MS = 60_000;
-export const FIDGET_SPREAD_MS = 90_000;
+/** Wait before a fidget, at random between the two. The first comes well before the pet sleeps. */
+export const FIRST_FIDGET_MS = [35_000, 60_000] as const;
+export const NEXT_FIDGET_MS = [60_000, 150_000] as const;
+
+/** `rand` is in [0, 1). */
+export function fidgetDelay(first: boolean, rand: number): number {
+  const [least, most] = first ? FIRST_FIDGET_MS : NEXT_FIDGET_MS;
+  return least + rand * (most - least);
+}
 
 /** The next fidget among those the sheet has, or null. `rand` is in [0, 1). */
 export function pickFidget(available: MomentId[], rand: number): MomentId | null {

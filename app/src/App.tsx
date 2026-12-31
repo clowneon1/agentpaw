@@ -54,6 +54,7 @@ import {
   momentAnim,
   momentMs,
   playable,
+  returnMoment,
   transitionMoment,
   wokenState,
   MOMENTS,
@@ -62,13 +63,13 @@ import {
 import {
   EFFECT_MS,
   FIDGETS,
-  FIDGET_MIN_MS,
-  FIDGET_SPREAD_MS,
   LOOP_FPS,
   MOMENT_EFFECT,
   NOTICE_COOLDOWN_MS,
   NOTICE_UNTOUCHED_MS,
+  busyStart,
   dayOf,
+  fidgetDelay,
   isFreshHatch,
   isLove,
   isMorningWake,
@@ -449,8 +450,7 @@ function App() {
     lastLive.current = live;
     const now = Date.now();
     const busyMs = busySince.current === null ? 0 : now - busySince.current;
-    if (live === "think" || live === "work") busySince.current ??= now;
-    else if (live !== "wait") busySince.current = null;
+    busySince.current = busyStart(busySince.current, from, live, now);
     let between = transitionMoment(from, live);
     if (between === "wake-up") {
       const today = dayOf(new Date(now));
@@ -500,7 +500,8 @@ function App() {
   }, [ready]);
   const wasAway = useRef(away);
   useEffect(() => {
-    if (ready && wasAway.current && !away) playRef.current("pop-in");
+    const back = returnMoment(live);
+    if (ready && wasAway.current && !away && back) playRef.current(back);
     wasAway.current = away;
   }, [away]);
 
@@ -589,13 +590,17 @@ function App() {
     const available = FIDGETS.filter((f) => momentAnim(f, sheet));
     if (available.length === 0) return;
     let timer = 0;
+    let first = true;
     const schedule = () => {
       timer = window.setTimeout(() => {
         const untouched = Date.now() - lastTouch.current > 30_000;
         const pick = pickFidget(available, Math.random());
-        if (untouched && pick) playRef.current(pick);
+        if (untouched && pick) {
+          first = false;
+          playRef.current(pick);
+        }
         schedule();
-      }, FIDGET_MIN_MS + Math.random() * FIDGET_SPREAD_MS);
+      }, fidgetDelay(first, Math.random()));
     };
     schedule();
     return () => window.clearTimeout(timer);

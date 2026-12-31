@@ -108,7 +108,7 @@ character in the same window. See the build order for what else is done.
    tool after a prompt, phew after a 5-minute task, big celebration after 15 minutes, comfort
    when errors repeat, morning stretch on the first morning wake-up, love after 5 pets in 2
    minutes, waving at a friend when another pet appears, and idle fidgets (scratch, daydream,
-   ball, sneeze) every 1 to 2.5 minutes. All fall back to the state's own pose.
+   ball, sneeze), the first after 35 to 60 seconds, then every 1 to 2.5 minutes. All fall back to the state's own pose.
 5. Avatar creator, prompts per generator, checks with fix prompts, `.agentpaw` files.
    **Done:** Character window, prompts worded for ChatGPT, Gemini or other generators, a page
    from two 9 x 8 halves, the reference picture kept with the character, and `.agentpaw`

@@ -13,7 +13,9 @@ import {
   MOMENT_EFFECT,
   PHEW_AFTER_MS,
   WORRIED_AFTER_MS,
+  busyStart,
   dayOf,
+  fidgetDelay,
   isFreshHatch,
   isLove,
   isMorningWake,
@@ -25,6 +27,7 @@ import {
 import { eggGrid, eggMs, pickEggRow, CSS_EGG_MS } from "../src/eggs.ts";
 import { ACTIONS } from "../src/actions.ts";
 import { MOMENTS } from "../src/moments.ts";
+import { NUDGE } from "../src/config.ts";
 
 const day = { tool: null, busyMs: 0, stateMs: 0, hour: 14 };
 
@@ -55,6 +58,35 @@ test("long tasks end with a phew, very long ones with a celebration", () => {
   assert.equal(successMoment(PHEW_AFTER_MS - 1), null);
   assert.equal(successMoment(PHEW_AFTER_MS), "phew");
   assert.equal(successMoment(CELEBRATE_AFTER_MS), "celebrate");
+});
+
+/** When the task began, after each state in turn, a second apart from 1. */
+const began = (...states) => {
+  let since = null, from = "sleep";
+  states.forEach((live, i) => ([since, from] = [busyStart(since, from, live, i + 1), live]));
+  return since;
+};
+
+test("a failed command does not start a long task over", () => {
+  assert.equal(began("think", "work", "wait", "work"), 1);
+  assert.equal(began("think", "work", "error", "work"), 1);
+  assert.equal(began("think", "work", "error", "idle", "work"), 1, "Claude thought on after the error");
+  assert.equal(began("think", "work", "error", "idle"), 1, "it may finish from here too");
+  assert.equal(began("idle", "work"), 2, "the app started mid-task");
+});
+
+test("a finished or left task is over, and a new prompt starts a new one", () => {
+  assert.equal(began("think", "work", "success"), null);
+  assert.equal(began("think", "work", "error", "idle", "sleep"), null);
+  assert.equal(began("think", "work", "error", "idle", "think"), 5);
+  assert.equal(began("think", "work", "idle", "think", "work"), 4, "interrupted, then asked again");
+  assert.equal(began("think", "work", "think"), 1, "a prompt added while it works");
+});
+
+test("the first fidget comes 35 to 60 seconds in, later ones less often", () => {
+  assert.deepEqual([fidgetDelay(true, 0), fidgetDelay(true, 1)], [35_000, 60_000]);
+  assert.deepEqual([fidgetDelay(false, 0), fidgetDelay(false, 1)], [60_000, 150_000]);
+  assert.ok(fidgetDelay(true, 1) < NUDGE.afterIdleMs, "before the nudge, and so before sleep");
 });
 
 test("the morning stretch comes once a day, in the morning", () => {
