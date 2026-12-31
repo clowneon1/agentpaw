@@ -94,7 +94,8 @@ character in the same window. See the build order for what else is done.
    newer hook shows as soon as one ends. Effects drawn in code: hearts, Zzz, sparkles, sweat,
    confetti (app/src/life.ts, App.css).
 3. Page A right-half triggers (life and touch), hatch with eggs, walk-left mirroring.
-   **Touch done:** click = petted in any state, nagging = tickled, a click or drag wakes a
+   **Touch done:** click = petted in any state, nagging = tickled, 10 clicks
+   in 6 seconds = worn out (the phew frames, slowly), a click or drag wakes a
    sleeping pet (this window only, for the idle-sleep time), drag = picked up leaning against
    the movement, put down = landing, idle to sleep = falls asleep, sleep to awake = wakes up.
    Sheets without the right half get code-drawn movement instead. **Also done:** pop-in (window
@@ -104,10 +105,10 @@ character in the same window. See the build order for what else is done.
 4. Page B triggers. **Done** (app/src/life.ts): reading for Read and WebFetch, searching for
    Grep, Glob and WebSearch, deep focus after 3 minutes of work, sleepy owl working 23:00-05:00,
    worried after 2 minutes of waiting, talk while saying something, start-work on the first
-   tool after a prompt, phew after a 5-minute task, big celebration after 15 minutes, comfort
-   when errors repeat, morning stretch on the first morning wake-up, love after 5 pets in 2
+   tool after a prompt, phew after a 2-minute task, big celebration after 8 minutes, a wince
+   (the error pose, no alert) when a tool fails, comfort when errors or failed tools repeat, morning stretch on the first morning wake-up, love after 5 pets in 2
    minutes, waving at a friend when another pet appears, and idle fidgets (scratch, daydream,
-   ball, sneeze) every 1 to 2.5 minutes. All fall back to the state's own pose.
+   ball, sneeze), the first after 35 to 60 seconds, then every 1 to 2.5 minutes. All fall back to the state's own pose.
 5. Avatar creator, prompts per generator, checks with fix prompts, `.agentpaw` files.
    **Done:** Character window, prompts worded for ChatGPT, Gemini or other generators, a page
    from two 9 x 8 halves, the reference picture kept with the character, and `.agentpaw`

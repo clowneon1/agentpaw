@@ -147,15 +147,15 @@ Screen: Settings window, 620 x 660, tab "Hooks". Same tabs and footer as the Pet
 
 This screen edits the user's Claude Code settings file, so it must feel careful and clear.
 
-- Heading "Claude Code hooks". Text: "The pet listens to seven Claude Code hooks. They run
+- Heading "Claude Code hooks". Text: "The pet listens to eight Claude Code hooks. They run
   agentpaw itself; nothing else is needed. Other hooks in the file are kept. A backup of the
   file is made before any change."
 - Two radio choices: "My Claude Code settings (all projects)", selected, and "One project
   folder" with a button "Choose folder…" and "No folder chosen" beside it.
 - A checkbox "Remove the pet's hooks instead".
 - A preview area showing what will change: "Will add 7 hook(s) in
-  C:\Users\you\.claude\settings.json", then the seven names: SessionStart, UserPromptSubmit,
-  PreToolUse, PostToolUse, Notification, Stop, SessionEnd.
+  C:\Users\you\.claude\settings.json", then the eight names: SessionStart, UserPromptSubmit,
+  PreToolUse, PostToolUse, PostToolUseFailure, Notification, Stop, SessionEnd.
 - A checkbox "I understand this edits the file above, and a backup is kept."
 - The main button "Install hooks", disabled until the checkbox is ticked.
 

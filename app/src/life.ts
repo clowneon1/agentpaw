@@ -25,8 +25,8 @@ export const FOCUS_AFTER_MS = 3 * 60_000;
 /** Waiting for the user this long turns eager waving into a worried look. */
 export const WORRIED_AFTER_MS = 2 * 60_000;
 /** A finished task this long gets a relieved phew, and a very long one a big celebration. */
-export const PHEW_AFTER_MS = 5 * 60_000;
-export const CELEBRATE_AFTER_MS = 15 * 60_000;
+export const PHEW_AFTER_MS = 2 * 60_000;
+export const CELEBRATE_AFTER_MS = 8 * 60_000;
 
 export interface LoopContext {
   tool: string | null; // the tool in use while working
@@ -48,11 +48,33 @@ export function loopFor(state: PetState, ctx: LoopContext): LoopId | null {
   return null;
 }
 
+/**
+ * When the task Claude is on began, or null between tasks. A failed command does not end it, nor
+ * the idle look that follows while Claude thinks on; a new prompt starts a new one.
+ */
+export function busyStart(since: number | null, from: PetState, live: PetState, now: number): number | null {
+  if (live === "success" || live === "sleep") return null;
+  if (live === "think" && from !== "work" && from !== "wait") return now;
+  return live === "think" || live === "work" ? (since ?? now) : since;
+}
+
 /** The moment before "task finished": a phew after a long task, a celebration after a very long one. */
 export function successMoment(busyMs: number): MomentId | null {
   if (busyMs >= CELEBRATE_AFTER_MS) return "celebrate";
   if (busyMs >= PHEW_AFTER_MS) return "phew";
   return null;
+}
+
+/** A tool failed: the pet winces, and comforts you after `count` failures inside `windowMs`.
+ * Returns the failures to remember, which start over once it has comforted you. */
+export function toolFailed(
+  earlier: number[],
+  now: number,
+  count: number,
+  windowMs: number,
+): { times: number[]; moment: "oops" | "comfort" } {
+  const times = [...earlier.filter((t) => now - t <= windowMs), now];
+  return times.length >= count ? { times: [], moment: "comfort" } : { times, moment: "oops" };
 }
 
 /** "YYYY-MM-DD" in local time, for once-a-day moments. */
@@ -76,9 +98,15 @@ export function isLove(petTimes: number[], now: number): boolean {
 
 /** Idle fidgets, played now and then so an idle pet feels alive. */
 export const FIDGETS: MomentId[] = ["scratch", "daydream", "ball", "sneeze"];
-/** Gap between fidgets: at least the minimum, plus up to the spread, at random. */
-export const FIDGET_MIN_MS = 60_000;
-export const FIDGET_SPREAD_MS = 90_000;
+/** Wait before a fidget, at random between the two. The first comes well before the pet sleeps. */
+export const FIRST_FIDGET_MS = [35_000, 60_000] as const;
+export const NEXT_FIDGET_MS = [60_000, 150_000] as const;
+
+/** `rand` is in [0, 1). */
+export function fidgetDelay(first: boolean, rand: number): number {
+  const [least, most] = first ? FIRST_FIDGET_MS : NEXT_FIDGET_MS;
+  return least + rand * (most - least);
+}
 
 /** The next fidget among those the sheet has, or null. `rand` is in [0, 1). */
 export function pickFidget(available: MomentId[], rand: number): MomentId | null {
@@ -108,6 +136,8 @@ export const MOMENT_EFFECT: Partial<Record<MomentId, EffectId>> = {
   celebrate: "confetti",
   hatched: "confetti",
   phew: "sweat",
+  oops: "sweat",
+  exhausted: "sweat",
 };
 
 /** The effect a state starts with, if any. Sleep's Zzz lasts as long as the sleep. */

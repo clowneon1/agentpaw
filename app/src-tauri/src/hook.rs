@@ -29,7 +29,7 @@ fn event_name(hook_event: &str) -> Option<&'static str> {
         "SessionStart" => "session.start",
         "UserPromptSubmit" => "prompt.submit",
         "PreToolUse" => "tool.start",
-        "PostToolUse" => "tool.end",
+        "PostToolUse" | "PostToolUseFailure" => "tool.end",
         "Notification" => "wait.input",
         "Stop" => "task.end",
         "SessionEnd" => "session.end",
@@ -104,6 +104,11 @@ pub fn map_event_in(hook: &Value, source: &str, ts: &str, project_dir: Option<&s
                 pbp["target"] = json!(target);
             }
         }
+    }
+    // Stopping a tool with Esc is not a failure.
+    let stopped = hook.get("is_interrupt").and_then(Value::as_bool) == Some(true);
+    if hook["hook_event_name"] == "PostToolUseFailure" && !stopped {
+        pbp["status"] = json!("error");
     }
     if event == "task.end" {
         pbp["status"] = json!("ok");
@@ -438,6 +443,7 @@ mod tests {
             ("UserPromptSubmit", "prompt.submit"),
             ("PreToolUse", "tool.start"),
             ("PostToolUse", "tool.end"),
+            ("PostToolUseFailure", "tool.end"),
             ("Notification", "wait.input"),
             ("Stop", "task.end"),
             ("SessionEnd", "session.end"),
@@ -446,6 +452,16 @@ mod tests {
             let out = map_event(&hook(hook_name, json!({})), "claude-code", TS).unwrap();
             assert_eq!(out["event"], pbp, "{hook_name}");
         }
+    }
+
+    #[test]
+    fn a_failed_tool_says_so_without_its_error_text() {
+        let failure = |extra| map_event(&hook("PostToolUseFailure", extra), "claude-code", TS).unwrap();
+        let out = failure(json!({"tool_name": "Bash", "tool_input": {"command": "secret"}, "error": "secret output"}));
+        assert_eq!((&out["status"], &out["tool"]), (&json!("error"), &json!("Bash")));
+        assert!(!out.to_string().contains("secret"));
+        assert!(failure(json!({"tool_name": "Bash", "is_interrupt": true})).get("status").is_none(), "stopped by the user");
+        assert!(map_event(&hook("PostToolUse", json!({"tool_name": "Bash"})), "claude-code", TS).unwrap().get("status").is_none());
     }
 
     #[test]

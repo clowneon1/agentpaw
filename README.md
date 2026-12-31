@@ -55,6 +55,7 @@ only for these two things, and sends nothing about you or your work:
 - **Get more avatars…** reads the list, previews and the avatars you download from
   [agentpaw-avatars](https://github.com/clowneon1/agentpaw-avatars) on GitHub.
 - **Settings** asks GitHub for the newest version when it opens. A dot on **About** means there is one.
+  A dot on **Hooks** means an update brought a new hook: install the hooks once more.
   It is downloaded and installed only if you choose **Update now**.
 
 It receives event names, tool names, project folder names, and the name

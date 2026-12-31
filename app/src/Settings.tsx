@@ -32,7 +32,7 @@ import type { SoundGroup, SoundId, SoundSettings } from "./sounds";
 import { useTheme } from "./useTheme";
 import { CheckIcon, AlertIcon, Note, PlayIcon } from "./icons";
 import { SpriteFrame, useSheet } from "./SpriteFrame";
-import { updateText, whatsNew, type Update } from "./update";
+import { tabDot, updateText, whatsNew, type Update } from "./update";
 import { sizeText } from "./gallery";
 import { GalleryView } from "./GalleryView";
 
@@ -124,6 +124,7 @@ export function SettingsWindow() {
   // Put back to the defaults since the last save: the app forgets the choices made there.
   const [reset, setReset] = useState<(keyof SettingsFull)[]>([]);
   const [update, setUpdate] = useState<Update | null>(null); // for the dot on the About tab
+  const [hooksOutdated, setHooksOutdated] = useState(false); // for the dot on the Hooks tab
   // The theme dropdown is previewed here at once; other windows change when it is saved.
   useTheme(draft ? themePref(draft.theme) : undefined);
 
@@ -131,6 +132,12 @@ export function SettingsWindow() {
     invoke<AvatarInfo[]>("list_avatars")
       .then(setAvatars)
       .catch(() => setAvatars([]));
+  };
+
+  const checkHooks = () => {
+    invoke<PlanView>("hooks_preview", { scope: "user", folder: null, remove: false })
+      .then((plan) => setHooksOutdated(plan.outdated))
+      .catch(() => {}); // the Hooks tab shows what is wrong
   };
 
   useEffect(() => {
@@ -145,6 +152,7 @@ export function SettingsWindow() {
     refreshAvatars();
     // Without an answer there is no dot; About shows the error and a retry.
     invoke<Update>("update_check").then(setUpdate).catch(() => {});
+    checkHooks();
     // The character window saved a character: show it in the list.
     const unlisten = listen("avatars-changed", refreshAvatars);
     return () => {
@@ -186,23 +194,26 @@ export function SettingsWindow() {
   return (
     <div className="settings ui">
       <nav className="settings-tabs" role="tablist" aria-label="Settings">
-        {TABS.map(([id, label]) => (
+        {TABS.map(([id, label]) => {
+          const dot = tabDot(id, update, hooksOutdated);
+          return (
           <button
             key={id}
             role="tab"
             aria-selected={tab === id}
             className={tab === id ? "tab active" : "tab"}
-            aria-label={id === "about" && update?.newer ? `${label}, update available` : undefined}
-            title={id === "about" && update?.newer ? `Version ${update.version} is here` : undefined}
+            aria-label={dot ? `${label}, update available` : undefined}
+            title={dot ?? undefined}
             onClick={() => {
               setTab(id);
               setGallery(false);
             }}
           >
             {label}
-            {id === "about" && update?.newer && <span className="update-dot" />}
+            {dot && <span className="update-dot" />}
           </button>
-        ))}
+          );
+        })}
       </nav>
 
       <section className="settings-body" role="tabpanel">
@@ -247,7 +258,7 @@ export function SettingsWindow() {
             }}
           />}
         {tab === "sounds" && <SoundsTab draft={draft} setDraft={setDraft} />}
-        {tab === "hooks" && <HooksTab />}
+        {tab === "hooks" && <HooksTab onApplied={checkHooks} />}
         {tab === "general" && <GeneralTab draft={draft} setDraft={setDraft} wrong={wrong} />}
         {tab === "about" && <AboutTab avatar={draft.avatar} dirty={dirty} known={update} />}
       </section>
@@ -1103,9 +1114,10 @@ interface PlanView {
   taken: string[]; // commands left alone because the user has their own
   changed: boolean;
   backup: string | null;
+  outdated: boolean; // installed by a version that knew fewer hooks
 }
 
-/** What a plan adds or removes, in words: "7 hooks and /hatch, /release". */
+/** What a plan adds or removes, in words: "8 hooks and /hatch, /release". */
 function planText(plan: PlanView): string {
   const hooks = plan.events.length ? `${plan.events.length} ${plan.events.length === 1 ? "hook" : "hooks"}` : "";
   const commands = plan.commands.map((c) => `/${c}`).join(", ");
@@ -1113,7 +1125,7 @@ function planText(plan: PlanView): string {
 }
 
 /** Installs or removes the pet's Claude Code hooks. Shows what will change before anything is written. */
-function HooksTab() {
+function HooksTab({ onApplied }: { onApplied: () => void }) {
   const [scope, setScope] = useState<"user" | "project">("user");
   const [folder, setFolder] = useState<string | null>(null);
   const [remove, setRemove] = useState(false);
@@ -1162,6 +1174,7 @@ function HooksTab() {
     setResult(null);
     try {
       const done = await invoke<PlanView>("hooks_apply", { scope, folder, remove });
+      onApplied();
       const verb = remove ? "Removed" : "Installed";
       setResult({
         ok: true,
@@ -1183,7 +1196,7 @@ function HooksTab() {
       <div className="group">
         <h2>Claude Code hooks</h2>
         <p className="lead">
-          The pet listens to seven Claude Code hooks. They run agentpaw itself; nothing else is needed. Other hooks in
+          The pet listens to eight Claude Code hooks. They run agentpaw itself; nothing else is needed. Other hooks in
           the file are kept. A backup of the file is made before any change.
         </p>
         <p className="lead">

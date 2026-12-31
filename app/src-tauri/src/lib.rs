@@ -391,6 +391,16 @@ async fn set_pet_away(app: tauri::AppHandle, project: String, away: bool) -> Res
     on_main(&app, move |app| windows::set_away(app, &project, away))
 }
 
+/// Lets the mouse carry the calling window. False if the button is up already.
+#[tauri::command]
+async fn drag_pet(app: tauri::AppHandle, window: tauri::WebviewWindow) -> Result<bool, String> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    on_main(&app, move |_| {
+        let _ = tx.send(windows::drag(&window));
+    })?;
+    rx.recv().map_err(|e| e.to_string())
+}
+
 /// Whether the mouse is on the pet itself, in answer to `pet-cursor`.
 #[tauri::command]
 async fn set_pet_solid(app: tauri::AppHandle, project: String, solid: bool) -> Result<(), String> {
@@ -513,6 +523,7 @@ pub fn run() {
             set_pet_size,
             set_pet_away,
             set_pet_solid,
+            drag_pet,
             list_pets,
             get_autostart,
             set_autostart,

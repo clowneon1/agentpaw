@@ -1,7 +1,7 @@
 // Run: node --test app/tests/update.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { updateText, whatsNew } from "../src/update.ts";
+import { tabDot, updateText, whatsNew } from "../src/update.ts";
 import { blobUrl, remembered } from "../src/sheetCache.ts";
 
 const update = { version: "1.2.0", newer: true, notes: "", body: "", bytes: 5 };
@@ -45,4 +45,13 @@ test("a sheet's text becomes a short address for the same picture", async () => 
   assert.ok(url.startsWith("blob:") && url.length < 100);
   const blob = await (await fetch(url)).blob();
   assert.deepEqual([blob.type, blob.size], ["image/png", 5000]);
+});
+
+test("About has a dot for a newer version, Hooks for a new hook, and no other tab", () => {
+  assert.equal(tabDot("about", update, false), "Version 1.2.0 is here");
+  assert.equal(tabDot("about", { ...update, newer: false }, true), null);
+  assert.equal(tabDot("about", null, true), null);
+  assert.ok(tabDot("hooks", null, true));
+  assert.equal(tabDot("hooks", update, false), null);
+  for (const tab of ["pet", "poses", "timings", "sounds", "general"]) assert.equal(tabDot(tab, update, true), null, tab);
 });
