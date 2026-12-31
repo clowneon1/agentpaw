@@ -110,7 +110,7 @@ It drives the installed app's real windows and hook command, in a data folder of
 1. Starts with no pet window.
 2. A second copy exits without opening anything.
 3. A hatched pet thinks, works (naming the file, never its folder), finishes and goes idle.
-4. A click while working shows the summary and she reacts. Held, she is picked up until you let go, then lands.
+4. A click while working shows the summary and she reacts. Held, she is picked up until you let go, then lands. Clicked far too much, she is worn out for a moment. Failed commands make her wince, and the third brings comfort.
 5. A changed timing applies without a restart. 7. It is saved to `settings.json`.
 6. A bad sheet is refused with a reason; a good one is saved and used.
 9. Hooks: eight in the preview, a backup, other settings kept, the installed command reaches the pet without Node, and removal leaves nothing.
@@ -124,6 +124,7 @@ It drives the installed app's real windows and hook command, in a data folder of
 18. A menu longer than the window scrolls.
 19. Poses lists all 36 actions and previews them.
 20. Sounds are off at first; turned on, one plays when Claude needs you.
+25. A dot on About for a newer version, and on Hooks when the installed hooks miss a new one.
 
 **By hand:**
 

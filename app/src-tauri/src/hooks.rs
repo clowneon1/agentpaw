@@ -41,6 +41,8 @@ pub struct PlanView {
     /// Commands left alone because the user has their own.
     pub taken: Vec<&'static str>,
     pub changed: bool,
+    /// The hooks are installed, but by a version that knew fewer of them.
+    pub outdated: bool,
     pub backup: Option<String>,
 }
 
@@ -95,6 +97,14 @@ fn is_ours(group: &Value) -> bool {
 pub struct Plan {
     pub settings: Value,
     pub events: Vec<String>,
+}
+
+/// Some of our hooks are there and some are missing. False when there are none: they were never
+/// installed here, or were removed.
+fn is_outdated(current: &Value) -> bool {
+    let has = |event: &str| current["hooks"][event].as_array().is_some_and(|groups| groups.iter().any(is_ours));
+    let installed = HOOK_EVENTS.into_iter().filter(|event| has(event)).count();
+    (1..HOOK_EVENTS.len()).contains(&installed)
 }
 
 /// Adds (or removes) our hook for each event. Pure: the input is not changed.
@@ -165,6 +175,7 @@ pub fn preview(path: &Path, remove: bool) -> Result<PlanView, String> {
     Ok(PlanView {
         path: path.display().to_string(),
         changed: !plan.events.is_empty() || !commands.change.is_empty(),
+        outdated: is_outdated(&current),
         events: plan.events,
         commands: commands.change,
         taken: commands.taken,
@@ -182,6 +193,7 @@ pub fn apply(path: &Path, remove: bool) -> Result<PlanView, String> {
     let mut view = PlanView {
         path: path.display().to_string(),
         changed: !plan.events.is_empty() || !commands.change.is_empty(),
+        outdated: false,
         events: plan.events.clone(),
         commands: commands.change,
         taken: commands.taken,
@@ -257,6 +269,27 @@ mod tests {
         let mut older = plan(&json!({}), SCRIPT, false).unwrap().settings;
         older["hooks"].as_object_mut().unwrap().remove("PostToolUseFailure");
         assert_eq!(plan(&older, SCRIPT, false).unwrap().events, ["PostToolUseFailure"]);
+    }
+
+    #[test]
+    fn only_an_install_that_misses_a_hook_is_outdated() {
+        let dir = temp("outdated");
+        let path = dir.join("settings.json");
+        let look = |settings: &Value| {
+            fs::write(&path, settings.to_string()).unwrap();
+            preview(&path, false).unwrap().outdated
+        };
+        assert!(!look(&json!({})), "never installed");
+        assert!(!look(&json!({"hooks": {"Stop": [user_hook()]}})), "only the user's own hooks");
+        let full = plan(&json!({"hooks": {"Stop": [user_hook()]}}), SCRIPT, false).unwrap().settings;
+        assert!(!look(&full));
+        let mut older = full.clone();
+        older["hooks"].as_object_mut().unwrap().remove("PostToolUseFailure");
+        assert!(look(&older));
+        older["hooks"]["PostToolUseFailure"] = json!([user_hook()]);
+        assert!(look(&older), "the user's own hook is not ours");
+        apply(&path, false).unwrap();
+        assert!(!preview(&path, false).unwrap().outdated, "installing brings it up to date");
     }
 
     #[test]

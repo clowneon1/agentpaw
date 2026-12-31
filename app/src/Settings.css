@@ -34,7 +34,7 @@
   color: var(--on-primary);
 }
 
-/* A newer version is out: a still dot at the corner of the About tab. */
+/* A newer version is out, or a new hook: a still dot at the corner of the About or Hooks tab. */
 .settings-tabs .tab {
   position: relative;
 }

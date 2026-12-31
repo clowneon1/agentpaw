@@ -8,6 +8,12 @@ export interface Update {
   bytes: number | null; // the installer's size; null if this copy can't update itself
 }
 
+/** Why a Settings tab has a dot, or null: a newer version (About), or a hook the installed ones miss. */
+export function tabDot(tab: string, update: Update | null, hooksOutdated: boolean): string | null {
+  if (tab === "about" && update?.newer) return `Version ${update.version} is here`;
+  return tab === "hooks" && hooksOutdated ? "There is a new hook to install" : null;
+}
+
 /** `percent` is null until a download starts. */
 export function updateText(update: Update | null, percent: number | null): string {
   if (!update) return "Checking for updates…";
