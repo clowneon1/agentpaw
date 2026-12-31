@@ -14,6 +14,7 @@ import {
   transitionMoment,
   wokenState,
 } from "../src/moments.ts";
+import { INTERACTION } from "../src/config.ts";
 import { ACTIONS } from "../src/actions.ts";
 
 const CLASSIC = { cols: 8, rows: 9 };
@@ -21,7 +22,7 @@ const PAGE_A = { cols: 16, rows: 9 };
 
 test("every moment is a sheet action: life and touch on Page A's right half, the rest on Page B", () => {
   for (const id of Object.keys(MOMENTS)) {
-    const action = ACTIONS.find((a) => a.id === id);
+    const action = ACTIONS.find((a) => a.id === (MOMENTS[id].frames ?? id));
     assert.ok(action, id);
     if (action.page === 0 && id !== "hatched") assert.equal(action.half, 1, id);
   }
@@ -49,6 +50,14 @@ test("moments last their frames, or the fallback time; held moments wait to be e
     const ms = momentMs(id, PAGE_A);
     assert.ok(ms === null || ms < 3000, `${id} is short`);
   }
+});
+
+test("a worn-out pet plays the phew frames slowly, or droops in code without them", () => {
+  const full = { cols: 16, rows: 18 };
+  assert.deepEqual(momentAnim("exhausted", full), { ...momentAnim("phew", full), fps: MOMENTS.exhausted.fps });
+  assert.ok(momentMs("exhausted", full) > momentMs("phew", full));
+  assert.ok(playable("exhausted", CLASSIC) && playable("exhausted", PAGE_A));
+  assert.ok(INTERACTION.tiredClickCount > INTERACTION.rapidClickCount, "tickles come first");
 });
 
 test("a click pets the pet in every awake state, tickles when nagged, and wakes a sleeper", () => {
@@ -99,7 +108,7 @@ test("every code-drawn moment has its animation in App.css, and reduced motion t
 });
 
 test("the bubble makes room while the pet is touched, but not for alerts or its own moments", () => {
-  for (const id of ["petted", "tickled", "love", "picked-up", "landing"]) {
+  for (const id of ["petted", "tickled", "love", "exhausted", "picked-up", "landing"]) {
     assert.equal(hidesBubble(id, false), true, id);
     assert.equal(hidesBubble(id, true), false, `${id}, with an alert`);
   }

@@ -108,6 +108,7 @@ export const MOMENT_EFFECT: Partial<Record<MomentId, EffectId>> = {
   celebrate: "confetti",
   hatched: "confetti",
   phew: "sweat",
+  exhausted: "sweat",
 };
 
 /** The effect a state starts with, if any. Sleep's Zzz lasts as long as the sleep. */

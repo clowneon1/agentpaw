@@ -868,12 +868,11 @@ function App() {
           onClick={() => {
             const now = Date.now();
             lastTouch.current = now;
-            clickTimes.current = [
-              ...clickTimes.current.filter((t) => now - t <= INTERACTION.rapidClickWindowMs),
-              now,
-            ];
             // Any busy state: a click also calms the alert and shows the summary.
             if (isBusy(live)) setAcknowledged(true);
+            if (moment?.id === "exhausted") return; // it needs a moment; it can still be carried
+            const keep = Math.max(INTERACTION.rapidClickWindowMs, INTERACTION.tiredClickWindowMs);
+            clickTimes.current = [...clickTimes.current.filter((t) => now - t <= keep), now];
             const rapid = isRapidClicks(
               clickTimes.current,
               now,
@@ -890,6 +889,11 @@ function App() {
                 petTimes.current = [];
                 pick = "love";
               }
+            }
+            // Clicked far too much: it is worn out, and gets its breath back.
+            if (pick && isRapidClicks(clickTimes.current, now, INTERACTION.tiredClickCount, INTERACTION.tiredClickWindowMs)) {
+              clickTimes.current = [];
+              pick = "exhausted";
             }
             // Petting again mid-pet doesn't restart it; nagging turns it into tickles.
             if (pick && !(moment && moment.id === pick)) play(pick);

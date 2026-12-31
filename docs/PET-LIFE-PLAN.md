@@ -94,7 +94,8 @@ character in the same window. See the build order for what else is done.
    newer hook shows as soon as one ends. Effects drawn in code: hearts, Zzz, sparkles, sweat,
    confetti (app/src/life.ts, App.css).
 3. Page A right-half triggers (life and touch), hatch with eggs, walk-left mirroring.
-   **Touch done:** click = petted in any state, nagging = tickled, a click or drag wakes a
+   **Touch done:** click = petted in any state, nagging = tickled, 10 clicks
+   in 6 seconds = worn out (the phew frames, slowly), a click or drag wakes a
    sleeping pet (this window only, for the idle-sleep time), drag = picked up leaning against
    the movement, put down = landing, idle to sleep = falls asleep, sleep to awake = wakes up.
    Sheets without the right half get code-drawn movement instead. **Also done:** pop-in (window

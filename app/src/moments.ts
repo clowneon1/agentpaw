@@ -15,6 +15,7 @@ export type MomentId =
   | "tickled"
   | "picked-up"
   | "landing"
+  | "exhausted"
   | "wake-up"
   | "fall-asleep"
   | "pop-in"
@@ -40,6 +41,7 @@ interface MomentSpec {
   plays: number; // times the 8 frames play; 0 = held until ended (picked up)
   fallback: string | null; // CSS class for sheets without the frames; null skips the moment
   fallbackMs: number; // how long the fallback lasts (held moments ignore it)
+  frames?: string; // the sheet action it plays, when that is not its own name
 }
 
 export const MOMENTS: Record<MomentId, MomentSpec> = {
@@ -47,6 +49,7 @@ export const MOMENTS: Record<MomentId, MomentSpec> = {
   tickled: { fps: 10, plays: 2, fallback: "moment-tickled", fallbackMs: 700 },
   "picked-up": { fps: 4, plays: 0, fallback: "moment-held", fallbackMs: 0 },
   landing: { fps: 10, plays: 1, fallback: "moment-landing", fallbackMs: 450 },
+  exhausted: { fps: 3, plays: 1, fallback: "moment-tired", fallbackMs: 2700, frames: "phew" },
   "wake-up": { fps: 8, plays: 1, fallback: "moment-wake", fallbackMs: 600 },
   "fall-asleep": { fps: 5, plays: 1, fallback: null, fallbackMs: 0 },
   "pop-in": { fps: 10, plays: 1, fallback: "moment-pop", fallbackMs: 500 },
@@ -77,7 +80,7 @@ export function actionAnim(id: string, sheet: { cols: number; rows: number }, fp
 
 /** The frames for a moment on this sheet, or null when the sheet doesn't have them. */
 export function momentAnim(id: MomentId, sheet: { cols: number; rows: number }): Anim | null {
-  return actionAnim(id, sheet, MOMENTS[id].fps);
+  return actionAnim(MOMENTS[id].frames ?? id, sheet, MOMENTS[id].fps);
 }
 
 /** True if the moment shows anything on this sheet: its frames or its code-drawn movement. */
@@ -103,10 +106,10 @@ export function clickMoment(live: PetState, rapid: boolean, reactWhenIdle: boole
   return { wake: false, moment: rapid ? "tickled" : "petted" };
 }
 
-const TOUCH: readonly MomentId[] = ["petted", "tickled", "love", "picked-up", "landing"];
+const TOUCH: readonly MomentId[] = ["petted", "tickled", "love", "exhausted", "picked-up", "landing"];
 
 /**
- * True while the bubble makes room for the user's touch: petting, tickling, carrying and landing.
+ * True while the bubble makes room for the user's touch: petting, tickling, wearing out, carrying and landing.
  * It comes back when the reaction ends. An alert or a message from the pet (`mustShow`) stays.
  */
 export function hidesBubble(moment: MomentId | null, mustShow: boolean): boolean {
