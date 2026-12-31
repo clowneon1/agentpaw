@@ -14,12 +14,13 @@ use serde_json::{json, Value};
 
 use crate::commands;
 
-/// The seven Claude Code hooks the pet listens to.
-pub const HOOK_EVENTS: [&str; 7] = [
+/// The eight Claude Code hooks the pet listens to.
+pub const HOOK_EVENTS: [&str; 8] = [
     "SessionStart",
     "UserPromptSubmit",
     "PreToolUse",
     "PostToolUse",
+    "PostToolUseFailure",
     "Notification",
     "Stop",
     "SessionEnd",
@@ -232,10 +233,10 @@ mod tests {
     }
 
     #[test]
-    fn install_adds_all_seven_and_keeps_the_users_hooks() {
+    fn install_adds_all_eight_and_keeps_the_users_hooks() {
         let current = json!({"model": "x", "hooks": {"Stop": [user_hook()]}});
         let plan = plan(&current, SCRIPT, false).unwrap();
-        assert_eq!(plan.events.len(), 7);
+        assert_eq!(plan.events.len(), 8);
         assert_eq!(plan.settings["model"], "x");
         let stop = plan.settings["hooks"]["Stop"].as_array().unwrap();
         assert_eq!(stop[0], user_hook(), "the user's hook comes first");
@@ -249,6 +250,13 @@ mod tests {
         let twice = plan(&once, SCRIPT, false).unwrap();
         assert!(twice.events.is_empty());
         assert_eq!(twice.settings, once);
+    }
+
+    #[test]
+    fn an_older_install_gets_only_the_hook_it_misses() {
+        let mut older = plan(&json!({}), SCRIPT, false).unwrap().settings;
+        older["hooks"].as_object_mut().unwrap().remove("PostToolUseFailure");
+        assert_eq!(plan(&older, SCRIPT, false).unwrap().events, ["PostToolUseFailure"]);
     }
 
     #[test]
@@ -294,7 +302,7 @@ mod tests {
         let dir = temp("preview");
         let path = dir.join("settings.json");
         let view = preview(&path, false).unwrap();
-        assert_eq!(view.events.len(), 7);
+        assert_eq!(view.events.len(), 8);
         assert!(view.changed && view.backup.is_none());
         assert!(!path.exists(), "preview does not create the file");
     }
@@ -307,7 +315,7 @@ mod tests {
         fs::write(&path, original).unwrap();
 
         let first = apply(&path, false).unwrap();
-        assert_eq!(first.events.len(), 7);
+        assert_eq!(first.events.len(), 8);
         let backup = first.backup.expect("the existing file is backed up");
         assert_eq!(fs::read_to_string(&backup).unwrap(), original);
         assert!(read_settings(&path).unwrap()["hooks"]["SessionStart"].is_array());

@@ -27,6 +27,7 @@ export type MomentId =
   | "phew"
   | "celebrate"
   | "comfort"
+  | "oops"
   // Page B, personality and rhythm
   | "morning"
   | "love"
@@ -60,6 +61,7 @@ export const MOMENTS: Record<MomentId, MomentSpec> = {
   phew: { fps: 6, plays: 1, fallback: null, fallbackMs: 0 },
   celebrate: { fps: 10, plays: 2, fallback: "moment-celebrate", fallbackMs: 1000 },
   comfort: { fps: 5, plays: 1, fallback: null, fallbackMs: 0 },
+  oops: { fps: 4, plays: 1, fallback: null, fallbackMs: 0, frames: "error" },
   morning: { fps: 6, plays: 1, fallback: "moment-wake", fallbackMs: 600 },
   love: { fps: 6, plays: 1, fallback: "moment-petted", fallbackMs: 900 },
   friend: { fps: 8, plays: 1, fallback: null, fallbackMs: 0 },
@@ -108,12 +110,17 @@ export function clickMoment(live: PetState, rapid: boolean, reactWhenIdle: boole
 
 const TOUCH: readonly MomentId[] = ["petted", "tickled", "love", "exhausted", "picked-up", "landing"];
 
+/** True for the pet's reactions to the user's hand. */
+export function isTouch(moment: MomentId | null): boolean {
+  return moment !== null && TOUCH.includes(moment);
+}
+
 /**
  * True while the bubble makes room for the user's touch: petting, tickling, wearing out, carrying and landing.
  * It comes back when the reaction ends. An alert or a message from the pet (`mustShow`) stays.
  */
 export function hidesBubble(moment: MomentId | null, mustShow: boolean): boolean {
-  return moment !== null && TOUCH.includes(moment) && !mustShow;
+  return isTouch(moment) && !mustShow;
 }
 
 /** The moment between two live states, if any. */

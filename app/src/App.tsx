@@ -50,6 +50,7 @@ import {
   actionAnim,
   clickMoment,
   hidesBubble,
+  isTouch,
   leanFor,
   momentAnim,
   momentMs,
@@ -77,6 +78,7 @@ import {
   pickFidget,
   stateEffect,
   successMoment,
+  toolFailed,
   type EffectId,
 } from "./life";
 import { petLayout, roomLayout } from "./petSize";
@@ -258,6 +260,8 @@ function App() {
   const petTimes = useRef<number[]>([]); // recent pets, for love
   const lastNotice = useRef(0);
   const playRef = useRef<(id: MomentId) => void>(() => {});
+  const failRef = useRef(() => {}); // a tool failed while Claude works
+  const failTimes = useRef<number[]>([]); // recent failed tools
   const [press] = useState(() => new PressTracker());
   const sound = useRef<SoundSettings>(DEFAULT_SETTINGS.sound);
   const [walking, setWalking] = useState<{ walk: Walk; y: number; scale: number } | null>(null);
@@ -346,6 +350,9 @@ function App() {
       setTool(mine.tool ?? null);
       setBorn(mine.born ?? null);
       setSavedSize(mine.size ?? 100);
+      const failure = mine.failure ?? 0;
+      if (lastFailure !== null && failure > lastFailure && mine.state === "work") failRef.current();
+      lastFailure = Math.max(lastFailure ?? 0, failure);
       // Another pet appeared: wave at a friend.
       const projects = views.map((v) => v.project);
       const before = knownProjects;
@@ -353,6 +360,7 @@ function App() {
       if (before && projects.some((p) => p !== PROJECT && !before.includes(p))) playRef.current("friend");
     };
     let knownProjects: string[] | null = null;
+    let lastFailure: number | null = null; // null until the first look: old failures are over
     const unlisten = listen<PetView[]>("pet-projects", (event) => show(event.payload));
     // A window that opens after an event may have missed it, so ask for the latest views.
     invoke<PetView[]>("current_views")
@@ -434,6 +442,12 @@ function App() {
     if (effect) showFx(effect);
   };
   playRef.current = play;
+  // No alert and no sound: Claude often fails at something small and works on.
+  failRef.current = () => {
+    const { times, moment: pick } = toolFailed(failTimes.current, Date.now(), CALM_ERRORS.count, CALM_ERRORS.windowMs);
+    failTimes.current = times;
+    if (!isTouch(moment?.id ?? null)) play(playable(pick, sheet) ? pick : "oops");
+  };
 
   // One-off effects fade on their own.
   useEffect(() => {
@@ -740,7 +754,9 @@ function App() {
   const bubble = saying !== null ? sayBubble(saying, name) : bubbleFor(live, acknowledged, waitMessage(PROJECT, detail, message), detail, name);
   const bubbleShown = bubble !== null && !hidesBubble(moment?.id ?? null, bubble.alert || saying !== null);
   // A moment's frames when the sheet has them; otherwise the state's pose, moved by code.
-  const momentFrames = moment ? momentAnim(moment.id, sheet) : null;
+  // A wince is the error pose, as chosen in Settings.
+  const momentFrames =
+    moment?.id === "oops" ? poseOnSheet(anims.error, ANIMS.error, sheet) : moment ? momentAnim(moment.id, sheet) : null;
   // A Page B loop that fits the moment (reading, searching, deep focus, worried, talking).
   const now = Date.now();
   const loop =

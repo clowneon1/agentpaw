@@ -105,8 +105,8 @@ character in the same window. See the build order for what else is done.
 4. Page B triggers. **Done** (app/src/life.ts): reading for Read and WebFetch, searching for
    Grep, Glob and WebSearch, deep focus after 3 minutes of work, sleepy owl working 23:00-05:00,
    worried after 2 minutes of waiting, talk while saying something, start-work on the first
-   tool after a prompt, phew after a 5-minute task, big celebration after 15 minutes, comfort
-   when errors repeat, morning stretch on the first morning wake-up, love after 5 pets in 2
+   tool after a prompt, phew after a 2-minute task, big celebration after 8 minutes, a wince
+   (the error pose, no alert) when a tool fails, comfort when errors or failed tools repeat, morning stretch on the first morning wake-up, love after 5 pets in 2
    minutes, waving at a friend when another pet appears, and idle fidgets (scratch, daydream,
    ball, sneeze), the first after 35 to 60 seconds, then every 1 to 2.5 minutes. All fall back to the state's own pose.
 5. Avatar creator, prompts per generator, checks with fix prompts, `.agentpaw` files.

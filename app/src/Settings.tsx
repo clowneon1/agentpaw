@@ -1105,7 +1105,7 @@ interface PlanView {
   backup: string | null;
 }
 
-/** What a plan adds or removes, in words: "7 hooks and /hatch, /release". */
+/** What a plan adds or removes, in words: "8 hooks and /hatch, /release". */
 function planText(plan: PlanView): string {
   const hooks = plan.events.length ? `${plan.events.length} ${plan.events.length === 1 ? "hook" : "hooks"}` : "";
   const commands = plan.commands.map((c) => `/${c}`).join(", ");
@@ -1183,7 +1183,7 @@ function HooksTab() {
       <div className="group">
         <h2>Claude Code hooks</h2>
         <p className="lead">
-          The pet listens to seven Claude Code hooks. They run agentpaw itself; nothing else is needed. Other hooks in
+          The pet listens to eight Claude Code hooks. They run agentpaw itself; nothing else is needed. Other hooks in
           the file are kept. A backup of the file is made before any change.
         </p>
         <p className="lead">

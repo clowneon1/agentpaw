@@ -25,8 +25,8 @@ export const FOCUS_AFTER_MS = 3 * 60_000;
 /** Waiting for the user this long turns eager waving into a worried look. */
 export const WORRIED_AFTER_MS = 2 * 60_000;
 /** A finished task this long gets a relieved phew, and a very long one a big celebration. */
-export const PHEW_AFTER_MS = 5 * 60_000;
-export const CELEBRATE_AFTER_MS = 15 * 60_000;
+export const PHEW_AFTER_MS = 2 * 60_000;
+export const CELEBRATE_AFTER_MS = 8 * 60_000;
 
 export interface LoopContext {
   tool: string | null; // the tool in use while working
@@ -63,6 +63,18 @@ export function successMoment(busyMs: number): MomentId | null {
   if (busyMs >= CELEBRATE_AFTER_MS) return "celebrate";
   if (busyMs >= PHEW_AFTER_MS) return "phew";
   return null;
+}
+
+/** A tool failed: the pet winces, and comforts you after `count` failures inside `windowMs`.
+ * Returns the failures to remember, which start over once it has comforted you. */
+export function toolFailed(
+  earlier: number[],
+  now: number,
+  count: number,
+  windowMs: number,
+): { times: number[]; moment: "oops" | "comfort" } {
+  const times = [...earlier.filter((t) => now - t <= windowMs), now];
+  return times.length >= count ? { times: [], moment: "comfort" } : { times, moment: "oops" };
 }
 
 /** "YYYY-MM-DD" in local time, for once-a-day moments. */
@@ -124,6 +136,7 @@ export const MOMENT_EFFECT: Partial<Record<MomentId, EffectId>> = {
   celebrate: "confetti",
   hatched: "confetti",
   phew: "sweat",
+  oops: "sweat",
   exhausted: "sweat",
 };
 

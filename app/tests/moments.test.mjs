@@ -7,6 +7,7 @@ import {
   MAX_LEAN,
   clickMoment,
   hidesBubble,
+  isTouch,
   leanFor,
   momentAnim,
   momentMs,
@@ -25,7 +26,7 @@ test("every moment is a sheet action: life and touch on Page A's right half, the
   for (const id of Object.keys(MOMENTS)) {
     const action = ACTIONS.find((a) => a.id === (MOMENTS[id].frames ?? id));
     assert.ok(action, id);
-    if (action.page === 0 && id !== "hatched") assert.equal(action.half, 1, id);
+    if (action.page === 0 && id !== "hatched" && !MOMENTS[id].frames) assert.equal(action.half, 1, id);
   }
 });
 
@@ -59,6 +60,12 @@ test("a worn-out pet plays the phew frames slowly, or droops in code without the
   assert.ok(momentMs("exhausted", full) > momentMs("phew", full));
   assert.ok(playable("exhausted", CLASSIC) && playable("exhausted", PAGE_A));
   assert.ok(INTERACTION.tiredClickCount > INTERACTION.rapidClickCount, "tickles come first");
+});
+
+test("a wince plays on every sheet, and is no reaction to touch", () => {
+  assert.deepEqual(momentAnim("oops", CLASSIC), { row: 6, start: 0, frames: 8, fps: MOMENTS.oops.fps });
+  assert.equal(hidesBubble("oops", false), false);
+  assert.ok(isTouch("petted") && !isTouch("oops") && !isTouch(null));
 });
 
 test("a click pets the pet in every awake state, tickles when nagged, and wakes a sleeper", () => {

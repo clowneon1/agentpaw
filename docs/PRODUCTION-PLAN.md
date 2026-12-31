@@ -113,7 +113,7 @@ It drives the installed app's real windows and hook command, in a data folder of
 4. A click while working shows the summary and she reacts. Held, she is picked up until you let go, then lands.
 5. A changed timing applies without a restart. 7. It is saved to `settings.json`.
 6. A bad sheet is refused with a reason; a good one is saved and used.
-9. Hooks: seven in the preview, a backup, other settings kept, the installed command reaches the pet without Node, and removal leaves nothing.
+9. Hooks: eight in the preview, a backup, other settings kept, the installed command reaches the pet without Node, and removal leaves nothing.
 10. No pet for a project until it is hatched: from the terminal, from an active project in Settings, or by folder. A second pet is refused. Release closes the window and the app keeps running.
 11. A moved pet comes back to its spot after a restart.
 13. Start with Windows adds and removes its Run entry.

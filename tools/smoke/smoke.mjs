@@ -417,12 +417,12 @@ await check("6. a bad sheet is refused with a reason; a good one is saved and us
   must((await settings.invoke("list_pets")).find((p) => p.project === "web").avatar === saved.id, "not applied");
   return why;
 });
-await check("9. hooks: seven in the preview, installed with a backup, and the installed command works", async () => {
+await check("9. hooks: eight in the preview, installed with a backup, and the installed command works", async () => {
   const folder = path.join(home, "hooked"), file = path.join(folder, ".claude", "settings.json");
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify({ model: "keep-me" }));
   const plan = await settings.invoke("hooks_preview", { scope: "project", folder, remove: false });
-  must(plan.events.length === 7, `${plan.events.length} events`);
+  must(plan.events.length === 8, `${plan.events.length} events`);
   must(!JSON.parse(fs.readFileSync(file, "utf8")).hooks, "the preview wrote to the file");
   const done = await settings.invoke("hooks_apply", { scope: "project", folder, remove: false });
   must(done.backup && fs.existsSync(done.backup), "no backup");

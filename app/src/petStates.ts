@@ -55,6 +55,7 @@ export interface PetView {
   tool?: string | null; // the tool in use while working ("Read", "Grep"); never its input
   born?: number | null; // when the pet was hatched, ms since 1970
   size?: number | null; // how large it is, in percent; missing is 100
+  failure?: number | null; // the latest failed tool; grows with each one
 }
 
 /** This window's view from the list. A project with no sessions is asleep. */

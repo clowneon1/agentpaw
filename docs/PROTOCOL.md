@@ -55,7 +55,7 @@ A small, local protocol that lets any tool tell the desktop pet what is happenin
 | `session.start` | Agent session began | `idle` (wave once) |
 | `prompt.submit` | User sent a prompt | `think` |
 | `tool.start` | Agent started a tool | `work` |
-| `tool.end` | Tool finished | `work` or `error` if `status: error` |
+| `tool.end` | Tool finished | `work`, also with `status: error`: the pet winces for a moment, with no alert |
 | `wait.input` | Agent needs user input or permission | `wait` |
 | `task.end` | Task finished | `success` (then `idle`) |
 | `error` | Something failed | `error` |
@@ -95,6 +95,7 @@ Claude Code runs hook commands at lifecycle points and passes event data as JSON
 | `UserPromptSubmit` | `prompt.submit` |
 | `PreToolUse` | `tool.start` (tool name only) |
 | `PostToolUse` | `tool.end` |
+| `PostToolUseFailure` | `tool.end` with `status: error`, or no status if the user stopped the tool |
 | `Notification` | `wait.input` |
 | `Stop` | `task.end` |
 | `SessionEnd` | `session.end` |

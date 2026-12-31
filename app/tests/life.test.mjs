@@ -23,11 +23,12 @@ import {
   pickFidget,
   stateEffect,
   successMoment,
+  toolFailed,
 } from "../src/life.ts";
 import { eggGrid, eggMs, pickEggRow, CSS_EGG_MS } from "../src/eggs.ts";
 import { ACTIONS } from "../src/actions.ts";
 import { MOMENTS } from "../src/moments.ts";
-import { NUDGE } from "../src/config.ts";
+import { CALM_ERRORS, NUDGE } from "../src/config.ts";
 
 const day = { tool: null, busyMs: 0, stateMs: 0, hour: 14 };
 
@@ -81,6 +82,18 @@ test("a finished or left task is over, and a new prompt starts a new one", () =>
   assert.equal(began("think", "work", "error", "idle", "think"), 5);
   assert.equal(began("think", "work", "idle", "think", "work"), 4, "interrupted, then asked again");
   assert.equal(began("think", "work", "think"), 1, "a prompt added while it works");
+});
+
+test("a failed tool makes the pet wince, and every third in a while comfort you", () => {
+  const { count, windowMs } = CALM_ERRORS;
+  let times = [];
+  const fail = (now) => {
+    const r = toolFailed(times, now, count, windowMs);
+    times = r.times;
+    return r.moment;
+  };
+  assert.deepEqual([1, 2, 3, 4, 5, 6].map(fail), ["oops", "oops", "comfort", "oops", "oops", "comfort"]);
+  assert.deepEqual([1, 2, 3].map((i) => fail(i * (windowMs + 1000))), ["oops", "oops", "oops"], "far apart");
 });
 
 test("the first fidget comes 35 to 60 seconds in, later ones less often", () => {

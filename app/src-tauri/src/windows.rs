@@ -265,6 +265,12 @@ pub fn fold(views: &[PetView], store: &Store) -> Vec<PetView> {
             } else {
                 views.iter().find(|v| &v.project == project)
             };
+            // The starter pet moves between projects, so it takes the latest failure of them all.
+            let failure = if project == STARTER {
+                views.iter().filter(|v| !store.hatched.contains(&v.project)).filter_map(|v| v.failure).max()
+            } else {
+                view.and_then(|v| v.failure)
+            };
             let (state, text, tool) = match view {
                 Some(view) if project == STARTER && !view.project.is_empty() => {
                     let text = view.text.as_ref().map(|t| format!("{}: {t}", view.project));
@@ -282,6 +288,7 @@ pub fn fold(views: &[PetView], store: &Store) -> Vec<PetView> {
                 tool,
                 born: store.born.get(project).copied(),
                 size: store.sizes.get(project).copied(),
+                failure,
             }
         })
         .collect()
@@ -935,7 +942,7 @@ mod tests {
     }
 
     fn view(state: PetState) -> PetView {
-        PetView { project: "p".into(), state, text: None, name: None, avatar: None, tool: None, born: None, size: None }
+        PetView { project: "p".into(), state, text: None, name: None, avatar: None, tool: None, born: None, size: None, failure: None }
     }
 
     #[test]
@@ -978,7 +985,7 @@ mod tests {
     }
 
     fn pv(project: &str, state: PetState) -> PetView {
-        PetView { project: project.into(), state, text: Some(format!("line {project}")), name: None, avatar: None, tool: None, born: None, size: None }
+        PetView { project: project.into(), state, text: Some(format!("line {project}")), name: None, avatar: None, tool: None, born: None, size: None, failure: None }
     }
 
     fn store_with(hatched: &[&str]) -> Store {
@@ -1011,6 +1018,8 @@ mod tests {
         hatch_in(&mut store, "api", None);
         store.born.insert("api".into(), 1_700_000_000_000);
         let working = PetView { tool: Some("Grep".into()), ..pv("api", PetState::Work) };
+        let failed = PetView { failure: Some(4), ..working.clone() };
+        assert_eq!(fold(&[failed], &store)[0].failure, Some(4));
         let shown = fold(&[working], &store);
         assert_eq!((shown[0].tool.as_deref(), shown[0].born), (Some("Grep"), Some(1_700_000_000_000)));
         let asleep = fold(&[], &store);
@@ -1064,6 +1073,8 @@ mod tests {
         assert_eq!(starter(&[]).state, PetState::Sleep);
         let view = |project: &str, state| PetView { project: project.into(), text: Some("busy".into()), ..view(state) };
         let views = [view("api", PetState::Wait), view("docs", PetState::Error), view("web", PetState::Work)];
+        let failed = |project: &str, state, failure| PetView { failure: Some(failure), ..view(project, state) };
+        assert_eq!(starter(&[failed("x", PetState::Wait, 2), failed("y", PetState::Work, 5)]).failure, Some(5));
         let shown = starter(&views);
         assert_eq!((shown.state, shown.text.as_deref()), (PetState::Error, Some("docs: busy")));
         // Its projects can still get their own pet, and its own place is never offered.
@@ -1085,7 +1096,7 @@ mod tests {
         let mut store = Store::default();
         hatch_in(&mut store, "quiet", Some("Nap"));
         let shown = fold(&[], &store);
-        assert_eq!(shown, vec![PetView { project: "quiet".into(), state: PetState::Sleep, text: None, name: Some("Nap".into()), avatar: None, tool: None, born: None, size: None }]);
+        assert_eq!(shown, vec![PetView { project: "quiet".into(), state: PetState::Sleep, text: None, name: Some("Nap".into()), avatar: None, tool: None, born: None, size: None, failure: None }]);
     }
 
     #[test]

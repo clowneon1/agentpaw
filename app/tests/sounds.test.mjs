@@ -25,7 +25,7 @@ test("only states that matter to you make a sound, and repeated errors don't", (
 
 test("touch makes a sound; what the pet does by itself is silent", () => {
   for (const id of ["petted", "tickled", "picked-up", "landing", "hatched"]) assert.ok(momentSound(id), id);
-  for (const id of ["scratch", "sneeze", "fall-asleep", "start-work", "notice"]) assert.equal(momentSound(id), null, id);
+  for (const id of ["scratch", "sneeze", "fall-asleep", "start-work", "notice", "oops", "comfort"]) assert.equal(momentSound(id), null, id);
 });
 
 test("every sound is short and never harsh, and volume stays in range", () => {
