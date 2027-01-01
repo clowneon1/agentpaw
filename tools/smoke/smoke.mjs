@@ -556,7 +556,7 @@ await check("24. after a restart pets stay out of sight until Claude works or th
   await until("Claude's work shows its pet", async () => (await seen(pet)) === 1);
   const other = await petWindow("save");
   must((await seen(other)) === 0, "another project's pet showed too");
-  await other.invoke("plugin:event|emit", { event: "pets-wake", payload: null }); // what the tray's "Show sleeping pets" sends
+  await other.invoke("plugin:event|emit", { event: "pets-wake", payload: null }); // what the tray's "Show all pets" sends
   await until("asked for, it shows", async () => (await seen(other)) === 1);
   // Never fading means never hidden, at the start too.
   const s = await pet.invoke("get_settings");
@@ -566,38 +566,40 @@ await check("24. after a restart pets stay out of sight until Claude works or th
   await until("a pet that never fades shows at the start", async () => (await seen(pet)) === 1);
   await save(s.timings.hideAfterSecs);
 });
-await check("26. hidden, a pet stays away while Claude works, and shows while Claude needs you", async () => {
-  const seen = (p) => p.run(`Math.max(0, ...[...document.querySelectorAll(".pet-window > *")].map((e) => +getComputedStyle(e).opacity))`);
-  const shows = (what, want, p = pet) => until(what, async () => (await seen(p)) === want, 6000);
-  await shows("working, it shows", 1);
-  await pet.run(`document.querySelector(".pet-cat").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
-  await until("the menu opens", () => pet.run(`!!document.querySelector(".pet-menu")`));
-  await pet.run(`[...document.querySelectorAll(".pet-menu *")].find((e) => e.textContent === "Hide this pet" && !e.children.length).click()`);
-  await shows("it goes", 0);
-  for (const event of ["PreToolUse", "PostToolUseFailure", "Stop", "UserPromptSubmit"]) {
+await check("26. hidden, a pet stays away for the rest of the task, and comes back with the next prompt or when Claude needs you", async () => {
+  const seen = () => pet.run(`Math.max(0, ...[...document.querySelectorAll(".pet-window > *")].map((e) => +getComputedStyle(e).opacity))`);
+  const shows = (what, want) => until(what, async () => (await seen()) === want, 6000);
+  const hide = async () => {
+    await shows("it shows before it is hidden", 1);
+    await pet.run(`document.querySelector(".pet-cat").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
+    await until("the menu opens", () => pet.run(`!!document.querySelector(".pet-menu")`));
+    await pet.run(`[...document.querySelectorAll(".pet-menu *")].find((e) => e.textContent === "Hide this pet" && !e.children.length).click()`);
+    await shows("it goes", 0);
+  };
+  hook("PreToolUse", "api", { tool_name: "Bash" });
+  await hide();
+  for (const event of ["PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop", "SessionStart"]) {
     hook(event, "api", { tool_name: "Bash" });
     await sleep(500);
-    must((await seen(pet)) === 0, `it came back on ${event}`);
+    must((await seen()) === 0, `it came back on ${event}`);
   }
-  hook("Notification", "api");
-  await shows("Claude needs you, so it shows", 1);
+  must(cli(["say", "psst", "--project", "api"]).status === 0, "say failed");
+  await sleep(500);
+  must((await seen()) === 0, "it came back to say something");
+  hook("UserPromptSubmit", "api");
+  await shows("a prompt brings it back", 1);
   hook("PreToolUse", "api", { tool_name: "Bash" });
-  await shows("answered, it goes again", 0);
-  must(cli(["hatch", "--project", "api"]).status === 0, "hatch failed");
-  await shows("/hatch brings it back", 1);
+  await hide();
+  hook("Notification", "api");
+  await shows("Claude needs you, so it is back", 1);
   hook("PreToolUse", "api", { tool_name: "Bash" });
   await sleep(1800);
-  must((await seen(pet)) === 1, "it hid again after it was asked for");
-});
-await check("27. Hide sleeping pets sends only the sleepers away, and Show sleeping pets brings them back", async () => {
-  const seen = (p) => p.run(`Math.max(0, ...[...document.querySelectorAll(".pet-window > *")].map((e) => +getComputedStyle(e).opacity))`);
-  const sleeper = await petWindow("save");
-  await until("the sleeper shows", async () => (await seen(sleeper)) === 1);
-  await pet.invoke("plugin:event|emit", { event: "pets-hide-sleeping", payload: null }); // what the tray sends
-  await until("the sleeper goes", async () => (await seen(sleeper)) === 0, 6000);
-  must((await seen(pet)) === 1, "a working pet went too");
-  await pet.invoke("plugin:event|emit", { event: "pets-wake", payload: null });
-  await until("it is back", async () => (await seen(sleeper)) === 1, 6000);
+  must((await seen()) === 1, "it went away again by itself");
+  await hide();
+  must(cli(["hatch", "--project", "api"]).status === 0, "hatch failed");
+  await shows("/hatch brings it back", 1);
+  await hide();
+  hook("Stop", "api");
 });
 await check("10e. releasing a pet closes its window and the app keeps running", async () => {
   const open = (await pages()).length;

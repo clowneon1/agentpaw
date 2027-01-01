@@ -226,9 +226,8 @@ function App() {
   const [settingsAvatar, setSettingsAvatar] = useState<string | null>(null); // the avatar setting
   const [saying, setSaying] = useState<string | null>(null); // a message from `agentpaw say`
   const [away, setAway] = useState(STARTS_AWAY); // faded away while asleep; clicks pass through
-  const [hidden, setHidden] = useState(false); // the user hid it; it shows when Claude needs them
-  const [hideNow, setHideNow] = useState(false); // tray "Hide sleeping pets"
-  const [wakeKey, setWakeKey] = useState(0); // bumped by the tray's "Show sleeping pets"
+  const [hidden, setHidden] = useState(false); // the user sent it away until there is work again
+  const [wakeKey, setWakeKey] = useState(0); // bumped by the tray's "Show all pets"
   const [idleSleepMs, setIdleSleepMs] = useState(120_000);
   const [hideAfterMs, setHideAfterMs] = useState(180_000);
   const [loadedSheet, setLoadedSheet] = useState<Sheet | null>(null);
@@ -391,20 +390,17 @@ function App() {
       setCueKey((k) => k + 1);
       sayTimer = window.setTimeout(() => setSaying(null), SAY_MS);
     });
-    // Tray "Show sleeping pets", or `/hatch` for this pet: come back, and start the hide time again.
+    // Tray "Show all pets", or `/hatch` for this pet: come back, and start the hide time again.
     // Listens as this window: a plain `listen` also hears what is sent to another pet.
     const unlistenWake = getCurrentWebviewWindow().listen("pets-wake", () => {
       setAway(false);
-      setHideNow(false);
       setWakeKey((k) => k + 1);
     });
-    const unlistenHide = listen("pets-hide-sleeping", () => setHideNow(true));
     return () => {
       unlisten.then((stop) => stop()).catch(() => {});
       unlistenSettings.then((stop) => stop()).catch(() => {});
       unlistenSay.then((stop) => stop()).catch(() => {});
       unlistenWake.then((stop) => stop()).catch(() => {});
-      unlistenHide.then((stop) => stop()).catch(() => {});
       window.clearTimeout(sayTimer);
     };
   }, []);
@@ -586,7 +582,7 @@ function App() {
     play("picked-up");
   };
 
-  // Hidden by the user: a small wave, then it is gone until Claude needs them or it is asked for.
+  // Hidden by the user: a small wave, then it is gone until there is work again or it is asked for.
   // The app lets clicks pass at once.
   useEffect(() => {
     if (!hidden) return;
@@ -602,14 +598,9 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hidden]);
 
-  // "Hide sleeping pets" is for the pets asleep at that moment.
-  useEffect(() => {
-    if (hideNow && (live !== "sleep" || away)) setHideNow(false);
-  }, [hideNow, live, away]);
-
   // A pet asleep for the hide time fades away; its window lets clicks pass through.
   useEffect(() => {
-    const delay = away || hidden ? null : fadeAfterMs(live, hideAfterMs, saying !== null, hideNow);
+    const delay = away || hidden ? null : fadeAfterMs(live, hideAfterMs, saying !== null);
     if (delay === null) return;
     // A small sleepy wave goodbye first, when the sheet has it.
     const byeMs = momentAnim("bye", sheet) ? momentMs("bye", sheet) ?? 0 : 0;
@@ -625,7 +616,7 @@ function App() {
       window.clearTimeout(timer);
       window.clearTimeout(goTimer);
     };
-  }, [live, hideAfterMs, saying, away, hidden, hideNow, wakeKey, sheet]);
+  }, [live, hideAfterMs, saying, away, hidden, wakeKey, sheet]);
 
   // Now and then an idle pet fidgets: scratches, daydreams, plays with a ball, sneezes.
   useEffect(() => {
@@ -865,7 +856,7 @@ function App() {
   } as CSSProperties;
 
   return (
-    <main className={away && saying === null ? "pet-window pet-away" : "pet-window"} style={places} onContextMenu={openMenu} onPointerUp={() => press.released()}>
+    <main className={away && (saying === null || hidden) ? "pet-window pet-away" : "pet-window"} style={places} onContextMenu={openMenu} onPointerUp={() => press.released()}>
       {ready && bubble && bubbleShown && !menuOpen && (
         <div
           className={bubble.alert ? "pet-bubble pet-bubble-alert" : "pet-bubble"}

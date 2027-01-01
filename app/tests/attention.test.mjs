@@ -99,9 +99,3 @@ test("only a sleeping pet fades, after the hide time, and never while saying som
   assert.equal(fadeAfterMs("sleep", 300_000, true), null);
   for (const s of ["idle", "think", "work", "wait", "success", "error"]) assert.equal(fadeAfterMs(s, 300_000, false), null, s);
 });
-
-test("Hide sleeping pets fades a sleeper at once, also when it never fades by itself, and no other", () => {
-  assert.equal(fadeAfterMs("sleep", 180_000, false, true), 0);
-  assert.equal(fadeAfterMs("sleep", 0, false, true), 0);
-  for (const s of ["idle", "think", "work", "wait", "success", "error"]) assert.equal(fadeAfterMs(s, 180_000, false, true), null, s);
-});

@@ -4,11 +4,11 @@
 //!
 //! A pet asleep for the hide time fades away: its window turns see-through and lets clicks
 //! pass (it is not hidden, so showing it again never takes the focus). It comes back when its
-//! project is active again, or from the tray's "Show sleeping pets". The pets start that way too, so
+//! project is active again, or from the tray's "Show all pets". The pets start that way too, so
 //! signing in to Windows puts none on the screen.
 //!
-//! A pet hidden by the user ("Hide this pet") fades away too, whatever Claude does, and comes back
-//! only while Claude needs the user, or when it is asked for. Not remembered after a restart.
+//! The user can also send a pet away at once ("Hide this pet", "Hide all pets"). It comes back with
+//! the next prompt, or when Claude needs the user.
 //!
 //! Windows are opened on the main thread, at most one per project, and no more than the
 //! `max_pet_windows` setting in total. Each pet remembers where it was left.
@@ -50,8 +50,8 @@ pub struct Pets {
     opened: Mutex<HashSet<String>>,
     /// Pets that have faded away: their windows let clicks pass through.
     away: Mutex<HashSet<String>>,
-    /// Pets the user hid. True for one hidden while Claude was waiting: it stays away for that wait too.
-    hidden: Mutex<HashMap<String, bool>>,
+    /// Pets the user sent away, each with the last state seen since.
+    hidden: Mutex<HashMap<String, PetState>>,
     /// Pets whose windows let the mouse pass now: faded, or the mouse is beside the pet.
     passing: Mutex<HashSet<String>>,
     /// Whether a mouse button was down at the last look.
@@ -87,23 +87,30 @@ impl Pets {
 
     pub fn remember(&self, views: &[PetView]) {
         *self.last.lock().unwrap() = views.to_vec();
+        let now = self.shown();
+        self.hidden.lock().unwrap().retain(|project, seen| {
+            let state = now.iter().find(|v| &v.project == project).map_or(PetState::Sleep, |v| v.state);
+            let before = std::mem::replace(seen, state);
+            !brings_back(before, state)
+        });
     }
 
     /// What the pet windows show: one view per hatched pet.
     pub fn shown(&self) -> Vec<PetView> {
         let store = self.store.lock().unwrap().clone();
         let mut views = fold(&self.last.lock().unwrap(), &store);
-        let mut hidden = self.hidden.lock().unwrap();
+        let hidden = self.hidden.lock().unwrap();
         for view in &mut views {
-            view.hidden = stays_hidden(&mut hidden, &view.project, view.state);
+            view.hidden = hidden.contains_key(&view.project);
         }
         views
     }
 
-    /// The user hides a pet, for this wait too if Claude is waiting now.
-    fn hide(&self, project: &str) {
-        let waits = self.shown().iter().any(|v| v.project == project && v.state == PetState::Wait);
-        self.hidden.lock().unwrap().insert(project.to_string(), waits);
+    /// Sends away one pet, or all of them.
+    fn hide(&self, only: Option<&str>) {
+        let now = self.shown();
+        let chosen = now.into_iter().filter(|v| only.is_none_or(|project| v.project == project));
+        self.hidden.lock().unwrap().extend(chosen.map(|v| (v.project, v.state)));
     }
 
     /// Every hatched pet with its name, in project order.
@@ -176,14 +183,16 @@ impl Pets {
     }
 }
 
-/// Whether a pet the user hid stays out of sight in this state. It shows while Claude waits for the
-/// user, unless it was hidden during that same wait.
-fn stays_hidden(hidden: &mut HashMap<String, bool>, project: &str, state: PetState) -> bool {
-    let Some(this_wait) = hidden.get_mut(project) else { return false };
-    if state != PetState::Wait {
-        *this_wait = false;
-    }
-    state != PetState::Wait || *this_wait
+/// Whether a pet the user sent away comes back as its state changes: for a new prompt, work that
+/// starts from rest, or something the user must see. The rest of the task it was hidden in does not.
+fn brings_back(before: PetState, now: PetState) -> bool {
+    use PetState::{Error, Idle, Sleep, Success, Think, Wait, Work};
+    now != before
+        && match now {
+            Think | Wait | Error => true, // only a prompt makes Claude think
+            Work => matches!(before, Sleep | Idle | Success),
+            Sleep | Idle | Success => false,
+        }
 }
 
 /// A pet and its name, for the Settings list.
@@ -501,18 +510,17 @@ pub fn set_away(app: &AppHandle, project: &str, away: bool) {
 
 /// "Hide this pet" in its menu. Main thread only.
 pub fn hide(app: &AppHandle, project: &str) {
-    app.state::<Pets>().hide(project);
+    app.state::<Pets>().hide(Some(project));
     publish(app);
 }
 
-/// Tray "Hide sleeping pets": each pet that is asleep fades away now instead of after its hide
-/// time. The pages know which are: a pet woken by touch is not. Main thread only.
-pub fn hide_sleeping(app: &AppHandle) {
-    use tauri::Emitter;
-    let _ = app.emit("pets-hide-sleeping", ());
+/// Tray "Hide all pets". Main thread only.
+pub fn hide_all(app: &AppHandle) {
+    app.state::<Pets>().hide(None);
+    publish(app);
 }
 
-/// Tray "Show sleeping pets": every faded pet comes back and starts its hide time again, and so
+/// Tray "Show all pets": every faded pet comes back and starts its hide time again, and so
 /// does every pet the user hid.
 /// Main thread only.
 pub fn wake_all(app: &AppHandle) {
@@ -922,29 +930,42 @@ pub fn open_settings(app: &AppHandle, welcome: bool) -> Result<(), String> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn a_hidden_pet_shows_only_while_claude_waits_for_the_user() {
+    /// Whether a pet hidden in the first state is still hidden after each of the others.
+    fn hidden_through(states: &[PetState]) -> Vec<bool> {
         let pets = Pets::new(PathBuf::from("no-such-file"));
-        pets.store.lock().unwrap().hatched.extend(["p".to_string(), "other".to_string()]);
-        let hidden = |state| {
-            pets.remember(&[view(state)]);
-            let shown = pets.shown();
-            assert!(!shown.iter().any(|v| v.project == "other" && v.hidden), "only the one that was hidden");
-            shown.iter().find(|v| v.project == "p").unwrap().hidden
+        pets.store.lock().unwrap().hatched.insert("p".to_string());
+        pets.remember(&[view(states[0])]);
+        pets.hide(Some("p"));
+        assert!(pets.shown()[0].hidden);
+        let after = |state: &PetState| {
+            pets.remember(&[view(*state)]);
+            pets.shown()[0].hidden
         };
-        assert!(!hidden(PetState::Work));
-        pets.hide("p");
-        for state in [PetState::Work, PetState::Think, PetState::Success, PetState::Error, PetState::Idle, PetState::Sleep] {
-            assert!(hidden(state), "{state:?}");
-        }
-        assert!(!hidden(PetState::Wait), "Claude needs the user");
-        assert!(hidden(PetState::Work), "answered: out of sight again");
+        states[1..].iter().map(after).collect()
+    }
 
-        assert!(!hidden(PetState::Wait));
-        pets.hide("p");
-        assert!(hidden(PetState::Wait) && hidden(PetState::Wait), "hidden during this wait");
-        assert!(hidden(PetState::Work));
-        assert!(!hidden(PetState::Wait), "the next wait shows it");
+    #[test]
+    fn a_hidden_pet_stays_away_until_there_is_new_work() {
+        use PetState::{Error, Idle, Sleep, Success, Think, Wait, Work};
+        assert_eq!(hidden_through(&[Success, Idle, Sleep, Idle, Think]), [true, true, true, false], "done for the day, then a prompt");
+        assert_eq!(hidden_through(&[Think, Work, Success, Idle, Sleep]), [true; 4], "the rest of the task");
+        assert_eq!(hidden_through(&[Work, Work, Wait]), [true, false], "Claude needs the user");
+        assert_eq!(hidden_through(&[Wait, Wait, Work, Wait]), [true, true, false], "hidden while it waits: the next wait");
+        assert_eq!(hidden_through(&[Work, Success, Think, Work, Success]), [true, false, false, false], "back is back");
+        assert_eq!(hidden_through(&[Sleep, Work]), [false]);
+        assert_eq!(hidden_through(&[Work, Error]), [false]);
+    }
+
+    #[test]
+    fn hide_all_sends_every_pet_away_and_each_comes_back_for_its_own_work() {
+        let pets = Pets::new(PathBuf::from("no-such-file"));
+        pets.store.lock().unwrap().hatched.extend(["p".to_string(), "asleep".to_string()]);
+        pets.remember(&[view(PetState::Success)]);
+        pets.hide(None);
+        let hidden = || pets.shown().into_iter().map(|v| (v.project, v.hidden)).collect::<Vec<_>>();
+        assert_eq!(hidden(), [("asleep".to_string(), true), ("p".to_string(), true)]);
+        pets.remember(&[view(PetState::Think)]);
+        assert_eq!(hidden(), [("asleep".to_string(), true), ("p".to_string(), false)]);
     }
 
     #[cfg(windows)]

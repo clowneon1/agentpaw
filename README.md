@@ -40,10 +40,10 @@ Click the pet to pet it, hold it to pick it up and drag it anywhere, right-click
 which also has a slider for its size.
 
 When agentpaw starts, your pets stay out of sight. Each one appears when Claude Code starts working in its
-project, or all of them when you choose **Show sleeping pets** in the tray.
+project, or all of them when you choose **Show all pets** in the tray.
 
-In the way? **Hide this pet** in its menu sends it off. It comes back while Claude needs you, or when you
-choose **Show sleeping pets** or type `/hatch`. **Hide sleeping pets** in the tray clears away the sleepers.
+Done for now? **Hide this pet** in its menu sends it away at once, and **Hide all pets** in the tray does
+the same for all of them. Each comes back with your next prompt, or when Claude needs you.
 
 Sounds are off until you turn them on in **Settings › Sounds**.
 

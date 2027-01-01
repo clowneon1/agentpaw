@@ -93,7 +93,7 @@ pub struct PetView {
     /// The project's latest failed tool, as a number that grows with each one. The work goes on,
     /// so this is not a state: the pet only winces.
     pub failure: Option<u64>,
-    /// The user hid this pet, and Claude does not need them now. Set by the window layer.
+    /// The user sent this pet away until there is work again. Set by the window layer.
     pub hidden: bool,
 }
 

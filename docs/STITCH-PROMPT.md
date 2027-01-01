@@ -243,8 +243,8 @@ The alert bubble must be recognisable from across the desk without being aggress
 Two small menus in the same style.
 
 1. The pet's right-click menu, opening to the right of the pet: a small heading "Pet", then
-   "Settings…" and "Release this pet".
-2. The Windows tray menu: "Hatch a pet…", "Show sleeping pets", "Settings…", "Quit agentpaw".
+   "Settings…", "Hide this pet" and "Release this pet".
+2. The Windows tray menu: "Hatch a pet…", "Show all pets", "Hide all pets", "Settings…", "Quit agentpaw".
    Also show the tray tooltip: "agentpaw: 1 waiting for you, 2 working".
 
 The tray menu is drawn by Windows, so keep it plain: show order and wording only.

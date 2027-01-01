@@ -366,7 +366,7 @@ async fn release_pet(app: tauri::AppHandle, project: String) -> Result<(), Strin
     on_main(&app, move |app| windows::release(app, &project))
 }
 
-/// The user hides a pet: it comes back when Claude needs them, or when asked for.
+/// Sends a pet away until there is work again.
 #[tauri::command]
 async fn hide_pet(app: tauri::AppHandle, project: String) -> Result<(), String> {
     on_main(&app, move |app| windows::hide(app, &project))
@@ -444,8 +444,8 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::menu::{Menu, MenuItem};
     use tauri::tray::{TrayIconBuilder, TrayIconEvent};
     let hatch = MenuItem::with_id(app, "hatch", "Hatch a pet…", true, None::<&str>)?;
-    let wake = MenuItem::with_id(app, "wake", "Show sleeping pets", true, None::<&str>)?;
-    let hide = MenuItem::with_id(app, "hide-sleeping", "Hide sleeping pets", true, None::<&str>)?;
+    let wake = MenuItem::with_id(app, "wake", "Show all pets", true, None::<&str>)?;
+    let hide = MenuItem::with_id(app, "hide-all", "Hide all pets", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit agentpaw", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&hatch, &wake, &hide, &settings, &quit])?;
@@ -464,7 +464,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
             // The hatch form is on the Pet tab, which Settings opens on.
             "settings" | "hatch" => settings_from_tray(app),
             "wake" => windows::wake_all(app),
-            "hide-sleeping" => windows::hide_sleeping(app),
+            "hide-all" => windows::hide_all(app),
             "quit" => app.exit(0),
             _ => {}
         });
