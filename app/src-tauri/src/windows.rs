@@ -4,13 +4,16 @@
 //!
 //! A pet asleep for the hide time fades away: its window turns see-through and lets clicks
 //! pass (it is not hidden, so showing it again never takes the focus). It comes back when its
-//! project is active again, or from the tray's "Show sleeping pets". The pets start that way too, so
+//! project is active again, or from the tray's "Show all pets". The pets start that way too, so
 //! signing in to Windows puts none on the screen.
+//!
+//! The user can also send a pet away at once ("Hide this pet", "Hide all pets"). It comes back with
+//! the next prompt, or when Claude needs the user.
 //!
 //! Windows are opened on the main thread, at most one per project, and no more than the
 //! `max_pet_windows` setting in total. Each pet remembers where it was left.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::RangeInclusive;
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -47,6 +50,8 @@ pub struct Pets {
     opened: Mutex<HashSet<String>>,
     /// Pets that have faded away: their windows let clicks pass through.
     away: Mutex<HashSet<String>>,
+    /// Pets the user sent away, each with the last state seen since.
+    hidden: Mutex<HashMap<String, PetState>>,
     /// Pets whose windows let the mouse pass now: faded, or the mouse is beside the pet.
     passing: Mutex<HashSet<String>>,
     /// Whether a mouse button was down at the last look.
@@ -63,6 +68,7 @@ impl Pets {
         Pets {
             opened: Mutex::new(HashSet::new()),
             away: Mutex::new(HashSet::new()),
+            hidden: Mutex::new(HashMap::new()),
             passing: Mutex::new(HashSet::new()),
             mouse_down: AtomicBool::new(false),
             last: Mutex::new(Vec::new()),
@@ -81,12 +87,30 @@ impl Pets {
 
     pub fn remember(&self, views: &[PetView]) {
         *self.last.lock().unwrap() = views.to_vec();
+        let now = self.shown();
+        self.hidden.lock().unwrap().retain(|project, seen| {
+            let state = now.iter().find(|v| &v.project == project).map_or(PetState::Sleep, |v| v.state);
+            let before = std::mem::replace(seen, state);
+            !brings_back(before, state)
+        });
     }
 
     /// What the pet windows show: one view per hatched pet.
     pub fn shown(&self) -> Vec<PetView> {
         let store = self.store.lock().unwrap().clone();
-        fold(&self.last.lock().unwrap(), &store)
+        let mut views = fold(&self.last.lock().unwrap(), &store);
+        let hidden = self.hidden.lock().unwrap();
+        for view in &mut views {
+            view.hidden = hidden.contains_key(&view.project);
+        }
+        views
+    }
+
+    /// Sends away one pet, or all of them.
+    fn hide(&self, only: Option<&str>) {
+        let now = self.shown();
+        let chosen = now.into_iter().filter(|v| only.is_none_or(|project| v.project == project));
+        self.hidden.lock().unwrap().extend(chosen.map(|v| (v.project, v.state)));
     }
 
     /// Every hatched pet with its name, in project order.
@@ -157,6 +181,18 @@ impl Pets {
             eprintln!("agentpaw: could not save pet positions: {e}");
         }
     }
+}
+
+/// Whether a pet the user sent away comes back as its state changes: for a new prompt, work that
+/// starts from rest, or something the user must see. The rest of the task it was hidden in does not.
+fn brings_back(before: PetState, now: PetState) -> bool {
+    use PetState::{Error, Idle, Sleep, Success, Think, Wait, Work};
+    now != before
+        && match now {
+            Think | Wait | Error => true, // only a prompt makes Claude think
+            Work => matches!(before, Sleep | Idle | Success),
+            Sleep | Idle | Success => false,
+        }
 }
 
 /// A pet and its name, for the Settings list.
@@ -289,6 +325,7 @@ pub fn fold(views: &[PetView], store: &Store) -> Vec<PetView> {
                 born: store.born.get(project).copied(),
                 size: store.sizes.get(project).copied(),
                 failure,
+                hidden: false,
             }
         })
         .collect()
@@ -321,10 +358,11 @@ pub fn publish(app: &AppHandle) {
     let _ = app.emit("pet-projects", &shown);
     for view in &shown {
         // Before opening, so an active project's pet doesn't start faded.
-        let back = view.state != PetState::Sleep && pets.away.lock().unwrap().remove(&view.project);
+        let back = view.state != PetState::Sleep && !view.hidden && pets.away.lock().unwrap().remove(&view.project);
+        let gone = view.hidden && pets.away.lock().unwrap().insert(view.project.clone());
         ensure_open(app, &view.project);
-        if back {
-            pass_clicks(app, &view.project, false);
+        if back || gone {
+            pass_clicks(app, &view.project, gone);
         }
     }
     if let Some(tray) = app.tray_by_id(TRAY_ID) {
@@ -470,14 +508,29 @@ pub fn set_away(app: &AppHandle, project: &str, away: bool) {
     pass_clicks(app, project, away);
 }
 
-/// Tray "Show sleeping pets": every faded pet comes back and starts its hide time again.
+/// "Hide this pet" in its menu. Main thread only.
+pub fn hide(app: &AppHandle, project: &str) {
+    app.state::<Pets>().hide(Some(project));
+    publish(app);
+}
+
+/// Tray "Hide all pets". Main thread only.
+pub fn hide_all(app: &AppHandle) {
+    app.state::<Pets>().hide(None);
+    publish(app);
+}
+
+/// Tray "Show all pets": every faded pet comes back and starts its hide time again, and so
+/// does every pet the user hid.
 /// Main thread only.
 pub fn wake_all(app: &AppHandle) {
     use tauri::Emitter;
+    app.state::<Pets>().hidden.lock().unwrap().clear();
     let faded: Vec<String> = app.state::<Pets>().away.lock().unwrap().drain().collect();
     for project in faded {
         pass_clicks(app, &project, false);
     }
+    publish(app); // tells the pages they are not hidden any more
     let _ = app.emit("pets-wake", ());
 }
 
@@ -591,6 +644,7 @@ fn open(app: &AppHandle, project: &str, slot: usize) {
             let pets = handle.state::<Pets>();
             pets.opened.lock().unwrap().remove(&owner);
             pets.away.lock().unwrap().remove(&owner);
+            pets.hidden.lock().unwrap().remove(&owner);
             pets.passing.lock().unwrap().remove(&owner);
             pets.save_now();
         }
@@ -669,6 +723,7 @@ pub fn hatch(app: &AppHandle, project: &str, name: Option<&str>, avatar: Option<
 /// Saves the pets and shows them, after `command_hatch`. Main thread only.
 pub fn show_hatched(app: &AppHandle, project: &str) {
     app.state::<Pets>().save_now();
+    app.state::<Pets>().hidden.lock().unwrap().remove(project);
     set_away(app, project, false);
     ensure_open(app, project);
     publish(app);
@@ -875,6 +930,44 @@ pub fn open_settings(app: &AppHandle, welcome: bool) -> Result<(), String> {
 mod tests {
     use super::*;
 
+    /// Whether a pet hidden in the first state is still hidden after each of the others.
+    fn hidden_through(states: &[PetState]) -> Vec<bool> {
+        let pets = Pets::new(PathBuf::from("no-such-file"));
+        pets.store.lock().unwrap().hatched.insert("p".to_string());
+        pets.remember(&[view(states[0])]);
+        pets.hide(Some("p"));
+        assert!(pets.shown()[0].hidden);
+        let after = |state: &PetState| {
+            pets.remember(&[view(*state)]);
+            pets.shown()[0].hidden
+        };
+        states[1..].iter().map(after).collect()
+    }
+
+    #[test]
+    fn a_hidden_pet_stays_away_until_there_is_new_work() {
+        use PetState::{Error, Idle, Sleep, Success, Think, Wait, Work};
+        assert_eq!(hidden_through(&[Success, Idle, Sleep, Idle, Think]), [true, true, true, false], "done for the day, then a prompt");
+        assert_eq!(hidden_through(&[Think, Work, Success, Idle, Sleep]), [true; 4], "the rest of the task");
+        assert_eq!(hidden_through(&[Work, Work, Wait]), [true, false], "Claude needs the user");
+        assert_eq!(hidden_through(&[Wait, Wait, Work, Wait]), [true, true, false], "hidden while it waits: the next wait");
+        assert_eq!(hidden_through(&[Work, Success, Think, Work, Success]), [true, false, false, false], "back is back");
+        assert_eq!(hidden_through(&[Sleep, Work]), [false]);
+        assert_eq!(hidden_through(&[Work, Error]), [false]);
+    }
+
+    #[test]
+    fn hide_all_sends_every_pet_away_and_each_comes_back_for_its_own_work() {
+        let pets = Pets::new(PathBuf::from("no-such-file"));
+        pets.store.lock().unwrap().hatched.extend(["p".to_string(), "asleep".to_string()]);
+        pets.remember(&[view(PetState::Success)]);
+        pets.hide(None);
+        let hidden = || pets.shown().into_iter().map(|v| (v.project, v.hidden)).collect::<Vec<_>>();
+        assert_eq!(hidden(), [("asleep".to_string(), true), ("p".to_string(), true)]);
+        pets.remember(&[view(PetState::Think)]);
+        assert_eq!(hidden(), [("asleep".to_string(), true), ("p".to_string(), false)]);
+    }
+
     #[cfg(windows)]
     #[test]
     fn a_mouse_message_carries_points_left_of_and_above_the_main_screen() {
@@ -942,7 +1035,7 @@ mod tests {
     }
 
     fn view(state: PetState) -> PetView {
-        PetView { project: "p".into(), state, text: None, name: None, avatar: None, tool: None, born: None, size: None, failure: None }
+        PetView { project: "p".into(), state, text: None, name: None, avatar: None, tool: None, born: None, size: None, failure: None, hidden: false }
     }
 
     #[test]
@@ -985,7 +1078,7 @@ mod tests {
     }
 
     fn pv(project: &str, state: PetState) -> PetView {
-        PetView { project: project.into(), state, text: Some(format!("line {project}")), name: None, avatar: None, tool: None, born: None, size: None, failure: None }
+        PetView { project: project.into(), state, text: Some(format!("line {project}")), name: None, avatar: None, tool: None, born: None, size: None, failure: None, hidden: false }
     }
 
     fn store_with(hatched: &[&str]) -> Store {
@@ -1096,7 +1189,7 @@ mod tests {
         let mut store = Store::default();
         hatch_in(&mut store, "quiet", Some("Nap"));
         let shown = fold(&[], &store);
-        assert_eq!(shown, vec![PetView { project: "quiet".into(), state: PetState::Sleep, text: None, name: Some("Nap".into()), avatar: None, tool: None, born: None, size: None, failure: None }]);
+        assert_eq!(shown, vec![PetView { project: "quiet".into(), state: PetState::Sleep, text: None, name: Some("Nap".into()), avatar: None, tool: None, born: None, size: None, failure: None, hidden: false }]);
     }
 
     #[test]

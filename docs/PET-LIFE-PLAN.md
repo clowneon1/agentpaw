@@ -13,11 +13,13 @@ shares the feelings of the work, and leaves politely when nobody is around.
 - No AI in the app. Sheets are cut and checked by pixel geometry. The user judges actions.
 
 ## Disappear and return (done)
-- Idle 2 min -> sleep. Asleep 3 min -> fades away (window see-through, clicks pass).
-  0 never fades. Both on the Timings tab.
-- Activity from that project's Claude Code hooks brings it back, with a hop.
-- Wait and error never sleep, so they never fade.
-- Tray: "Show sleeping pets". Tooltip counts "N pets yawning or sleeping".
+- Idle 2 min -> sleep. Asleep 3 min -> gone at once, no fade (window see-through, clicks pass).
+  0 never goes. Both on the Timings tab.
+- Activity from that project's Claude Code hooks brings it back: it wakes up.
+- Wait and error never sleep, so they never go away.
+- "Hide this pet" in its menu: it falls asleep and is gone, for the rest of the task. It comes back with the next prompt, when Claude needs you, or with "Show all pets" or `/hatch`.
+- Tray: "Hide all pets" does that for each of them. "Show all pets" wakes up every pet that is away.
+- Tray tooltip counts "N pets yawning or sleeping".
 - The nudge always comes before sleep (at most 2/3 of the sleep time, from idle start).
 
 ## Sheet: 2 pages of 9 x 16, stored as one 16 x 18 sheet
@@ -57,7 +59,7 @@ A shared sheet, 16 frames per row, one egg design per row (9 per page). Frames 1
 land, 4 still, 5-9 wobbles, 10-12 cracks, 13 top lifts, 14 puff, 15-16 puff fades. A hatch
 picks a random row (never the same twice running; the golden egg about 1 in 20), then plays
 the pet's "just hatched" pose and its first words ("Hi! I'm Flora!"). First hatch of a
-project only; restarts and returns use "pops in". All eggs share a cream shell base so the
+project only; restarts use "pops in", returns "wakes up". All eggs share a cream shell base so the
 eggshell hat on the newborn matches (golden is the rare exception).
 
 ## Code-side life (works with any sheet)
@@ -99,7 +101,7 @@ character in the same window. See the build order for what else is done.
    sleeping pet (this window only, for the idle-sleep time), drag = picked up leaning against
    the movement, put down = landing, idle to sleep = falls asleep, sleep to awake = wakes up.
    Sheets without the right half get code-drawn movement instead. **Also done:** pop-in (window
-   opens, or comes back from fading), bye (before fading), notice (mouse over a pet left alone
+   opens), notice (mouse over a pet left alone
    a minute), hatch (egg from public/eggs/eggs.png at random, or a code-drawn egg, then just
    hatched with confetti). Walking comes with wandering (step 7).
 4. Page B triggers. **Done** (app/src/life.ts): reading for Read and WebFetch, searching for
