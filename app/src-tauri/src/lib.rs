@@ -366,6 +366,12 @@ async fn release_pet(app: tauri::AppHandle, project: String) -> Result<(), Strin
     on_main(&app, move |app| windows::release(app, &project))
 }
 
+/// The user hides a pet: it comes back when Claude needs them, or when asked for.
+#[tauri::command]
+async fn hide_pet(app: tauri::AppHandle, project: String) -> Result<(), String> {
+    on_main(&app, move |app| windows::hide(app, &project))
+}
+
 /// Every hatched pet with its name, for the Settings list.
 #[tauri::command]
 fn list_pets(pets: tauri::State<'_, windows::Pets>) -> Vec<windows::NamedPet> {
@@ -439,9 +445,10 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
     use tauri::tray::{TrayIconBuilder, TrayIconEvent};
     let hatch = MenuItem::with_id(app, "hatch", "Hatch a pet…", true, None::<&str>)?;
     let wake = MenuItem::with_id(app, "wake", "Show sleeping pets", true, None::<&str>)?;
+    let hide = MenuItem::with_id(app, "hide-sleeping", "Hide sleeping pets", true, None::<&str>)?;
     let settings = MenuItem::with_id(app, "settings", "Settings…", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "Quit agentpaw", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&hatch, &wake, &settings, &quit])?;
+    let menu = Menu::with_items(app, &[&hatch, &wake, &hide, &settings, &quit])?;
     let tray = TrayIconBuilder::with_id(windows::TRAY_ID)
         .tooltip("agentpaw: all quiet")
         .menu(&menu)
@@ -457,6 +464,7 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
             // The hatch form is on the Pet tab, which Settings opens on.
             "settings" | "hatch" => settings_from_tray(app),
             "wake" => windows::wake_all(app),
+            "hide-sleeping" => windows::hide_sleeping(app),
             "quit" => app.exit(0),
             _ => {}
         });
@@ -518,6 +526,7 @@ pub fn run() {
             hatch_pet,
             projects_without_pet,
             release_pet,
+            hide_pet,
             rename_pet,
             set_pet_avatar,
             set_pet_size,

@@ -132,9 +132,10 @@ export function transitionMoment(from: PetState, to: PetState): MomentId | null 
   return null;
 }
 
-/** The moment a faded pet comes back with. One that is awake already plays its waking up. */
-export function returnMoment(live: PetState): MomentId | null {
-  return live === "sleep" ? "pop-in" : null;
+/** The moment a faded pet comes back with. One that wakes up already plays that; one the user hid
+ * may have been awake all along. */
+export function returnMoment(live: PetState, wasHidden: boolean): MomentId | null {
+  return live === "sleep" || wasHidden ? "pop-in" : null;
 }
 
 /**

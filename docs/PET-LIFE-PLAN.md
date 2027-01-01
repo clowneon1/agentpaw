@@ -17,7 +17,9 @@ shares the feelings of the work, and leaves politely when nobody is around.
   0 never fades. Both on the Timings tab.
 - Activity from that project's Claude Code hooks brings it back, with a hop.
 - Wait and error never sleep, so they never fade.
-- Tray: "Show sleeping pets". Tooltip counts "N pets yawning or sleeping".
+- Tray: "Hide sleeping pets" fades the sleepers now. "Show sleeping pets" brings back every faded pet and every hidden one.
+- "Hide this pet" in its menu: away whatever Claude does, except while Claude waits for you. Ends with "Show sleeping pets", `/hatch` or a restart.
+- Tray: Tooltip counts "N pets yawning or sleeping".
 - The nudge always comes before sleep (at most 2/3 of the sleep time, from idle start).
 
 ## Sheet: 2 pages of 9 x 16, stored as one 16 x 18 sheet

@@ -226,6 +226,8 @@ function App() {
   const [settingsAvatar, setSettingsAvatar] = useState<string | null>(null); // the avatar setting
   const [saying, setSaying] = useState<string | null>(null); // a message from `agentpaw say`
   const [away, setAway] = useState(STARTS_AWAY); // faded away while asleep; clicks pass through
+  const [hidden, setHidden] = useState(false); // the user hid it; it shows when Claude needs them
+  const [hideNow, setHideNow] = useState(false); // tray "Hide sleeping pets"
   const [wakeKey, setWakeKey] = useState(0); // bumped by the tray's "Show sleeping pets"
   const [idleSleepMs, setIdleSleepMs] = useState(120_000);
   const [hideAfterMs, setHideAfterMs] = useState(180_000);
@@ -345,6 +347,7 @@ function App() {
       const mine = viewFor(views, PROJECT);
       setState(mine.state);
       setDetail(mine.text);
+      setHidden(mine.hidden ?? false);
       if (mine.name) setName(mine.name); // kept while asleep, when the bridge sends no view
       setOwnAvatar(mine.avatar ?? null);
       setTool(mine.tool ?? null);
@@ -392,13 +395,16 @@ function App() {
     // Listens as this window: a plain `listen` also hears what is sent to another pet.
     const unlistenWake = getCurrentWebviewWindow().listen("pets-wake", () => {
       setAway(false);
+      setHideNow(false);
       setWakeKey((k) => k + 1);
     });
+    const unlistenHide = listen("pets-hide-sleeping", () => setHideNow(true));
     return () => {
       unlisten.then((stop) => stop()).catch(() => {});
       unlistenSettings.then((stop) => stop()).catch(() => {});
       unlistenSay.then((stop) => stop()).catch(() => {});
       unlistenWake.then((stop) => stop()).catch(() => {});
+      unlistenHide.then((stop) => stop()).catch(() => {});
       window.clearTimeout(sayTimer);
     };
   }, []);
@@ -427,7 +433,7 @@ function App() {
     setCueKey((k) => k + 1);
     const errors = live === "error" ? [...errorTimes.filter((t) => now - t <= CALM_ERRORS.windowMs), now] : errorTimes;
     if (live === "error") setErrorTimes(errors);
-    playSound(stateSound(live, isRepeatedErrors(errors, now, CALM_ERRORS.count, CALM_ERRORS.windowMs)), sound.current);
+    if (!hidden) playSound(stateSound(live, isRepeatedErrors(errors, now, CALM_ERRORS.count, CALM_ERRORS.windowMs)), sound.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [live]);
 
@@ -513,8 +519,10 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
   const wasAway = useRef(away);
+  const wasHidden = useRef(false); // when it went away
   useEffect(() => {
-    const back = returnMoment(live);
+    const back = returnMoment(live, wasHidden.current);
+    wasHidden.current = hidden;
     if (ready && wasAway.current && !away && back) playRef.current(back);
     wasAway.current = away;
   }, [away]);
@@ -578,9 +586,30 @@ function App() {
     play("picked-up");
   };
 
+  // Hidden by the user: a small wave, then it is gone until Claude needs them or it is asked for.
+  // The app lets clicks pass at once.
+  useEffect(() => {
+    if (!hidden) return;
+    if (menuOpen) closeMenu();
+    const byeMs = away || !momentAnim("bye", sheet) ? 0 : momentMs("bye", sheet) ?? 0;
+    if (byeMs > 0) playRef.current("bye");
+    const timer = window.setTimeout(() => setAway(true), byeMs);
+    return () => {
+      window.clearTimeout(timer);
+      setAway(false);
+      setWakeKey((k) => k + 1);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hidden]);
+
+  // "Hide sleeping pets" is for the pets asleep at that moment.
+  useEffect(() => {
+    if (hideNow && (live !== "sleep" || away)) setHideNow(false);
+  }, [hideNow, live, away]);
+
   // A pet asleep for the hide time fades away; its window lets clicks pass through.
   useEffect(() => {
-    const delay = away ? null : fadeAfterMs(live, hideAfterMs, saying !== null);
+    const delay = away || hidden ? null : fadeAfterMs(live, hideAfterMs, saying !== null, hideNow);
     if (delay === null) return;
     // A small sleepy wave goodbye first, when the sheet has it.
     const byeMs = momentAnim("bye", sheet) ? momentMs("bye", sheet) ?? 0 : 0;
@@ -596,7 +625,7 @@ function App() {
       window.clearTimeout(timer);
       window.clearTimeout(goTimer);
     };
-  }, [live, hideAfterMs, saying, away, wakeKey, sheet]);
+  }, [live, hideAfterMs, saying, away, hidden, hideNow, wakeKey, sheet]);
 
   // Now and then an idle pet fidgets: scratches, daydreams, plays with a ball, sneezes.
   useEffect(() => {
@@ -630,7 +659,7 @@ function App() {
 
   // Wandering: now and then an idle pet left alone walks a little way along the screen.
   useEffect(() => {
-    if (live !== "idle" || moment || menuOpen || walking || !INTERACTION.wanderEnabled) return;
+    if (live !== "idle" || away || moment || menuOpen || walking || !INTERACTION.wanderEnabled) return;
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       if (Date.now() - lastTouch.current < WANDER_UNTOUCHED_MS) return;
@@ -654,7 +683,7 @@ function App() {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [live, moment, menuOpen, walking]);
+  }, [live, away, moment, menuOpen, walking]);
 
   // A walk moves the window a little each frame, and stops for anything else.
   useEffect(() => {
@@ -687,11 +716,11 @@ function App() {
 
   // Any activity in its project brings a faded pet back (the app also stops passing clicks).
   useEffect(() => {
-    if (away && state !== "sleep") {
+    if (away && !hidden && state !== "sleep") {
       setAway(false);
       invoke("set_pet_away", { project: PROJECT, away: false }).catch(() => {});
     }
-  }, [away, state]);
+  }, [away, hidden, state]);
 
   // Idle nudge: checked on an interval, while the pet is idle and untouched. It always comes
   // before the pet falls asleep.
@@ -804,6 +833,11 @@ function App() {
     if (item.action === "open-settings") {
       invoke("open_settings").catch(() => {});
       closeMenu();
+      return;
+    }
+    if (item.action === "hide-pet") {
+      closeMenu();
+      invoke("hide_pet", { project: PROJECT }).catch(() => {});
       return;
     }
     if (item.action === "release-pet") {

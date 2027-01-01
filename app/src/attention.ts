@@ -78,9 +78,11 @@ export function nudgeAfterMs(configuredMs: number, idleSleepMs: number): number 
 
 /**
  * How long until a sleeping pet fades away, or null if it should stay. Only sleep fades, and
- * not while it is saying something. `hideAfterMs` 0 means never.
+ * not while it is saying something. `hideAfterMs` 0 means never. `now`: the user asked for it
+ * ("Hide sleeping pets").
  */
-export function fadeAfterMs(state: PetState, hideAfterMs: number, saying: boolean): number | null {
+export function fadeAfterMs(state: PetState, hideAfterMs: number, saying: boolean, now = false): number | null {
+  if (now && state === "sleep") return 0;
   return state === "sleep" && hideAfterMs > 0 && !saying ? hideAfterMs : null;
 }
 
