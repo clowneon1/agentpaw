@@ -132,12 +132,6 @@ export function transitionMoment(from: PetState, to: PetState): MomentId | null 
   return null;
 }
 
-/** The moment a faded pet comes back with. One that wakes up already plays that; one the user hid
- * may have been awake all along. */
-export function returnMoment(live: PetState, wasHidden: boolean): MomentId | null {
-  return live === "sleep" || wasHidden ? "pop-in" : null;
-}
-
 /**
  * The state a pet shows. A pet woken by touch stays awake (idle) for the idle-sleep time from
  * the touch, then falls asleep again. Any real state from Claude wins over it.

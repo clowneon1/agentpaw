@@ -55,7 +55,6 @@ import {
   momentAnim,
   momentMs,
   playable,
-  returnMoment,
   transitionMoment,
   wokenState,
   MOMENTS,
@@ -394,6 +393,7 @@ function App() {
     // Listens as this window: a plain `listen` also hears what is sent to another pet.
     const unlistenWake = getCurrentWebviewWindow().listen("pets-wake", () => {
       setAway(false);
+      setWokenAt(Date.now()); // awake for a while, not straight back to sleep
       setWakeKey((k) => k + 1);
     });
     return () => {
@@ -437,9 +437,9 @@ function App() {
 
   // Starts a moment, with its effect. A held pet stays held until it is put down.
   const play = (id: MomentId) => {
-    if (!playable(id, sheet)) return;
+    if (!playable(id, sheet) || (hidden && id !== "fall-asleep")) return;
     if (!press.held || id === "picked-up") playSound(momentSound(id), sound.current);
-    setMoment((m) => (m?.id === "picked-up" && id !== "landing" ? m : { id, key: (m?.key ?? 0) + 1 }));
+    setMoment((m) => ((m?.id === "picked-up" && id !== "landing") || (m?.id === "morning" && id === "wake-up") ? m : { id, key: (m?.key ?? 0) + 1 }));
     const effect = MOMENT_EFFECT[id];
     if (effect) showFx(effect);
   };
@@ -460,8 +460,9 @@ function App() {
 
   // The moment between two states: falls asleep, wakes up (a morning stretch the first time
   // each morning), gets to work, and a phew or a celebration after a long task.
+  // Before the paint, so the new pose isn't seen ahead of its moment.
   const lastLive = useRef(live);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const from = lastLive.current;
     lastLive.current = live;
     const now = Date.now();
@@ -508,18 +509,14 @@ function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [born, ready]);
 
-  // Popping in when the pet first shows (unless it is waking up already) and when a faded pet
-  // comes back.
+  // Popping in when the pet first shows, unless it is waking up already. One that was away wakes up.
   useLayoutEffect(() => {
     if (ready && !moment && !away) playRef.current("pop-in");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
   const wasAway = useRef(away);
-  const wasHidden = useRef(false); // when it went away
-  useEffect(() => {
-    const back = returnMoment(live, wasHidden.current);
-    wasHidden.current = hidden;
-    if (ready && wasAway.current && !away && back) playRef.current(back);
+  useLayoutEffect(() => {
+    if (ready && wasAway.current && !away) playRef.current("wake-up");
     wasAway.current = away;
   }, [away]);
 
@@ -582,41 +579,33 @@ function App() {
     play("picked-up");
   };
 
-  // Hidden by the user: a small wave, then it is gone until there is work again or it is asked for.
+  // Hidden by the user: it falls asleep, then it is gone until there is work again or it is asked for.
   // The app lets clicks pass at once.
   useEffect(() => {
     if (!hidden) return;
     if (menuOpen) closeMenu();
-    const byeMs = away || !momentAnim("bye", sheet) ? 0 : momentMs("bye", sheet) ?? 0;
-    if (byeMs > 0) playRef.current("bye");
-    const timer = window.setTimeout(() => setAway(true), byeMs);
+    const asleepMs = away || live === "sleep" ? 0 : momentMs("fall-asleep", sheet) ?? 0;
+    if (asleepMs > 0) playRef.current("fall-asleep");
+    const timer = window.setTimeout(() => setAway(true), asleepMs);
     return () => {
       window.clearTimeout(timer);
+      setMoment((m) => (m?.id === "fall-asleep" ? null : m));
       setAway(false);
       setWakeKey((k) => k + 1);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hidden]);
 
-  // A pet asleep for the hide time fades away; its window lets clicks pass through.
+  // A pet asleep for the hide time goes away; its window lets clicks pass through.
   useEffect(() => {
     const delay = away || hidden ? null : fadeAfterMs(live, hideAfterMs, saying !== null);
     if (delay === null) return;
-    // A small sleepy wave goodbye first, when the sheet has it.
-    const byeMs = momentAnim("bye", sheet) ? momentMs("bye", sheet) ?? 0 : 0;
-    let goTimer = 0;
     const timer = window.setTimeout(() => {
-      if (byeMs > 0) playRef.current("bye");
-      goTimer = window.setTimeout(() => {
-        setAway(true);
-        invoke("set_pet_away", { project: PROJECT, away: true }).catch(() => {});
-      }, byeMs);
+      setAway(true);
+      invoke("set_pet_away", { project: PROJECT, away: true }).catch(() => {});
     }, delay);
-    return () => {
-      window.clearTimeout(timer);
-      window.clearTimeout(goTimer);
-    };
-  }, [live, hideAfterMs, saying, away, hidden, wakeKey, sheet]);
+    return () => window.clearTimeout(timer);
+  }, [live, hideAfterMs, saying, away, hidden, wakeKey]);
 
   // Now and then an idle pet fidgets: scratches, daydreams, plays with a ball, sneezes.
   useEffect(() => {
@@ -772,7 +761,7 @@ function App() {
   // After a click, the cat relaxes into the neutral pose and shows the summary.
   const shownState = saying !== null ? SAY_POSE : poseFor(live, acknowledged);
   const bubble = saying !== null ? sayBubble(saying, name) : bubbleFor(live, acknowledged, waitMessage(PROJECT, detail, message), detail, name);
-  const bubbleShown = bubble !== null && !hidesBubble(moment?.id ?? null, bubble.alert || saying !== null);
+  const bubbleShown = bubble !== null && !hidden && !hidesBubble(moment?.id ?? null, bubble.alert || saying !== null);
   // A moment's frames when the sheet has them; otherwise the state's pose, moved by code.
   // A wince is the error pose, as chosen in Settings.
   const momentFrames =
@@ -874,6 +863,8 @@ function App() {
       <div
         key={cueKey}
         className={hops > 0 ? "pet-cat pet-hop" : "pet-cat"}
+        data-live={live}
+        data-moment={moment?.id}
         style={hops > 0 ? { animationIterationCount: hops } : undefined}
       >
         <div
