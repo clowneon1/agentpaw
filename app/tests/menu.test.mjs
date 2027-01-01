@@ -5,9 +5,9 @@ import { buildMenu, devStateFor, DEV_STATES } from "../src/menu.ts";
 
 const actions = (items) => items.filter((i) => i.kind === "action").map((i) => i.action);
 
-test("release builds show only Settings and Release, never the test actions", () => {
+test("release builds show only Settings, Hide and Release, never the test actions", () => {
   const items = buildMenu({ devAvailable: false, devActionsShown: true });
-  assert.deepEqual(actions(items), ["open-settings", "release-pet"]);
+  assert.deepEqual(actions(items), ["open-settings", "hide-pet", "release-pet"]);
   assert.ok(!items.some((i) => i.kind === "toggle"));
   assert.ok(items.some((i) => i.kind === "size"), "and the size");
 });
@@ -25,7 +25,7 @@ test("dev build shows the toggle when test actions are hidden", () => {
   const toggle = items.find((i) => i.kind === "toggle");
   assert.equal(toggle.checked, false);
   assert.equal(toggle.action, "toggle-dev-actions");
-  assert.deepEqual(actions(items), ["open-settings", "release-pet"]);
+  assert.deepEqual(actions(items), ["open-settings", "hide-pet", "release-pet"]);
 });
 
 test("dev build with test actions shown lists every state and Clear", () => {

@@ -27,14 +27,9 @@ body,
   cursor: grabbing;
 }
 
-/* Faded away after sleeping: see-through, and the app lets clicks pass the window. Coming
-   back reverses it. */
-.pet-window > * {
-  transition: opacity 0.8s ease, transform 0.8s ease;
-}
+/* Away: see-through at once, and the app lets clicks pass the window. */
 .pet-away > * {
   opacity: 0;
-  transform: scale(0.85);
   pointer-events: none;
 }
 
@@ -411,9 +406,6 @@ body,
 /* Windows "Animation effects" off: no hops, gentle movement, pulsing or blinking dot. The sprite still plays
    its pose, and alert bubbles keep their colour, so nothing is lost. */
 @media (prefers-reduced-motion: reduce) {
-  .pet-window > * {
-    transition: none;
-  }
   .pet-life {
     animation: none !important;
   }

@@ -556,8 +556,9 @@ await check("24. after a restart pets stay out of sight until Claude works or th
   await until("Claude's work shows its pet", async () => (await seen(pet)) === 1);
   const other = await petWindow("save");
   must((await seen(other)) === 0, "another project's pet showed too");
-  await other.invoke("plugin:event|emit", { event: "pets-wake", payload: null }); // what the tray's "Show sleeping pets" sends
+  await other.invoke("plugin:event|emit", { event: "pets-wake", payload: null }); // what the tray's "Show all pets" sends
   await until("asked for, it shows", async () => (await seen(other)) === 1);
+  await until("and it is awake", () => other.run(`document.querySelector(".pet-cat").dataset.live === "idle"`));
   // Never fading means never hidden, at the start too.
   const s = await pet.invoke("get_settings");
   const save = (hideAfterSecs) => pet.invoke("save_settings", { settings: { ...s, timings: { ...s.timings, hideAfterSecs } } });
@@ -565,6 +566,68 @@ await check("24. after a restart pets stay out of sight until Claude works or th
   await restart();
   await until("a pet that never fades shows at the start", async () => (await seen(pet)) === 1);
   await save(s.timings.hideAfterSecs);
+});
+await check("26. hidden, a pet falls asleep and stays away for the rest of the task, and wakes up with the next prompt or when Claude needs you, without a fade", async () => {
+  const seen = () => pet.run(`Math.max(0, ...[...document.querySelectorAll(".pet-window > *")].map((e) => +getComputedStyle(e).opacity))`);
+  const shows = (what, want) => until(what, async () => (await seen()) === want, 6000);
+  // Every opacity and moment drawn from now on.
+  const watch = () => pet.run(`(() => {
+    const seen = (window.__seen = { opacities: [], moments: [] });
+    const add = (list, v) => list.at(-1) === v || list.push(v);
+    const look = () => {
+      if (window.__seen !== seen) return;
+      const cat = document.querySelector(".pet-cat");
+      add(seen.opacities, +getComputedStyle(cat).opacity);
+      add(seen.moments, cat.dataset.moment ?? "");
+      requestAnimationFrame(look);
+    };
+    look();
+  })()`);
+  const only = async (moment, opacities) => {
+    const seen = await pet.run(`window.__seen`);
+    must(JSON.stringify(seen.opacities) === JSON.stringify(opacities), `it faded: ${seen.opacities}`);
+    must(seen.moments.includes(moment), `no ${moment}: ${seen.moments}`);
+    must(!seen.moments.some((m) => m === "bye" || m === "pop-in"), `it played ${seen.moments}`);
+  };
+  const back = async (what) => {
+    await shows(what, 1);
+    await sleep(300);
+    await only("wake-up", [0, 1]);
+  };
+  const hide = async () => {
+    await shows("it shows before it is hidden", 1);
+    await watch();
+    await pet.run(`document.querySelector(".pet-cat").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }))`);
+    await until("the menu opens", () => pet.run(`!!document.querySelector(".pet-menu")`));
+    await pet.run(`[...document.querySelectorAll(".pet-menu *")].find((e) => e.textContent === "Hide this pet" && !e.children.length).click()`);
+    await shows("it goes", 0);
+    await only("fall-asleep", [1, 0]);
+    await watch();
+  };
+  hook("PreToolUse", "api", { tool_name: "Bash" });
+  await hide();
+  for (const event of ["PostToolUse", "PostToolUseFailure", "PreToolUse", "Stop", "SessionStart"]) {
+    hook(event, "api", { tool_name: "Bash" });
+    await sleep(500);
+    must((await seen()) === 0, `it came back on ${event}`);
+  }
+  must(cli(["say", "psst", "--project", "api"]).status === 0, "say failed");
+  await sleep(500);
+  must((await seen()) === 0, "it came back to say something");
+  hook("UserPromptSubmit", "api");
+  await back("a prompt brings it back");
+  hook("PreToolUse", "api", { tool_name: "Bash" });
+  await hide();
+  hook("Notification", "api");
+  await back("Claude needs you, so it is back");
+  hook("PreToolUse", "api", { tool_name: "Bash" });
+  await sleep(1800);
+  must((await seen()) === 1, "it went away again by itself");
+  await hide();
+  must(cli(["hatch", "--project", "api"]).status === 0, "hatch failed");
+  await back("/hatch brings it back");
+  await hide();
+  hook("Stop", "api");
 });
 await check("10e. releasing a pet closes its window and the app keeps running", async () => {
   const open = (await pages()).length;

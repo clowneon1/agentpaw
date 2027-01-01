@@ -12,7 +12,6 @@ import {
   momentAnim,
   momentMs,
   playable,
-  returnMoment,
   transitionMoment,
   wokenState,
 } from "../src/moments.ts";
@@ -89,12 +88,8 @@ test("moments between states: falling asleep from idle, waking up from sleep", (
   assert.equal(transitionMoment("idle", "idle"), null);
 });
 
-test("a faded pet pops in, unless it comes back because it wakes up", () => {
-  assert.equal(returnMoment("sleep"), "pop-in");
-  for (const live of ["idle", "think", "work", "wait"]) {
-    assert.equal(returnMoment(live), null, live);
-    assert.equal(transitionMoment("sleep", live), "wake-up", live);
-  }
+test("a sleeping pet wakes up for anything Claude does", () => {
+  for (const live of ["idle", "think", "work", "wait"]) assert.equal(transitionMoment("sleep", live), "wake-up", live);
 });
 
 test("a woken pet stays awake for the idle time, and Claude's own state always wins", () => {

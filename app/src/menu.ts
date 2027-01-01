@@ -35,12 +35,13 @@ export interface MenuOptions {
   devActionsShown: boolean; // user's show/hide choice
 }
 
-/** Returns the menu items. Settings, Size and Release are always there; test actions only in dev builds. */
+/** Returns the menu items. Settings, Size, Hide and Release are always there; test actions only in dev builds. */
 export function buildMenu(opts: MenuOptions): MenuItem[] {
   const items: MenuItem[] = [
     { kind: "header", label: "Pet" },
     { kind: "action", label: "Settings…", action: "open-settings" },
     { kind: "size" },
+    { kind: "action", label: "Hide this pet", action: "hide-pet" },
     { kind: "action", label: "Release this pet", action: "release-pet" },
   ];
 
